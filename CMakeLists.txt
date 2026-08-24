@@ -10,7 +10,7 @@ set(EXCLUDE_COMPONENTS
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
-set(PROJECT_VER "0.1.0")
+set(PROJECT_VER "0.1.1")
 project(easyiot_panel)
 
 # Seeed SDK v1.1.0 assumes fixed-width integers use int-compatible printf

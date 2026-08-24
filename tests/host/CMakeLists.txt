@@ -15,3 +15,21 @@ set_target_properties(wifi_policy_test PROPERTIES
     CXX_STANDARD 17)
 
 add_test(NAME wifi_policy COMMAND wifi_policy_test)
+
+set(IDF_PATH "$ENV{IDF_PATH}" CACHE PATH "ESP-IDF source directory")
+if(NOT EXISTS "${IDF_PATH}/components/json/cJSON/cJSON.c")
+    message(FATAL_ERROR "Set IDF_PATH to the ESP-IDF 5.1.x source directory")
+endif()
+add_executable(easyiot_protocol_test
+    test_easyiot_protocol.cpp
+    ../../components/easyiot_protocol/easyiot_protocol.c
+    ${IDF_PATH}/components/json/cJSON/cJSON.c)
+target_include_directories(easyiot_protocol_test PRIVATE
+    ../../components/easyiot_protocol/include
+    ${IDF_PATH}/components/json/cJSON)
+target_compile_options(easyiot_protocol_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(easyiot_protocol_test PROPERTIES
+    C_STANDARD 11
+    CXX_STANDARD 17)
+add_test(NAME easyiot_protocol COMMAND easyiot_protocol_test)

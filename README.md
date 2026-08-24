@@ -47,7 +47,8 @@ idf.py -p PORT flash monitor
 
 On an unconfigured panel, select or manually enter the SSID, enter the password using the on-screen keyboard, close it with the checkmark, and press `CONNECT`. Credentials must never appear in logs and are persisted only after the panel receives an IP address. The connected D1Pro passes this flow and reconnects after reboot; repeat hardware gate A and gate B later on the D1L before claiming both-model validation.
 
-Host-test the platform-independent Wi-Fi policy with:
+Host-test the platform-independent Wi-Fi policy and EasyIot parser after
+exporting the ESP-IDF 5.1.x environment so `IDF_PATH` is available:
 
 ```sh
 /opt/homebrew/bin/cmake -S tests/host -B /tmp/easyiot-panel-host-tests -G Ninja \
