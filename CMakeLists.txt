@@ -21,6 +21,23 @@ if(NOT PANEL_BUILD_NUMBER_RESULT EQUAL 0 OR
 endif()
 set(PROJECT_VER "${PANEL_VERSION_BASE}+${PANEL_BUILD_NUMBER}")
 
+# Reconfigure when HEAD moves so an incremental build cannot retain the previous
+# +XX identity after a commit. HEAD itself changes on branch switches; the loose
+# symbolic ref changes on commits made on the current branch.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/.git/HEAD")
+execute_process(
+    COMMAND git symbolic-ref -q HEAD
+    WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
+    OUTPUT_VARIABLE PANEL_GIT_HEAD_REF
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+    RESULT_VARIABLE PANEL_GIT_HEAD_REF_RESULT)
+if(PANEL_GIT_HEAD_REF_RESULT EQUAL 0 AND PANEL_GIT_HEAD_REF)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_LIST_DIR}/.git/${PANEL_GIT_HEAD_REF}")
+endif()
+
 set(EXTRA_COMPONENT_DIRS
     "${CMAKE_CURRENT_LIST_DIR}/third_party/seeed_indicator_sdk/components")
 set(EXCLUDE_COMPONENTS

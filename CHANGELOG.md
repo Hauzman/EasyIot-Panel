@@ -18,6 +18,9 @@ validated until the relevant acceptance gate is recorded.
 - Changed both panel monitor commands to use ESP-IDF's `--no-reset` mode. Opening
   a serial monitor no longer creates an extra splash/reboot cycle that can be
   mistaken for a firmware crash; flashing still performs its required hard reset.
+- Made CMake track Git `HEAD` and its active branch reference so an incremental
+  build automatically regenerates the embedded `+XX` identity after a commit.
+  The binary-version verification remains the final fail-closed guard.
 - Split the remaining Devices, manual endpoint, local-board login, and dashboard
   feature-selection rendering into focused LVGL view modules. The central adapter
   retains bounded navigation, stable-ID selection, and session/state routing.
