@@ -1,0 +1,115 @@
+#include "easyiot_discovery.h"
+#include <stdio.h>
+#include <string.h>
+#include "esp_check.h"
+#include "esp_log.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+#include "mdns.h"
+
+enum { COMMAND_QUEUE_LENGTH = 2, EVENT_QUEUE_LENGTH = 2,
+       DISCOVERY_TASK_STACK = 5120, QUERY_TIMEOUT_MS = 3000 };
+static const char *TAG = "easyiot_discovery";
+static QueueHandle_t s_commands, s_events;
+
+static void copy_text(char *out, size_t capacity, const char *value, size_t length)
+{
+    if (!out || !capacity) return;
+    if (!value) { out[0] = '\0'; return; }
+    if (length >= capacity) length = capacity - 1;
+    memcpy(out, value, length); out[length] = '\0';
+}
+
+static void copy_txt(const mdns_result_t *result, const char *key,
+                     char *out, size_t capacity)
+{
+    if (!out || !capacity) return;
+    out[0] = '\0';
+    for (size_t i = 0; i < result->txt_count; ++i) {
+        if (result->txt[i].key && !strcmp(result->txt[i].key, key)) {
+            const char *value = result->txt[i].value;
+            copy_text(out, capacity, value,
+                      !value ? 0 : result->txt_value_len
+                                       ? result->txt_value_len[i]
+                                       : strlen(value));
+            return;
+        }
+    }
+}
+
+static void publish(easyiot_discovery_event_t *event)
+{
+    if (xQueueSend(s_events, event, 0) == pdTRUE) return;
+    easyiot_discovery_event_t discarded;
+    (void)xQueueReceive(s_events, &discarded, 0);
+    if (xQueueSend(s_events, event, 0) != pdTRUE)
+        ESP_LOGE(TAG, "Discovery event queue remains full");
+}
+
+static void discover(void)
+{
+    easyiot_discovery_event_t event = {.state = EASYIOT_DISCOVERY_SCANNING};
+    static const char searching[] = "Searching for EasyIot devices";
+    copy_text(event.detail, sizeof(event.detail), searching, sizeof(searching) - 1);
+    publish(&event);
+    mdns_result_t *results = NULL;
+    esp_err_t error = mdns_query_ptr("_bhonofre", "_tcp", QUERY_TIMEOUT_MS,
+                                     EASYIOT_DISCOVERY_MAX, &results);
+    memset(&event, 0, sizeof(event));
+    if (error != ESP_OK) {
+        event.state = EASYIOT_DISCOVERY_FAILED;
+        static const char failed[] = "EasyIot discovery failed";
+        copy_text(event.detail, sizeof(event.detail), failed, sizeof(failed) - 1);
+    } else {
+        event.state = EASYIOT_DISCOVERY_RESULTS;
+        for (const mdns_result_t *result = results; result; result = result->next) {
+            easyiot_discovered_device_t item = {0};
+            copy_text(item.instance, sizeof(item.instance), result->instance_name,
+                      result->instance_name ? strlen(result->instance_name) : 0);
+            copy_text(item.hostname, sizeof(item.hostname), result->hostname,
+                      result->hostname ? strlen(result->hostname) : 0);
+            item.port = result->port;
+            copy_txt(result, "hardwareId", item.hardware_id, sizeof(item.hardware_id));
+            copy_txt(result, "firmware", item.firmware, sizeof(item.firmware));
+            copy_txt(result, "mcu", item.mcu, sizeof(item.mcu));
+            (void)easyiot_discovery_add(&event.list, &item);
+        }
+        snprintf(event.detail, sizeof(event.detail), "%u EasyIot device%s found",
+                 (unsigned)event.list.count, event.list.count == 1 ? "" : "s");
+    }
+    mdns_query_results_free(results);
+    publish(&event);
+}
+
+static void discovery_task(void *context)
+{
+    (void)context; uint8_t command;
+    for (;;) if (xQueueReceive(s_commands, &command, portMAX_DELAY) == pdTRUE)
+        discover();
+}
+
+esp_err_t easyiot_discovery_init(void)
+{
+    if (s_commands || s_events) return ESP_ERR_INVALID_STATE;
+    s_commands = xQueueCreate(COMMAND_QUEUE_LENGTH, sizeof(uint8_t));
+    s_events = xQueueCreate(EVENT_QUEUE_LENGTH, sizeof(easyiot_discovery_event_t));
+    ESP_RETURN_ON_FALSE(s_commands && s_events, ESP_ERR_NO_MEM, TAG,
+                        "Creating discovery queues failed");
+    ESP_RETURN_ON_ERROR(mdns_init(), TAG, "mDNS initialization failed");
+    ESP_RETURN_ON_FALSE(xTaskCreate(discovery_task, "easyiot_mdns",
+                                    DISCOVERY_TASK_STACK, NULL, 4, NULL) == pdPASS,
+                        ESP_ERR_NO_MEM, TAG, "Creating discovery task failed");
+    return ESP_OK;
+}
+
+esp_err_t easyiot_discovery_request(void)
+{
+    if (!s_commands) return ESP_ERR_INVALID_STATE;
+    const uint8_t command = 1;
+    return xQueueSend(s_commands, &command, 0) == pdTRUE ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+bool easyiot_discovery_receive(easyiot_discovery_event_t *event, TickType_t wait)
+{
+    return event && s_events && xQueueReceive(s_events, event, wait) == pdTRUE;
+}

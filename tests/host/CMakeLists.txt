@@ -33,3 +33,13 @@ set_target_properties(easyiot_protocol_test PROPERTIES
     C_STANDARD 11
     CXX_STANDARD 17)
 add_test(NAME easyiot_protocol COMMAND easyiot_protocol_test)
+
+add_executable(discovery_normalize_test
+    test_discovery_normalize.cpp
+    ../../components/easyiot_discovery/discovery_normalize.c)
+target_include_directories(discovery_normalize_test PRIVATE
+    ../../components/easyiot_discovery/include)
+target_compile_options(discovery_normalize_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(discovery_normalize_test PROPERTIES C_STANDARD 11 CXX_STANDARD 17)
+add_test(NAME discovery_normalize COMMAND discovery_normalize_test)

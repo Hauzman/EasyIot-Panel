@@ -1,0 +1,42 @@
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#ifdef ESP_PLATFORM
+#include "esp_err.h"
+#include "freertos/FreeRTOS.h"
+#else
+typedef int esp_err_t;
+typedef uint32_t TickType_t;
+#endif
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define EASYIOT_DISCOVERY_MAX 12
+typedef struct {
+    char instance[65];
+    char hostname[65];
+    uint16_t port;
+    char hardware_id[32];
+    char firmware[24];
+    char mcu[24];
+} easyiot_discovered_device_t;
+typedef struct {
+    size_t count;
+    easyiot_discovered_device_t devices[EASYIOT_DISCOVERY_MAX];
+} easyiot_discovery_list_t;
+typedef enum { EASYIOT_DISCOVERY_SCANNING, EASYIOT_DISCOVERY_RESULTS,
+               EASYIOT_DISCOVERY_FAILED } easyiot_discovery_state_t;
+typedef struct {
+    easyiot_discovery_state_t state;
+    char detail[48];
+    easyiot_discovery_list_t list;
+} easyiot_discovery_event_t;
+esp_err_t easyiot_discovery_init(void);
+esp_err_t easyiot_discovery_request(void);
+bool easyiot_discovery_receive(easyiot_discovery_event_t *, TickType_t);
+bool easyiot_discovery_add(easyiot_discovery_list_t *,
+                           const easyiot_discovered_device_t *);
+#ifdef __cplusplus
+}
+#endif

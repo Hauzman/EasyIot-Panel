@@ -1,0 +1,5 @@
+dependencies:
+  espressif/mdns:
+    version: "1.11.3"
+  idf:
+    version: "=5.1.1"
