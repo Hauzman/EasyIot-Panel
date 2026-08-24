@@ -1,6 +1,7 @@
 #include "easyiot_protocol.h"
 #include <ctype.h>
 #include <limits.h>
+#include <stdlib.h>
 #include <string.h>
 #include "cJSON.h"
 
@@ -24,6 +25,17 @@ static easyiot_parse_result_t nesting_ok(const char *p, size_t length)
     return string || depth ? EASYIOT_PARSE_MALFORMED_JSON : EASYIOT_PARSE_OK;
 }
 
+easyiot_config_payload_kind_t easyiot_config_payload_kind(const char *payload,
+                                                          size_t length)
+{
+    if (!payload || !length) return EASYIOT_CONFIG_PAYLOAD_EMPTY;
+    size_t index = 0;
+    while (index < length && isspace((unsigned char)payload[index])) ++index;
+    if (index == length) return EASYIOT_CONFIG_PAYLOAD_EMPTY;
+    return payload[index] == '{' ? EASYIOT_CONFIG_PAYLOAD_JSON_OBJECT
+                                 : EASYIOT_CONFIG_PAYLOAD_OTHER;
+}
+
 static easyiot_parse_result_t required_string(const cJSON *object,
                                                const char *key, char *out,
                                                size_t capacity)
@@ -39,8 +51,11 @@ static easyiot_parse_result_t required_string(const cJSON *object,
 
 static bool binary_family(const char *family)
 {
-    return !strcmp(family, "SWITCH") || !strcmp(family, "LIGTH") ||
-           !strcmp(family, "GARDEN");
+    // Current EasyIot firmware serializes light actuators as "LIGHT". Keep
+    // accepting the historical misspelling for compatibility with older test
+    // and development firmware already deployed on local boards.
+    return !strcmp(family, "SWITCH") || !strcmp(family, "LIGHT") ||
+           !strcmp(family, "LIGTH") || !strcmp(family, "GARDEN");
 }
 
 easyiot_parse_result_t easyiot_parse_config(const char *payload, size_t length,
@@ -57,13 +72,20 @@ easyiot_parse_result_t easyiot_parse_config(const char *payload, size_t length,
     }
     while (end < payload + length && isspace((unsigned char)*end)) ++end;
     if (end != payload + length) result = EASYIOT_PARSE_MALFORMED_JSON;
-    easyiot_config_t parsed = {0};
+    // The bounded 64-feature model is intentionally large. Keeping it off the
+    // caller's task stack prevents a valid device response from overflowing a
+    // small embedded worker stack.
+    easyiot_config_t *parsed = calloc(1, sizeof(*parsed));
+    if (!parsed) {
+        cJSON_Delete(root);
+        return EASYIOT_PARSE_OUT_OF_MEMORY;
+    }
     if (result == EASYIOT_PARSE_OK)
-        result = required_string(root, "chipId", parsed.chip_id,
-                                 sizeof(parsed.chip_id));
+        result = required_string(root, "chipId", parsed->chip_id,
+                                 sizeof(parsed->chip_id));
     if (result == EASYIOT_PARSE_OK)
-        result = required_string(root, "nodeId", parsed.node_id,
-                                 sizeof(parsed.node_id));
+        result = required_string(root, "nodeId", parsed->node_id,
+                                 sizeof(parsed->node_id));
     const cJSON *features = cJSON_GetObjectItemCaseSensitive(root, "features");
     if (result == EASYIOT_PARSE_OK && !cJSON_IsArray(features))
         result = EASYIOT_PARSE_INVALID_SCHEMA;
@@ -72,14 +94,14 @@ easyiot_parse_result_t easyiot_parse_config(const char *payload, size_t length,
         result = EASYIOT_PARSE_TOO_MANY_FEATURES;
     for (int i = 0; result == EASYIOT_PARSE_OK && i < count; ++i) {
         const cJSON *item = cJSON_GetArrayItem(features, i);
-        easyiot_feature_t *f = &parsed.features[i];
+        easyiot_feature_t *f = &parsed->features[i];
         if (!cJSON_IsObject(item)) { result = EASYIOT_PARSE_INVALID_SCHEMA; break; }
         result = required_string(item, "id", f->id, sizeof(f->id));
         if (result == EASYIOT_PARSE_OK) result = required_string(item, "name", f->name, sizeof(f->name));
         if (result == EASYIOT_PARSE_OK) result = required_string(item, "family", f->family, sizeof(f->family));
         if (result == EASYIOT_PARSE_OK) result = required_string(item, "driver", f->driver, sizeof(f->driver));
         for (int j = 0; result == EASYIOT_PARSE_OK && j < i; ++j)
-            if (!strcmp(parsed.features[j].id, f->id)) result = EASYIOT_PARSE_DUPLICATE_ID;
+            if (!strcmp(parsed->features[j].id, f->id)) result = EASYIOT_PARSE_DUPLICATE_ID;
         const cJSON *group = cJSON_GetObjectItemCaseSensitive(item, "group");
         if (result == EASYIOT_PARSE_OK && !cJSON_IsString(group)) result = EASYIOT_PARSE_INVALID_SCHEMA;
         if (result != EASYIOT_PARSE_OK) break;
@@ -98,14 +120,19 @@ easyiot_parse_result_t easyiot_parse_config(const char *payload, size_t length,
             f->state_kind == EASYIOT_STATE_NUMBER && binary_family(f->family) &&
             (f->numeric_state == 0 || f->numeric_state == 100);
     }
-    if (result == EASYIOT_PARSE_OK) { parsed.feature_count = count; *output = parsed; }
-    cJSON_Delete(root); return result;
+    if (result == EASYIOT_PARSE_OK) {
+        parsed->feature_count = count;
+        *output = *parsed;
+    }
+    free(parsed);
+    cJSON_Delete(root);
+    return result;
 }
 
 const char *easyiot_parse_result_text(easyiot_parse_result_t result)
 {
     static const char *const texts[] = {"ok", "invalid argument", "payload too large",
         "JSON too deep", "malformed JSON", "invalid schema", "field too long",
-        "too many features", "duplicate feature id"};
-    return result <= EASYIOT_PARSE_DUPLICATE_ID ? texts[result] : "unknown";
+        "too many features", "duplicate feature id", "out of memory"};
+    return result <= EASYIOT_PARSE_OUT_OF_MEMORY ? texts[result] : "unknown";
 }

@@ -1,0 +1,107 @@
+#include "panel_theme.h"
+
+static lv_color_t color(panel_color_t value)
+{
+    return lv_color_hex((uint32_t)value);
+}
+
+void panel_theme_apply_screen(lv_obj_t *screen)
+{
+    lv_obj_set_style_bg_color(screen, color(PANEL_COLOR_BACKGROUND), 0);
+    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(screen, color(PANEL_COLOR_TEXT), 0);
+    lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
+}
+
+void panel_theme_style_surface(lv_obj_t *object, bool raised)
+{
+    lv_obj_set_style_bg_color(
+        object,
+        color(raised ? PANEL_COLOR_SURFACE_RAISED : PANEL_COLOR_SURFACE), 0);
+    lv_obj_set_style_bg_opa(object, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(object, 10, 0);
+    lv_obj_set_style_border_width(object, 1, 0);
+    lv_obj_set_style_border_color(object, color(PANEL_COLOR_DIVIDER), 0);
+    lv_obj_set_style_shadow_width(object, 0, 0);
+}
+
+void panel_theme_style_button(lv_obj_t *button, panel_color_t accent,
+                              bool filled)
+{
+    panel_theme_style_surface(button, true);
+    lv_obj_set_style_border_color(button, color(accent), LV_PART_MAIN);
+    if (filled) {
+        lv_obj_set_style_bg_color(button, color(accent), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_PART_MAIN);
+    }
+    lv_obj_set_style_bg_color(button, color(PANEL_COLOR_SURFACE),
+                              LV_STATE_PRESSED);
+    lv_obj_set_style_transform_zoom(button, 248, LV_STATE_PRESSED);
+    lv_obj_set_style_opa(button, LV_OPA_50, LV_STATE_DISABLED);
+}
+
+void panel_theme_style_field(lv_obj_t *field)
+{
+    lv_obj_set_style_radius(field, 8, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(field, color(PANEL_COLOR_BACKGROUND), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(field, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_text_color(field, color(PANEL_COLOR_TEXT), LV_PART_MAIN);
+    lv_obj_set_style_text_font(field, panel_theme_font_label(), LV_PART_MAIN);
+    lv_obj_set_style_text_color(field, color(PANEL_COLOR_MUTED),
+                                LV_PART_TEXTAREA_PLACEHOLDER);
+    lv_obj_set_style_border_width(field, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_color(field, color(PANEL_COLOR_DIVIDER),
+                                  LV_PART_MAIN);
+    lv_obj_set_style_border_color(field, color(PANEL_COLOR_BRAND),
+                                  LV_STATE_FOCUSED);
+}
+
+void panel_theme_style_badge(lv_obj_t *badge, panel_color_t badge_color)
+{
+    lv_obj_set_style_text_color(badge, color(badge_color), 0);
+    lv_obj_set_style_text_font(badge, panel_theme_font_caption(), 0);
+    lv_obj_set_style_bg_color(badge, color(PANEL_COLOR_SURFACE_RAISED), 0);
+    lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(badge, 1, 0);
+    lv_obj_set_style_border_color(badge, color(badge_color), 0);
+    lv_obj_set_style_radius(badge, 11, 0);
+    lv_obj_set_style_pad_hor(badge, 8, 0);
+    lv_obj_set_style_pad_ver(badge, 4, 0);
+}
+
+void panel_theme_style_keyboard(lv_obj_t *keyboard)
+{
+    lv_obj_set_style_bg_color(keyboard, color(PANEL_COLOR_SURFACE),
+                              LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(keyboard, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(keyboard, color(PANEL_COLOR_SURFACE_RAISED),
+                              LV_PART_ITEMS);
+    lv_obj_set_style_bg_opa(keyboard, LV_OPA_COVER, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(keyboard, color(PANEL_COLOR_TEXT),
+                                LV_PART_ITEMS);
+    lv_obj_set_style_text_font(keyboard, panel_theme_font_label(),
+                               LV_PART_ITEMS);
+    lv_obj_set_style_border_color(keyboard, color(PANEL_COLOR_DIVIDER),
+                                  LV_PART_ITEMS);
+    lv_obj_set_style_border_width(keyboard, 1, LV_PART_ITEMS);
+}
+
+const lv_font_t *panel_theme_font_title(void)
+{
+    return &lv_font_montserrat_20;
+}
+
+const lv_font_t *panel_theme_font_body(void)
+{
+    return &lv_font_montserrat_16;
+}
+
+const lv_font_t *panel_theme_font_label(void)
+{
+    return &lv_font_montserrat_14;
+}
+
+const lv_font_t *panel_theme_font_caption(void)
+{
+    return &lv_font_montserrat_14;
+}

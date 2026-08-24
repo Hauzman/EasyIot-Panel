@@ -1,0 +1,7 @@
+# Copy this file to panel.local.mk and adjust it for the local workstation.
+# panel.local.mk is Git-ignored. Never put credentials in this file.
+IDF_PATH := /path/to/esp-idf-v5.1.1
+IDF_PYTHON_ENV_PATH := /path/to/native/arm64/idf-python-environment
+D1PRO_PORT := /dev/cu.usbserial-D1PRO
+D1L_PORT := /dev/cu.usbserial-D1L
+FLASH_BAUD := 460800

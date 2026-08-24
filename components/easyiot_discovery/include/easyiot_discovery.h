@@ -16,8 +16,9 @@ extern "C" {
 typedef struct {
     char instance[65];
     char hostname[65];
+    char ipv4[16];
     uint16_t port;
-    char hardware_id[32];
+    char hardware_id[33];
     char firmware[24];
     char mcu[24];
 } easyiot_discovered_device_t;
@@ -37,6 +38,8 @@ esp_err_t easyiot_discovery_request(void);
 bool easyiot_discovery_receive(easyiot_discovery_event_t *, TickType_t);
 bool easyiot_discovery_add(easyiot_discovery_list_t *,
                            const easyiot_discovered_device_t *);
+bool easyiot_discovery_should_retry(size_t completed_attempts,
+                                    size_t accepted_results);
 #ifdef __cplusplus
 }
 #endif

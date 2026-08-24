@@ -1,0 +1,150 @@
+SHELL := /bin/zsh
+
+-include panel.local.mk
+
+HOST_BUILD_DIR ?= /tmp/easyiot-panel-host-tests
+HOST_CMAKE ?= /opt/homebrew/bin/cmake
+HOST_NINJA ?= /opt/homebrew/bin/ninja
+HOST_PYTHON ?= /opt/homebrew/bin/python3
+FLASH_BAUD ?= 460800
+NATIVE_PATH ?= /opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+IDF_PYTHON_ENV_PATH ?=
+STATUS := tools/panel_terminal.sh
+IDF_RUN := tools/run_idf.sh
+
+.PHONY: help setup setup-python configure reconfigure build test metadata check size menuconfig \
+	flash-d1pro flash-d1l monitor-d1pro monitor-d1l \
+	flash-monitor-d1pro flash-monitor-d1l
+
+help:
+	@echo "EasyIot-Panel developer commands"
+	@echo "  make setup                 Initialize pinned Git submodules"
+	@echo "  make setup-python          Install the native ESP-IDF Python environment"
+	@echo "  make configure             Select the ESP32-S3 target"
+	@echo "  make build                 Build firmware with ESP-IDF"
+	@echo "  make test                  Run all host tests"
+	@echo "  make metadata              Validate milestone version consistency"
+	@echo "  make check                 Validate metadata, test, then build"
+	@echo "  make size                  Show firmware size"
+	@echo "  make menuconfig            Open ESP-IDF configuration"
+	@echo "  make flash-d1pro           Build and flash D1Pro ESP32-S3"
+	@echo "  make flash-d1l             Build and flash D1L ESP32-S3"
+	@echo "  make monitor-d1pro         Monitor D1Pro at 115200 baud"
+	@echo "  make monitor-d1l           Monitor D1L at 115200 baud"
+	@echo "  make flash-monitor-d1pro   Flash, then monitor D1Pro"
+	@echo "  make flash-monitor-d1l     Flash, then monitor D1L"
+
+setup:
+	@$(STATUS) begin SETUP "Initialize pinned dependencies"
+	git submodule update --init --recursive
+	@$(STATUS) success "Dependencies initialized"
+
+setup-python: check-idf-path
+	@test -n "$(IDF_PYTHON_ENV_PATH)" || \
+		{ echo "Set IDF_PYTHON_ENV_PATH in panel.local.mk"; exit 1; }
+	@$(STATUS) begin SETUP "Native ESP-IDF Python environment"
+	@env PATH="$(NATIVE_PATH)" \
+		IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		"$(HOST_PYTHON)" "$(IDF_PATH)/tools/idf_tools.py" \
+		install-python-env --features core
+	@$(STATUS) success "Native ESP-IDF Python environment is ready"
+
+configure: check-idf
+	@$(STATUS) begin CONFIGURE "ESP32-S3 target"
+	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) set-target esp32s3
+	@$(STATUS) success "ESP32-S3 target configured"
+
+reconfigure: check-idf
+	@$(STATUS) begin RECONFIGURE "Refresh ESP-IDF build files"
+	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) reconfigure
+	@$(STATUS) success "Build files refreshed"
+
+build: check-idf
+	@$(STATUS) begin BUILD "D1L / D1Pro application image"
+	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) build
+	@$(STATUS) firmware build/easyiot_panel.bin
+
+test: check-idf
+	@$(STATUS) begin TEST "Bounded host protocol and state suites"
+	@IDF_PATH="$(IDF_PATH)" "$(HOST_CMAKE)" -S tests/host \
+		-B "$(HOST_BUILD_DIR)" -G Ninja \
+		-DCMAKE_MAKE_PROGRAM="$(HOST_NINJA)"
+	@"$(HOST_CMAKE)" --build "$(HOST_BUILD_DIR)"
+	@"$(HOST_CMAKE)" --build "$(HOST_BUILD_DIR)" --target test
+	@$(STATUS) success "All host tests passed"
+
+metadata:
+	@$(STATUS) begin METADATA "Milestone version consistency"
+	@"$(HOST_CMAKE)" -P tools/check_project_metadata.cmake
+	@$(STATUS) success "Project metadata is consistent"
+
+check: metadata test build
+
+size: check-idf
+	@$(STATUS) begin SIZE "ESP32-S3 memory usage"
+	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) size
+	@$(STATUS) firmware build/easyiot_panel.bin
+
+menuconfig: check-idf
+	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) menuconfig
+
+flash-d1pro: build check-d1pro-port
+	@$(STATUS) device FLASH D1Pro "$(D1PRO_PORT)"
+	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$(D1PRO_PORT)" \
+		-b "$(FLASH_BAUD)" flash
+	@$(STATUS) success "D1Pro ESP32-S3 flash verified"
+
+flash-d1l: build check-d1l-port
+	@$(STATUS) device FLASH D1L "$(D1L_PORT)"
+	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$(D1L_PORT)" \
+		-b 115200 flash
+	@$(STATUS) success "D1L ESP32-S3 flash verified"
+
+monitor-d1pro: check-idf check-d1pro-port
+	@$(STATUS) device MONITOR D1Pro "$(D1PRO_PORT)"
+	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$(D1PRO_PORT)" \
+		monitor --no-reset
+
+monitor-d1l: check-idf check-d1l-port
+	@$(STATUS) device MONITOR D1L "$(D1L_PORT)"
+	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$(D1L_PORT)" \
+		monitor --no-reset
+
+flash-monitor-d1pro: flash-d1pro monitor-d1pro
+
+flash-monitor-d1l: flash-d1l monitor-d1l
+
+.PHONY: check-idf-path check-idf check-d1pro-port check-d1l-port
+check-idf-path:
+	@test -n "$(IDF_PATH)" -a -f "$(IDF_PATH)/export.sh" || \
+		{ echo "Set IDF_PATH in the Git-ignored panel.local.mk"; exit 1; }
+
+check-idf: check-idf-path
+	@test -n "$(IDF_PYTHON_ENV_PATH)" \
+		-a -x "$(IDF_PYTHON_ENV_PATH)/bin/python" || \
+		{ echo "Set a native IDF_PYTHON_ENV_PATH in panel.local.mk"; exit 1; }
+
+check-d1pro-port:
+	@case "$(D1PRO_PORT)" in \
+		/dev/cu.usbserial-*) ;; \
+		*) echo "D1PRO_PORT must be an explicit /dev/cu.usbserial-* ESP32 port"; exit 1 ;; \
+	esac
+	@test -e "$(D1PRO_PORT)" || \
+		{ echo "D1Pro ESP32 port not found: $(D1PRO_PORT)"; exit 1; }
+
+check-d1l-port:
+	@case "$(D1L_PORT)" in \
+		/dev/cu.usbserial-*) ;; \
+		*) echo "D1L_PORT must be an explicit /dev/cu.usbserial-* ESP32 port"; exit 1 ;; \
+	esac
+	@test -e "$(D1L_PORT)" || \
+		{ echo "D1L ESP32 port not found: $(D1L_PORT)"; exit 1; }

@@ -1,5 +1,26 @@
 cmake_minimum_required(VERSION 3.16)
 
+# The milestone changes only for a coherent release. Local build identity follows
+# the Wire Cutter convention and uses the number of commits reachable from HEAD.
+file(READ "${CMAKE_CURRENT_LIST_DIR}/version.txt" PANEL_VERSION_CONTENT)
+string(STRIP "${PANEL_VERSION_CONTENT}" PANEL_VERSION_BASE)
+if(NOT PANEL_VERSION_BASE MATCHES "^[0-9]+\.[0-9]+\.[0-9]+$")
+    message(FATAL_ERROR "version.txt must contain one semantic version")
+endif()
+execute_process(
+    COMMAND git rev-list --count HEAD
+    WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
+    OUTPUT_VARIABLE PANEL_BUILD_NUMBER
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+    RESULT_VARIABLE PANEL_BUILD_NUMBER_RESULT)
+if(NOT PANEL_BUILD_NUMBER_RESULT EQUAL 0 OR
+   NOT PANEL_BUILD_NUMBER MATCHES "^[0-9]+$")
+    set(PANEL_BUILD_NUMBER "0")
+    message(WARNING "Git build number unavailable; using 0")
+endif()
+set(PROJECT_VER "${PANEL_VERSION_BASE}+${PANEL_BUILD_NUMBER}")
+
 set(EXTRA_COMPONENT_DIRS
     "${CMAKE_CURRENT_LIST_DIR}/third_party/seeed_indicator_sdk/components")
 set(EXCLUDE_COMPONENTS
@@ -10,8 +31,34 @@ set(EXCLUDE_COMPONENTS
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
-set(PROJECT_VER "0.1.2")
 project(easyiot_panel)
+
+# Keep the configure output useful and safe. This summary contains build facts
+# only; never add discovered endpoints, network identity, or credentials here.
+message(STATUS "")
+message(STATUS "EasyIot-Panel configuration")
+message(STATUS "  Firmware version      : ${PROJECT_VER}")
+message(STATUS "  Milestone / build     : ${PANEL_VERSION_BASE} / ${PANEL_BUILD_NUMBER}")
+message(STATUS "  ESP-IDF target        : ${IDF_TARGET}")
+message(STATUS "  Hardware              : SenseCAP Indicator D1L / D1Pro")
+message(STATUS "  Application MCU       : ESP32-S3")
+message(STATUS "  Display / UI          : 480x480 / LVGL")
+message(STATUS "  Local discovery       : mDNS _bhonofre._tcp")
+message(STATUS "  Local device API      : HTTP Digest + SSE")
+message(STATUS "  Cloud dependency      : disabled")
+message(STATUS "  Device credential NVS : enabled (not flash-encrypted)")
+message(STATUS "  RP2040 firmware       : unchanged")
+message(STATUS "  mDNS / manual endpoint: enabled / enabled")
+message(STATUS "  Digest / SSE live     : enabled / enabled")
+message(STATUS "  Session / tile limits : 4 devices / 6 controls")
+message(STATUS "  Dashboard persistence : enabled")
+if(CONFIG_EASYIOT_PANEL_VERBOSE_DIAGNOSTICS)
+    message(STATUS "  Verbose diagnostics   : enabled")
+else()
+    message(STATUS "  Verbose diagnostics   : disabled")
+endif()
+message(STATUS "  OTA / D1Pro sensors   : not implemented / not implemented")
+message(STATUS "")
 
 # Seeed SDK v1.1.0 assumes fixed-width integers use int-compatible printf
 # types in several components. Keep this compatibility exception confined to

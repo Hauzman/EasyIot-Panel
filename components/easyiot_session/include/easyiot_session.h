@@ -1,0 +1,96 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef ESP_PLATFORM
+#include "esp_err.h"
+#include "freertos/FreeRTOS.h"
+#include "easyiot_protocol.h"
+#else
+typedef int esp_err_t;
+typedef uint32_t TickType_t;
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define EASYIOT_SESSION_HOST_MAX 64
+#define EASYIOT_SESSION_USERNAME_MAX 63
+#define EASYIOT_SESSION_PASSWORD_MAX 63
+#define EASYIOT_SESSION_HARDWARE_ID_MAX 32
+#define EASYIOT_SESSION_ACTIVE_MAX 4
+
+typedef enum {
+    EASYIOT_SESSION_AUTHENTICATING,
+    EASYIOT_SESSION_CONFIG_READY,
+    EASYIOT_SESSION_AUTH_FAILED,
+    EASYIOT_SESSION_BUSY,
+    EASYIOT_SESSION_OFFLINE,
+    EASYIOT_SESSION_HTTP_ERROR,
+    EASYIOT_SESSION_RESPONSE_TOO_LARGE,
+    EASYIOT_SESSION_PROTOCOL_ERROR,
+    EASYIOT_SESSION_IDENTITY_MISMATCH,
+    EASYIOT_SESSION_COMMAND_PENDING,
+    EASYIOT_SESSION_COMMAND_CONFIRMED,
+    EASYIOT_SESSION_COMMAND_UNCONFIRMED,
+    EASYIOT_SESSION_LIVE_CONNECTING,
+    EASYIOT_SESSION_LIVE_ONLINE,
+    EASYIOT_SESSION_LIVE_UPDATE,
+    EASYIOT_SESSION_LIVE_RECONNECTING,
+} easyiot_session_state_t;
+
+typedef struct {
+    char host[EASYIOT_SESSION_HOST_MAX + 1];
+    uint16_t port;
+    char advertised_hardware_id[33];
+    char username[EASYIOT_SESSION_USERNAME_MAX + 1];
+    char password[EASYIOT_SESSION_PASSWORD_MAX + 1];
+    bool automatic_restore;
+} easyiot_session_request_t;
+
+typedef struct {
+    easyiot_session_state_t state;
+    char hardware_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
+    char detail[64];
+    size_t feature_count;
+    size_t milestone_binary_count;
+    char stable_id[24];
+    int32_t requested_state;
+    bool has_actual_state;
+    int32_t actual_state;
+    bool automatic_restore;
+} easyiot_session_event_t;
+
+easyiot_session_state_t easyiot_session_state_for_http_status(int status);
+bool easyiot_session_host_valid(const char *host);
+bool easyiot_session_credentials_valid(const char *username,
+                                       const char *password);
+bool easyiot_session_control_input_valid(const char *stable_id,
+                                         int32_t requested_state);
+easyiot_session_state_t easyiot_session_command_state(
+    bool has_fresh_actual_state, int32_t actual_state,
+    int32_t requested_state);
+uint32_t easyiot_session_retry_delay_ms(uint8_t attempt, uint32_t random_value);
+
+#ifdef ESP_PLATFORM
+esp_err_t easyiot_session_init(void);
+esp_err_t easyiot_session_request_config(
+    const easyiot_session_request_t *request);
+esp_err_t easyiot_session_request_control(const char *hardware_id,
+                                          const char *stable_id,
+                                          int32_t requested_state);
+bool easyiot_session_receive(easyiot_session_event_t *event,
+                             TickType_t timeout);
+esp_err_t easyiot_session_copy_config(const char *hardware_id,
+                                      easyiot_config_t *output);
+esp_err_t easyiot_session_copy_active_request(
+    const char *hardware_id, easyiot_session_request_t *output);
+size_t easyiot_session_active_count(void);
+#endif
+
+#ifdef __cplusplus
+}
+#endif

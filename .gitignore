@@ -11,6 +11,7 @@ sdkconfig.old
 # Local secrets and editor/OS files
 secrets.*
 *.local
+panel.local.mk
 .DS_Store
 *.textClipping
 Pasted *.text

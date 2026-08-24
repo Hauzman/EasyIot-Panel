@@ -1,0 +1,10 @@
+menu "EasyIot-Panel"
+
+config EASYIOT_PANEL_VERBOSE_DIAGNOSTICS
+    bool "Enable verbose redacted diagnostics"
+    default n
+    help
+        Adds developer-oriented counters to the on-panel Diagnostics screen.
+        Credentials, authorization data, and full Wi-Fi SSIDs are never shown.
+
+endmenu

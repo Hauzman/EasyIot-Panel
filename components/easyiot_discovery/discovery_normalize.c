@@ -1,6 +1,15 @@
 #include "easyiot_discovery.h"
 #include <string.h>
 
+enum { EASYIOT_DISCOVERY_ATTEMPT_MAX = 2 };
+
+bool easyiot_discovery_should_retry(size_t completed_attempts,
+                                    size_t accepted_results)
+{
+    return accepted_results == 0 &&
+           completed_attempts < EASYIOT_DISCOVERY_ATTEMPT_MAX;
+}
+
 static void strip_dot(char *text)
 {
     size_t length = strlen(text);

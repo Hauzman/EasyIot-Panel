@@ -29,6 +29,11 @@ CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
 
 CONFIG_FREERTOS_HZ=1000
 
+# Current EasyIot hardware advertises HTTP Digest authentication. Begin each
+# session without preemptive credentials and let esp_http_client negotiate the
+# device's challenge locally.
+CONFIG_ESP_HTTP_CLIENT_ENABLE_DIGEST_AUTH=y
+
 # Use the BSP's double frame buffers without LVGL private direct-mode APIs.
 CONFIG_LCD_AVOID_TEAR=y
 CONFIG_LCD_LVGL_FULL_REFRESH=y
@@ -38,5 +43,6 @@ CONFIG_LV_MEM_CUSTOM=y
 CONFIG_LV_COLOR_DEPTH_16=y
 CONFIG_LV_TXT_ENC_UTF8=y
 CONFIG_LV_FONT_DEFAULT_MONTSERRAT_14=y
+CONFIG_LV_FONT_MONTSERRAT_16=y
 CONFIG_LV_FONT_MONTSERRAT_20=y
 CONFIG_LV_FONT_MONTSERRAT_28=y

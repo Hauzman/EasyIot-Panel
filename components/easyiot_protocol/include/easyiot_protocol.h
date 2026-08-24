@@ -7,11 +7,20 @@ extern "C" {
 #endif
 #define EASYIOT_CONFIG_MAX_BYTES 32768
 #define EASYIOT_FEATURE_MAX 64
+#define EASYIOT_SSE_LINE_MAX 128
+#define EASYIOT_SSE_EVENT_NAME_MAX 23
+#define EASYIOT_SSE_DATA_MAX 95
+#define EASYIOT_SSE_ID_MAX 31
 typedef enum { EASYIOT_PARSE_OK, EASYIOT_PARSE_INVALID_ARGUMENT,
     EASYIOT_PARSE_TOO_LARGE, EASYIOT_PARSE_TOO_DEEP,
     EASYIOT_PARSE_MALFORMED_JSON, EASYIOT_PARSE_INVALID_SCHEMA,
     EASYIOT_PARSE_FIELD_TOO_LONG, EASYIOT_PARSE_TOO_MANY_FEATURES,
-    EASYIOT_PARSE_DUPLICATE_ID } easyiot_parse_result_t;
+    EASYIOT_PARSE_DUPLICATE_ID, EASYIOT_PARSE_OUT_OF_MEMORY } easyiot_parse_result_t;
+typedef enum {
+    EASYIOT_CONFIG_PAYLOAD_EMPTY,
+    EASYIOT_CONFIG_PAYLOAD_JSON_OBJECT,
+    EASYIOT_CONFIG_PAYLOAD_OTHER,
+} easyiot_config_payload_kind_t;
 typedef enum { EASYIOT_FEATURE_UNKNOWN, EASYIOT_FEATURE_ACTUATOR,
     EASYIOT_FEATURE_SENSOR } easyiot_feature_kind_t;
 typedef enum { EASYIOT_STATE_NONE, EASYIOT_STATE_NUMBER,
@@ -28,9 +37,44 @@ typedef struct {
     size_t feature_count;
     easyiot_feature_t features[EASYIOT_FEATURE_MAX];
 } easyiot_config_t;
+
+typedef enum {
+    EASYIOT_SSE_OK,
+    EASYIOT_SSE_INVALID_ARGUMENT,
+    EASYIOT_SSE_LINE_TOO_LONG,
+    EASYIOT_SSE_EVENT_TOO_LARGE,
+    EASYIOT_SSE_INVALID_ENCODING,
+} easyiot_sse_result_t;
+
+typedef struct {
+    char event[EASYIOT_SSE_EVENT_NAME_MAX + 1];
+    char data[EASYIOT_SSE_DATA_MAX + 1];
+    char id[EASYIOT_SSE_ID_MAX + 1];
+} easyiot_sse_event_t;
+
+typedef void (*easyiot_sse_event_callback_t)(const easyiot_sse_event_t *event,
+                                              void *context);
+
+typedef struct {
+    char line[EASYIOT_SSE_LINE_MAX + 1];
+    size_t line_length;
+    char event_name[EASYIOT_SSE_EVENT_NAME_MAX + 1];
+    char data[EASYIOT_SSE_DATA_MAX + 1];
+    size_t data_length;
+    char last_event_id[EASYIOT_SSE_ID_MAX + 1];
+    bool has_data;
+} easyiot_sse_parser_t;
+
 easyiot_parse_result_t easyiot_parse_config(const char *, size_t,
                                             easyiot_config_t *);
+easyiot_config_payload_kind_t easyiot_config_payload_kind(const char *, size_t);
 const char *easyiot_parse_result_text(easyiot_parse_result_t);
+void easyiot_sse_parser_init(easyiot_sse_parser_t *parser);
+easyiot_sse_result_t easyiot_sse_feed(easyiot_sse_parser_t *parser,
+                                      const char *bytes, size_t length,
+                                      easyiot_sse_event_callback_t callback,
+                                      void *context);
+const char *easyiot_sse_result_text(easyiot_sse_result_t result);
 #ifdef __cplusplus
 }
 #endif

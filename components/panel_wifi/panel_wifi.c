@@ -427,6 +427,9 @@ esp_err_t panel_wifi_init(void)
                         ESP_ERR_NO_MEM, TAG, "Creating station interface failed");
 
     const wifi_init_config_t wifi_config = WIFI_INIT_CONFIG_DEFAULT();
+    // ESP-IDF's Wi-Fi INFO logs include the configured SSID and station MAC.
+    // Project diagnostics must remain useful without exposing network identity.
+    esp_log_level_set("wifi", ESP_LOG_WARN);
     ESP_RETURN_ON_ERROR(esp_wifi_init(&wifi_config), TAG, "Wi-Fi init failed");
     ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG,
                         "Selecting volatile driver storage failed");

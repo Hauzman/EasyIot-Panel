@@ -1,18 +1,52 @@
 # EasyIot-Panel
 
-Local-only touchscreen control panel for EasyIot devices on the same Wi-Fi network, targeting both the Seeed Studio SenseCAP Indicator D1L and D1Pro from one codebase. The project must remain useful with either panel deployed independently; D1Pro builds additionally expose its environmental sensors.
+Local-only touchscreen control panel for EasyIot devices on the same Wi-Fi network, targeting both the Seeed Studio SenseCAP Indicator D1L and D1Pro from one codebase. The project remains useful with either panel deployed independently. D1Pro environmental sensor support is planned but is not implemented yet.
 
 ## Current scope
 
-The current firmware proves hardware gate A and the implemented portion of Wi-Fi gate B on a physical D1Pro. It initializes the official Seeed BSP, runs LVGL on the 480×480 display, accepts touch input, scans for Wi-Fi, supports manual SSID entry, masks password input, stores credentials in a versioned project-owned NVS namespace only after `GOT_IP`, and reconnects automatically after reboot. Wi-Fi state is visible as setup, scanning, connecting, online, reconnecting, authentication failed, or error.
+The firmware has a native 480×480 LVGL shell for Dashboard, Devices, manual
+hostname/IP entry, local-board login, Wi-Fi, and Settings. It discovers
+`_bhonofre._tcp` devices, negotiates local HTTP Digest authentication, parses
+`GET /config`, controls up to six selected binary actuators across four bounded
+device sessions, and follows actual state over SSE. Commands retain the last confirmed
+state until the device confirms the result. Wi-Fi and device-session failures are
+shown separately.
 
-Hardware gate A passed on a physical D1Pro on 2026-08-24. Wi-Fi association, DHCP, credential persistence, and reboot reconnection also passed that day. AP-loss recovery and corrected-build wrong-password handling still require real-hardware validation. EasyIot discovery/control is not implemented yet, D1Pro sensor integration remains deferred, and D1L hardware validation remains outstanding.
+Display, touch, startup, Wi-Fi, discovery, two-control operation, cross-panel SSE
+updates, and EasyIot-device disconnect/recovery have been exercised on physical
+D1Pro and D1L panels. The new shared UI shell and manual endpoint route are built
+and host-tested but still need visual/touch acceptance on hardware. Multiple
+simultaneous device sessions and dashboard selection persistence are software-
+implemented but still need complete multi-board hardware acceptance. Additional
+sensor families, D1Pro environmental readings, light theme, rotation, power
+management, and OTA remain later milestones.
+
+## Architecture
+
+- `main/` is a minimal ESP-IDF entry point.
+- `components/panel_controller/` owns application orchestration and task wiring.
+- `components/panel_ui/` contains LVGL views, shared widgets, theme tokens, and
+  host-tested layout/state policy. It never performs network requests.
+- `components/easyiot_discovery/`, `easyiot_protocol/`, and `easyiot_session/`
+  own bounded mDNS, JSON/SSE parsing, HTTP Digest, command confirmation, and live
+  session recovery.
+- `components/panel_storage/` owns versioned local registries; credential-bearing
+  structures are never exposed to UI modules.
+- `components/panel_wifi/` and `panel_platform/` isolate Wi-Fi policy and the
+  official Seeed display/touch BSP integration.
+
+The RP2040 firmware is unchanged. It will be used only if verified D1Pro sensor
+support requires Seeed's official ESP32-to-RP2040 interface.
 
 ## Visual language
 
-The product UI will adapt the existing EasyIot WebUI visual system to LVGL and 480×480 touch interaction. Verified dark-theme tokens are background `#080b0f`, panel `#0f151c`, raised panel `#151d26`, divider `#1e2833`, primary text `#dfe7ee`, muted text `#7c8b9a`, brand/on `#97d700`, healthy `#43c78a`, warning `#f5a623`, error `#e5484d`, and informational blue `#5b9bd5`. State meaning must remain consistent; colour is never the only status indicator.
+The UI adapts the existing EasyIot WebUI visual system to LVGL and 480×480 touch interaction. Verified dark-theme tokens are background `#080b0f`, panel `#0f151c`, raised panel `#151d26`, divider `#1e2833`, primary text `#dfe7ee`, muted text `#7c8b9a`, brand/on `#97d700`, healthy `#43c78a`, warning `#f5a623`, error `#e5484d`, and informational blue `#5b9bd5`. State meaning remains consistent and colour is never the only status indicator.
 
-The WebUI uses a system monospace stack. Firmware will use a redistributable embedded monospace font with equivalent hierarchy rather than copying proprietary system fonts. The HTML layout itself will not be copied or scraped.
+The WebUI uses the host operating system's monospace stack and contains no font
+file that can be embedded. The current firmware uses LVGL's built-in Montserrat
+bitmap fonts for a legal, legible baseline and centralizes every typography role
+so a licensed embedded monospace can replace them later. Proprietary SF Mono or
+Menlo files will not be copied. The HTML layout is not scraped.
 
 ## Requirements
 
@@ -22,6 +56,27 @@ The WebUI uses a system monospace stack. Firmware will use a redistributable emb
 
 ## Build
 
+The easiest local commands are:
+
+```sh
+make help
+make setup-python
+make build
+make test
+make metadata
+make check
+make flash-d1pro
+make monitor-d1pro
+```
+
+VS Code exposes the same actions through **Terminal → Run Task**, with
+`EasyIot Panel: Build` as the default build task. Local ESP-IDF and serial-port
+paths live in the Git-ignored `panel.local.mk`; use `panel.local.mk.example` when
+setting up another Mac. Flash and monitor targets reject `/dev/cu.usbmodem*`
+because those are the SenseCAP RP2040 interfaces, not the panel ESP32-S3.
+
+The equivalent raw ESP-IDF commands remain:
+
 ```sh
 git submodule update --init --recursive
 idf.py set-target esp32s3
@@ -29,6 +84,21 @@ idf.py build
 ```
 
 Do not add credentials to source files or `sdkconfig.defaults`.
+
+`make metadata` checks that the milestone version in `version.txt`, `TODO.md`,
+and the latest released changelog heading agree. Local firmware follows the
+Wire Cutter-style `v<version>+<Git commit count>` build identity without adding
+a Debug/Release channel; source-tree
+cleanliness is reported separately. `make check` runs this guard,
+all host tests, and the full ESP-IDF firmware build without flashing hardware.
+Build/test/flash tasks print a credential-safe Onofre summary and retain the full
+ESP-IDF/Ninja output. Successful builds finish with the exact binary size,
+partition headroom, SHA-256, and an explicit reminder that RP2040 firmware is
+unchanged. The Makefile deliberately starts ESP-IDF with the native Apple Silicon
+Homebrew tool path, avoiding accidental Intel/Rosetta tools in `/usr/local/bin`.
+On a new Apple Silicon setup, configure `IDF_PATH` and `IDF_PYTHON_ENV_PATH` in
+`panel.local.mk`, then run `make setup-python` once. This creates a separate native
+environment without replacing an Intel environment used by another project.
 
 The Seeed SDK is pinned as a Git submodule at v1.1.0 commit
 `77edb8d2b9a92fc67965c1b2d4a838f0d09a1800`. Optional LoRaWAN radio-stack

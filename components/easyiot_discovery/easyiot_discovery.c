@@ -8,7 +8,8 @@
 #include "mdns.h"
 
 enum { COMMAND_QUEUE_LENGTH = 2, EVENT_QUEUE_LENGTH = 2,
-       DISCOVERY_TASK_STACK = 5120, QUERY_TIMEOUT_MS = 3000 };
+       DISCOVERY_TASK_STACK = 5120, QUERY_TIMEOUT_MS = 3000,
+       QUERY_RETRY_DELAY_MS = 250 };
 static const char *TAG = "easyiot_discovery";
 static QueueHandle_t s_commands, s_events;
 
@@ -46,38 +47,71 @@ static void publish(easyiot_discovery_event_t *event)
         ESP_LOGE(TAG, "Discovery event queue remains full");
 }
 
+static void collect_results(easyiot_discovery_list_t *list,
+                            const mdns_result_t *results)
+{
+    for (const mdns_result_t *result = results; result; result = result->next) {
+        easyiot_discovered_device_t item = {0};
+        copy_text(item.instance, sizeof(item.instance), result->instance_name,
+                  result->instance_name ? strlen(result->instance_name) : 0);
+        copy_text(item.hostname, sizeof(item.hostname), result->hostname,
+                  result->hostname ? strlen(result->hostname) : 0);
+        for (const mdns_ip_addr_t *address = result->addr; address;
+             address = address->next) {
+            if (address->addr.type == ESP_IPADDR_TYPE_V4) {
+                snprintf(item.ipv4, sizeof(item.ipv4), IPSTR,
+                         IP2STR(&address->addr.u_addr.ip4));
+                break;
+            }
+        }
+        item.port = result->port;
+        copy_txt(result, "hardwareId", item.hardware_id,
+                 sizeof(item.hardware_id));
+        copy_txt(result, "firmware", item.firmware, sizeof(item.firmware));
+        copy_txt(result, "mcu", item.mcu, sizeof(item.mcu));
+        (void)easyiot_discovery_add(list, &item);
+    }
+}
+
 static void discover(void)
 {
-    easyiot_discovery_event_t event = {.state = EASYIOT_DISCOVERY_SCANNING};
+    // This event is several kilobytes at the configured device limit. The
+    // discovery task is its only owner, so keep it in static storage instead of
+    // consuming most of the task stack before the mDNS query even begins.
+    static easyiot_discovery_event_t event;
+    memset(&event, 0, sizeof(event));
+    event.state = EASYIOT_DISCOVERY_SCANNING;
     static const char searching[] = "Searching for EasyIot devices";
     copy_text(event.detail, sizeof(event.detail), searching, sizeof(searching) - 1);
     publish(&event);
-    mdns_result_t *results = NULL;
-    esp_err_t error = mdns_query_ptr("_bhonofre", "_tcp", QUERY_TIMEOUT_MS,
-                                     EASYIOT_DISCOVERY_MAX, &results);
     memset(&event, 0, sizeof(event));
-    if (error != ESP_OK) {
+    bool query_succeeded = false;
+    esp_err_t last_error = ESP_FAIL;
+    size_t completed_attempts = 0;
+    do {
+        mdns_result_t *results = NULL;
+        last_error = mdns_query_ptr("_bhonofre", "_tcp", QUERY_TIMEOUT_MS,
+                                    EASYIOT_DISCOVERY_MAX, &results);
+        ++completed_attempts;
+        if (last_error == ESP_OK) {
+            query_succeeded = true;
+            collect_results(&event.list, results);
+        }
+        mdns_query_results_free(results);
+        if (easyiot_discovery_should_retry(completed_attempts,
+                                           event.list.count))
+            vTaskDelay(pdMS_TO_TICKS(QUERY_RETRY_DELAY_MS));
+    } while (easyiot_discovery_should_retry(completed_attempts,
+                                             event.list.count));
+    if (!query_succeeded) {
         event.state = EASYIOT_DISCOVERY_FAILED;
         static const char failed[] = "EasyIot discovery failed";
         copy_text(event.detail, sizeof(event.detail), failed, sizeof(failed) - 1);
     } else {
         event.state = EASYIOT_DISCOVERY_RESULTS;
-        for (const mdns_result_t *result = results; result; result = result->next) {
-            easyiot_discovered_device_t item = {0};
-            copy_text(item.instance, sizeof(item.instance), result->instance_name,
-                      result->instance_name ? strlen(result->instance_name) : 0);
-            copy_text(item.hostname, sizeof(item.hostname), result->hostname,
-                      result->hostname ? strlen(result->hostname) : 0);
-            item.port = result->port;
-            copy_txt(result, "hardwareId", item.hardware_id, sizeof(item.hardware_id));
-            copy_txt(result, "firmware", item.firmware, sizeof(item.firmware));
-            copy_txt(result, "mcu", item.mcu, sizeof(item.mcu));
-            (void)easyiot_discovery_add(&event.list, &item);
-        }
         snprintf(event.detail, sizeof(event.detail), "%u EasyIot device%s found",
                  (unsigned)event.list.count, event.list.count == 1 ? "" : "s");
     }
-    mdns_query_results_free(results);
     publish(&event);
 }
 

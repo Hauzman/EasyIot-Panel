@@ -1,6 +1,7 @@
 #include "panel_storage.h"
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_check.h"
@@ -9,9 +10,23 @@
 
 enum {
     WIFI_SCHEMA_VERSION = 1,
+    DEVICE_SCHEMA_VERSION = 2,
+    DASHBOARD_SCHEMA_VERSION = 1,
 };
 
 static const char *WIFI_NAMESPACE = "panel_wifi";
+static const char *DEVICE_NAMESPACE = "panel_devices";
+static const char *DASHBOARD_NAMESPACE = "panel_dash";
+
+typedef struct {
+    char hardware_id[PANEL_DEVICE_HARDWARE_ID_MAX + 1];
+    char username[PANEL_DEVICE_USERNAME_MAX + 1];
+    char password[PANEL_DEVICE_PASSWORD_MAX + 1];
+} legacy_device_credentials_v1_t;
+typedef struct {
+    size_t count;
+    legacy_device_credentials_v1_t devices[PANEL_DEVICE_CREDENTIAL_MAX];
+} legacy_device_registry_v1_t;
 
 static void secure_zero(void *memory, size_t length)
 {
@@ -120,5 +135,217 @@ esp_err_t panel_storage_clear_wifi(void)
         result = nvs_commit(handle);
     }
     nvs_close(handle);
+    return result;
+}
+
+static bool bounded_string(const char *value, size_t capacity,
+                           bool allow_empty)
+{
+    const size_t length = strnlen(value, capacity);
+    return length < capacity && (allow_empty || length > 0);
+}
+
+static bool device_credentials_valid(
+    const panel_device_credentials_t *credentials)
+{
+    return credentials &&
+           bounded_string(credentials->hardware_id,
+                          sizeof(credentials->hardware_id), false) &&
+           bounded_string(credentials->display_name,
+                          sizeof(credentials->display_name), true) &&
+           bounded_string(credentials->host,
+                          sizeof(credentials->host), true) &&
+           (credentials->host[0] == '\0' || credentials->port != 0) &&
+           bounded_string(credentials->username,
+                          sizeof(credentials->username), true) &&
+           bounded_string(credentials->password,
+                          sizeof(credentials->password), true) &&
+           (credentials->password[0] == '\0' ||
+            credentials->username[0] != '\0');
+}
+
+static bool dashboard_registry_valid(const panel_dashboard_registry_t *registry)
+{
+    if (!registry || registry->count > PANEL_DASHBOARD_SELECTION_MAX)
+        return false;
+    for (size_t i = 0; i < registry->count; ++i) {
+        const panel_dashboard_selection_t *item = &registry->items[i];
+        if (!bounded_string(item->hardware_id, sizeof(item->hardware_id), false) ||
+            !bounded_string(item->stable_id, sizeof(item->stable_id), false))
+            return false;
+        for (size_t earlier = 0; earlier < i; ++earlier)
+            if (strcmp(item->hardware_id,
+                       registry->items[earlier].hardware_id) == 0 &&
+                strcmp(item->stable_id,
+                       registry->items[earlier].stable_id) == 0)
+                return false;
+    }
+    return true;
+}
+
+esp_err_t panel_storage_load_dashboard(panel_dashboard_registry_t *registry)
+{
+    if (!registry) return ESP_ERR_INVALID_ARG;
+    secure_zero(registry, sizeof(*registry));
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(DASHBOARD_NAMESPACE, NVS_READONLY, &handle);
+    if (result == ESP_ERR_NVS_NOT_FOUND) return ESP_OK;
+    if (result != ESP_OK) return result;
+    uint8_t schema = 0;
+    size_t length = sizeof(*registry);
+    result = nvs_get_u8(handle, "schema", &schema);
+    if (result == ESP_OK && schema == DASHBOARD_SCHEMA_VERSION)
+        result = nvs_get_blob(handle, "registry", registry, &length);
+    nvs_close(handle);
+    if (result == ESP_ERR_NVS_NOT_FOUND || schema != DASHBOARD_SCHEMA_VERSION) {
+        secure_zero(registry, sizeof(*registry));
+        return ESP_OK;
+    }
+    if (result != ESP_OK || length != sizeof(*registry) ||
+        !dashboard_registry_valid(registry)) {
+        secure_zero(registry, sizeof(*registry));
+        return result == ESP_OK ? ESP_ERR_INVALID_RESPONSE : result;
+    }
+    return ESP_OK;
+}
+
+esp_err_t panel_storage_save_dashboard(
+    const panel_dashboard_registry_t *registry)
+{
+    if (!dashboard_registry_valid(registry)) return ESP_ERR_INVALID_ARG;
+    nvs_handle_t handle;
+    ESP_RETURN_ON_ERROR(nvs_open(DASHBOARD_NAMESPACE, NVS_READWRITE, &handle),
+                        "panel_storage", "Opening dashboard storage failed");
+    esp_err_t result = nvs_set_u8(handle, "schema", DASHBOARD_SCHEMA_VERSION);
+    if (result == ESP_OK)
+        result = nvs_set_blob(handle, "registry", registry, sizeof(*registry));
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
+esp_err_t panel_storage_load_devices(panel_device_registry_t *registry)
+{
+    if (!registry) return ESP_ERR_INVALID_ARG;
+    secure_zero(registry, sizeof(*registry));
+
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(DEVICE_NAMESPACE, NVS_READONLY, &handle);
+    if (result == ESP_ERR_NVS_NOT_FOUND) return ESP_OK;
+    if (result != ESP_OK) return result;
+
+    uint8_t schema = 0;
+    size_t length = sizeof(*registry);
+    result = nvs_get_u8(handle, "schema", &schema);
+    if (result == ESP_OK && schema == DEVICE_SCHEMA_VERSION)
+        result = nvs_get_blob(handle, "registry", registry, &length);
+    else if (result == ESP_OK && schema == 1) {
+        legacy_device_registry_v1_t legacy = {0};
+        length = sizeof(legacy);
+        result = nvs_get_blob(handle, "registry", &legacy, &length);
+        if (result == ESP_OK && length == sizeof(legacy) &&
+            legacy.count <= PANEL_DEVICE_CREDENTIAL_MAX) {
+            registry->count = legacy.count;
+            for (size_t i = 0; i < legacy.count; ++i) {
+                strlcpy(registry->devices[i].hardware_id,
+                        legacy.devices[i].hardware_id,
+                        sizeof(registry->devices[i].hardware_id));
+                strlcpy(registry->devices[i].username,
+                        legacy.devices[i].username,
+                        sizeof(registry->devices[i].username));
+                strlcpy(registry->devices[i].password,
+                        legacy.devices[i].password,
+                        sizeof(registry->devices[i].password));
+            }
+            length = sizeof(*registry);
+            schema = DEVICE_SCHEMA_VERSION;
+        }
+        secure_zero(&legacy, sizeof(legacy));
+    }
+    nvs_close(handle);
+
+    if (result == ESP_ERR_NVS_NOT_FOUND || schema != DEVICE_SCHEMA_VERSION) {
+        secure_zero(registry, sizeof(*registry));
+        return ESP_OK;
+    }
+    if (result != ESP_OK) {
+        secure_zero(registry, sizeof(*registry));
+        return result;
+    }
+    if (length != sizeof(*registry) ||
+        registry->count > PANEL_DEVICE_CREDENTIAL_MAX) {
+        secure_zero(registry, sizeof(*registry));
+        return ESP_ERR_INVALID_SIZE;
+    }
+    for (size_t index = 0; index < registry->count; ++index) {
+        if (!device_credentials_valid(&registry->devices[index])) {
+            secure_zero(registry, sizeof(*registry));
+            return ESP_ERR_INVALID_RESPONSE;
+        }
+        for (size_t earlier = 0; earlier < index; ++earlier) {
+            if (strcmp(registry->devices[index].hardware_id,
+                       registry->devices[earlier].hardware_id) == 0) {
+                secure_zero(registry, sizeof(*registry));
+                return ESP_ERR_INVALID_RESPONSE;
+            }
+        }
+    }
+    return ESP_OK;
+}
+
+esp_err_t panel_storage_save_device(
+    const panel_device_credentials_t *credentials)
+{
+    if (!device_credentials_valid(credentials)) return ESP_ERR_INVALID_ARG;
+
+    // Keep the bounded registry off caller task stacks. This function runs
+    // after HTTP authentication on a modest FreeRTOS worker stack.
+    panel_device_registry_t *registry = calloc(1, sizeof(*registry));
+    if (!registry) return ESP_ERR_NO_MEM;
+    esp_err_t result = panel_storage_load_devices(registry);
+    if (result != ESP_OK) {
+        secure_zero(registry, sizeof(*registry));
+        free(registry);
+        return result;
+    }
+
+    size_t target = registry->count;
+    for (size_t index = 0; index < registry->count; ++index) {
+        if (strcmp(registry->devices[index].hardware_id,
+                   credentials->hardware_id) == 0) {
+            target = index;
+            break;
+        }
+    }
+    if (target == registry->count) {
+        if (registry->count >= PANEL_DEVICE_CREDENTIAL_MAX) {
+            secure_zero(registry, sizeof(*registry));
+            free(registry);
+            return ESP_ERR_NO_MEM;
+        }
+        ++registry->count;
+    }
+    const bool dashboard_configured =
+        target < registry->count &&
+        registry->devices[target].dashboard_configured;
+    registry->devices[target] = *credentials;
+    if (dashboard_configured)
+        registry->devices[target].dashboard_configured = true;
+
+    nvs_handle_t handle;
+    result = nvs_open(DEVICE_NAMESPACE, NVS_READWRITE, &handle);
+    if (result != ESP_OK) {
+        secure_zero(registry, sizeof(*registry));
+        free(registry);
+        return result;
+    }
+    result = nvs_set_u8(handle, "schema", DEVICE_SCHEMA_VERSION);
+    if (result == ESP_OK)
+        result = nvs_set_blob(handle, "registry", registry,
+                              sizeof(*registry));
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    secure_zero(registry, sizeof(*registry));
+    free(registry);
     return result;
 }

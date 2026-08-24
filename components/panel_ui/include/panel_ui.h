@@ -1,21 +1,81 @@
 #pragma once
 
+#include "easyiot_discovery.h"
+#include "easyiot_protocol.h"
+#include "easyiot_session.h"
 #include "panel_wifi.h"
+#include "panel_storage.h"
+#include "panel_startup.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef struct {
+    const char *firmware_version;
+    uint32_t uptime_seconds;
+    uint32_t free_heap_bytes;
+    size_t active_sessions;
+    size_t saved_devices;
+    size_t dashboard_controls;
+    bool verbose_enabled;
+} panel_ui_diagnostics_t;
+
+typedef struct {
+    bool saved;
+    bool dashboard_configured;
+    size_t dashboard_control_count;
+} panel_ui_device_summary_t;
+
+typedef struct {
     void (*scan_requested)(void *context);
+    void (*device_scan_requested)(void *context);
+    bool (*saved_device_login_requested)(
+        const easyiot_discovered_device_t *device, void *context);
+    bool (*device_summary_requested)(const char *hardware_id,
+                                     panel_ui_device_summary_t *summary,
+                                     void *context);
+    size_t (*saved_devices_requested)(panel_saved_device_view_t *devices,
+                                      size_t capacity, void *context);
+    void (*device_login_requested)(
+        const easyiot_discovered_device_t *device, const char *username,
+        const char *password, void *context);
+    void (*device_control_requested)(const char *hardware_id,
+                                     const char *stable_id,
+                                     int32_t requested_state, void *context);
+    bool (*dashboard_selection_saved)(
+        const char *hardware_id, const easyiot_feature_t *features,
+        size_t feature_count, void *context);
+    void (*diagnostics_requested)(panel_ui_diagnostics_t *diagnostics,
+                                  void *context);
     void (*connect_requested)(const char *ssid, const char *password,
                               void *context);
     void (*forget_requested)(void *context);
     void *context;
 } panel_ui_actions_t;
 
+#define PANEL_UI_DASHBOARD_CONTROL_MAX 6
+
+void panel_ui_set_actions(const panel_ui_actions_t *actions);
 void panel_ui_create_wifi_setup(const panel_ui_actions_t *actions);
+void panel_ui_create_device_discovery(const panel_ui_actions_t *actions);
+void panel_ui_create_settings(const panel_ui_actions_t *actions);
+void panel_ui_create_startup(const char *firmware_version);
+void panel_ui_apply_startup_stage(panel_startup_stage_t stage);
 void panel_ui_apply_wifi_event(const panel_wifi_event_t *event);
+void panel_ui_apply_discovery_event(const easyiot_discovery_event_t *event);
+void panel_ui_apply_session_event(const easyiot_session_event_t *event);
+void panel_ui_merge_dashboard(const char *hardware_id,
+                              const easyiot_feature_t *features,
+                              size_t feature_count);
+void panel_ui_show_device_features(const char *hardware_id,
+                                   const char *device_name,
+                                   const easyiot_feature_t *features,
+                                   size_t feature_count,
+                                   bool selection_configured);
+void panel_ui_apply_dashboard_save_result(
+    const char *hardware_id, const easyiot_feature_t *features,
+    size_t feature_count, bool saved, const char *detail);
 
 #ifdef __cplusplus
 }
