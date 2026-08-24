@@ -1,0 +1,183 @@
+#include "panel_platform.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "bsp_board.h"
+#include "bsp_lcd.h"
+#include "esp_check.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "indev/indev.h"
+#include "lvgl.h"
+#include "sdkconfig.h"
+
+static const char *TAG = "panel_platform";
+static SemaphoreHandle_t s_lvgl_mutex;
+static TaskHandle_t s_lvgl_task;
+static esp_timer_handle_t s_tick_timer;
+static lv_disp_drv_t s_display_driver;
+
+static bool display_flush_ready(void *user_data)
+{
+    (void)user_data;
+    lv_disp_flush_ready(&s_display_driver);
+    return false;
+}
+
+static void display_flush(lv_disp_drv_t *driver, const lv_area_t *area,
+                          lv_color_t *pixels)
+{
+    (void)driver;
+    const esp_err_t result = bsp_lcd_flush(area->x1, area->y1, area->x2 + 1,
+                                           area->y2 + 1, pixels);
+    if (result != ESP_OK) {
+        ESP_LOGE(TAG, "Display flush failed: %s", esp_err_to_name(result));
+        lv_disp_flush_ready(&s_display_driver);
+    }
+}
+
+static esp_err_t display_init(void)
+{
+    const board_res_desc_t *board = bsp_board_get_description();
+    static lv_disp_draw_buf_t draw_buffer;
+    void *buffer_a = NULL;
+    void *buffer_b = NULL;
+
+    bsp_lcd_get_frame_buffer(&buffer_a, &buffer_b);
+    ESP_RETURN_ON_FALSE(buffer_a != NULL && buffer_b != NULL, ESP_ERR_NO_MEM,
+                        TAG, "LCD frame buffers unavailable");
+
+    lv_disp_draw_buf_init(&draw_buffer, buffer_a, buffer_b,
+                          board->LCD_WIDTH * board->LCD_HEIGHT);
+    lv_disp_drv_init(&s_display_driver);
+    s_display_driver.hor_res = board->LCD_WIDTH;
+    s_display_driver.ver_res = board->LCD_HEIGHT;
+    s_display_driver.flush_cb = display_flush;
+    s_display_driver.draw_buf = &draw_buffer;
+    s_display_driver.full_refresh = 1;
+
+    ESP_RETURN_ON_ERROR(bsp_lcd_set_cb(display_flush_ready, NULL), TAG,
+                        "Failed to register LCD callback");
+    ESP_RETURN_ON_FALSE(lv_disp_drv_register(&s_display_driver) != NULL,
+                        ESP_FAIL, TAG, "Failed to register LVGL display");
+    return ESP_OK;
+}
+
+static void touch_read(lv_indev_drv_t *driver, lv_indev_data_t *data)
+{
+    (void)driver;
+    static lv_point_t last_point;
+    indev_data_t input = {0};
+
+    if (indev_get_major_value(&input) != ESP_OK) {
+        data->state = LV_INDEV_STATE_RELEASED;
+        data->point = last_point;
+        return;
+    }
+
+    if (input.pressed) {
+        const board_res_desc_t *board = bsp_board_get_description();
+
+        // The official D1L LVGL port reverses both touch axes at rotation 0.
+        // Clamp defensively because raw controller coordinates are not trusted.
+        int32_t x = board->LCD_WIDTH - (int32_t)input.x;
+        int32_t y = board->LCD_HEIGHT - (int32_t)input.y;
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+        if (x >= board->LCD_WIDTH) x = board->LCD_WIDTH - 1;
+        if (y >= board->LCD_HEIGHT) y = board->LCD_HEIGHT - 1;
+
+        last_point.x = (lv_coord_t)x;
+        last_point.y = (lv_coord_t)y;
+        data->state = LV_INDEV_STATE_PRESSED;
+    } else {
+        data->state = LV_INDEV_STATE_RELEASED;
+    }
+    data->point = last_point;
+}
+
+static esp_err_t touch_init(void)
+{
+    static lv_indev_drv_t input_driver;
+    lv_indev_drv_init(&input_driver);
+    input_driver.type = LV_INDEV_TYPE_POINTER;
+    input_driver.read_cb = touch_read;
+    ESP_RETURN_ON_FALSE(lv_indev_drv_register(&input_driver) != NULL,
+                        ESP_FAIL, TAG, "Failed to register LVGL touch input");
+    return ESP_OK;
+}
+
+static void tick_callback(void *context)
+{
+    const uint32_t period_ms = *(const uint32_t *)context;
+    lv_tick_inc(period_ms);
+}
+
+static esp_err_t tick_init(void)
+{
+    static const uint32_t tick_period_ms = 2;
+    const esp_timer_create_args_t timer_args = {
+        .callback = tick_callback,
+        .arg = (void *)&tick_period_ms,
+        .dispatch_method = ESP_TIMER_TASK,
+        .name = "lvgl_tick",
+        .skip_unhandled_events = true,
+    };
+
+    ESP_RETURN_ON_ERROR(esp_timer_create(&timer_args, &s_tick_timer), TAG,
+                        "Failed to create LVGL tick timer");
+    return esp_timer_start_periodic(s_tick_timer, tick_period_ms * 1000U);
+}
+
+static void lvgl_task(void *context)
+{
+    (void)context;
+    for (;;) {
+        if (xSemaphoreTake(s_lvgl_mutex, portMAX_DELAY) == pdTRUE) {
+            const uint32_t delay_ms = lv_timer_handler();
+            xSemaphoreGive(s_lvgl_mutex);
+            const uint32_t bounded_delay = delay_ms < 5U ? 5U :
+                                           (delay_ms > 20U ? 20U : delay_ms);
+            vTaskDelay(pdMS_TO_TICKS(bounded_delay));
+        }
+    }
+}
+
+esp_err_t panel_platform_init(void)
+{
+    ESP_RETURN_ON_ERROR(bsp_board_init(), TAG, "D1L board initialization failed");
+
+    lv_init();
+    s_lvgl_mutex = xSemaphoreCreateMutex();
+    ESP_RETURN_ON_FALSE(s_lvgl_mutex != NULL, ESP_ERR_NO_MEM, TAG,
+                        "Failed to create LVGL mutex");
+
+    ESP_RETURN_ON_ERROR(display_init(), TAG, "Display initialization failed");
+    ESP_RETURN_ON_ERROR(touch_init(), TAG, "Touch initialization failed");
+    ESP_RETURN_ON_ERROR(tick_init(), TAG, "LVGL tick initialization failed");
+
+    const BaseType_t task_created = xTaskCreate(
+        lvgl_task, "lvgl", 8192, NULL, CONFIG_LCD_TASK_PRIORITY, &s_lvgl_task);
+    ESP_RETURN_ON_FALSE(task_created == pdPASS, ESP_ERR_NO_MEM, TAG,
+                        "Failed to create LVGL task");
+
+    return bsp_lcd_set_backlight(true);
+}
+
+void panel_platform_lock(void)
+{
+    if (s_lvgl_mutex != NULL && xTaskGetCurrentTaskHandle() != s_lvgl_task) {
+        xSemaphoreTake(s_lvgl_mutex, portMAX_DELAY);
+    }
+}
+
+void panel_platform_unlock(void)
+{
+    if (s_lvgl_mutex != NULL && xTaskGetCurrentTaskHandle() != s_lvgl_task) {
+        xSemaphoreGive(s_lvgl_mutex);
+    }
+}

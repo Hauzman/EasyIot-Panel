@@ -1,0 +1,17 @@
+# Local project memory
+.agent/
+AGENTS.md
+
+# ESP-IDF local/generated files
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+
+# Local secrets and editor/OS files
+secrets.*
+*.local
+.DS_Store
+*.textClipping
+Pasted *.text
+Pasted *.txt
