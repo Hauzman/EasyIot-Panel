@@ -44,9 +44,10 @@ begin()
     printf 'Target      ESP32-S3 · SenseCAP Indicator D1L / D1Pro\n'
     printf 'Runtime     Local LAN · mDNS · HTTP Digest · SSE\n'
     printf 'Features    Manual endpoint · saved devices · truthful control\n'
-    printf 'Capacity    4 device sessions · 6 dashboard controls\n'
+    printf 'Capacity    8 device sessions · 9 dashboard features\n'
     printf 'Storage     Wi-Fi · device login · dashboard selections\n'
-    printf 'Disabled    Cloud · OTA · D1Pro sensors · RP2040 changes\n'
+    printf 'Sensors     EasyIot climate SSE · D1Pro RP2040/COBS\n'
+    printf 'Disabled    Cloud · OTA · RP2040 firmware changes\n'
     printf 'Operation   %s\n' "$detail"
     rule
 }

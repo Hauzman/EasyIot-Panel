@@ -21,11 +21,12 @@ extern "C" {
 #define EASYIOT_SESSION_USERNAME_MAX 63
 #define EASYIOT_SESSION_PASSWORD_MAX 63
 #define EASYIOT_SESSION_HARDWARE_ID_MAX 32
-#define EASYIOT_SESSION_ACTIVE_MAX 4
+#define EASYIOT_SESSION_ACTIVE_MAX 8
 
 typedef enum {
     EASYIOT_SESSION_AUTHENTICATING,
     EASYIOT_SESSION_CONFIG_READY,
+    EASYIOT_SESSION_CONFIG_REFRESHED,
     EASYIOT_SESSION_AUTH_FAILED,
     EASYIOT_SESSION_BUSY,
     EASYIOT_SESSION_OFFLINE,
@@ -57,10 +58,15 @@ typedef struct {
     char detail[64];
     size_t feature_count;
     size_t milestone_binary_count;
+    size_t dashboard_feature_count;
     char stable_id[24];
     int32_t requested_state;
     bool has_actual_state;
     int32_t actual_state;
+    bool has_temperature;
+    bool has_humidity;
+    float temperature;
+    float humidity;
     bool automatic_restore;
 } easyiot_session_event_t;
 
@@ -82,6 +88,8 @@ esp_err_t easyiot_session_request_config(
 esp_err_t easyiot_session_request_control(const char *hardware_id,
                                           const char *stable_id,
                                           int32_t requested_state);
+esp_err_t easyiot_session_request_cached_config(const char *hardware_id);
+esp_err_t easyiot_session_release(const char *hardware_id);
 bool easyiot_session_receive(easyiot_session_event_t *event,
                              TickType_t timeout);
 esp_err_t easyiot_session_copy_config(const char *hardware_id,

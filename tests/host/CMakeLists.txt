@@ -78,14 +78,29 @@ add_test(NAME dashboard_layout COMMAND dashboard_layout_test)
 
 add_executable(dashboard_model_test
     test_dashboard_model.cpp
-    ../../components/panel_ui/dashboard_model.c)
+    ../../components/panel_ui/dashboard_model.c
+    ../../components/easyiot_protocol/easyiot_protocol.c
+    ${IDF_PATH}/components/json/cJSON/cJSON.c)
 target_include_directories(dashboard_model_test PRIVATE
     ../../components/panel_ui/include
-    ../../components/easyiot_protocol/include)
+    ../../components/easyiot_protocol/include
+    ${IDF_PATH}/components/json/cJSON)
 target_compile_options(dashboard_model_test PRIVATE
     -Wall -Wextra -Werror -Wpedantic)
 set_target_properties(dashboard_model_test PROPERTIES C_STANDARD 11 CXX_STANDARD 17)
 add_test(NAME dashboard_model COMMAND dashboard_model_test)
+
+add_executable(panel_feature_visual_test
+    test_panel_feature_visual.cpp
+    ../../components/panel_ui/panel_feature_visual.c)
+target_include_directories(panel_feature_visual_test PRIVATE
+    ../../components/panel_ui/include
+    ../../components/easyiot_protocol/include)
+target_compile_options(panel_feature_visual_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_feature_visual_test PROPERTIES
+    C_STANDARD 11 CXX_STANDARD 17)
+add_test(NAME panel_feature_visual COMMAND panel_feature_visual_test)
 
 add_executable(panel_startup_test
     test_panel_startup.cpp
@@ -96,6 +111,17 @@ target_compile_options(panel_startup_test PRIVATE
     -Wall -Wextra -Werror -Wpedantic)
 set_target_properties(panel_startup_test PROPERTIES C_STANDARD 11 CXX_STANDARD 17)
 add_test(NAME panel_startup COMMAND panel_startup_test)
+
+add_executable(panel_clock_test
+    test_panel_clock.cpp
+    ../../components/panel_ui/panel_clock.c)
+target_include_directories(panel_clock_test PRIVATE
+    ../../components/panel_ui/include)
+target_compile_options(panel_clock_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_clock_test PROPERTIES
+    C_STANDARD 11 CXX_STANDARD 17)
+add_test(NAME panel_clock COMMAND panel_clock_test)
 
 add_executable(panel_ui_policy_test
     test_panel_ui_policy.cpp
@@ -113,9 +139,21 @@ add_executable(dashboard_registry_test
     ../../components/panel_storage/dashboard_registry.c)
 target_include_directories(dashboard_registry_test PRIVATE
     ../../components/panel_storage/include
-    ../../components/easyiot_protocol/include)
+    ../../components/easyiot_protocol/include
+    ../../components/easyiot_session/include)
 target_compile_options(dashboard_registry_test PRIVATE
     -Wall -Wextra -Werror -Wpedantic)
 set_target_properties(dashboard_registry_test PROPERTIES
     C_STANDARD 11 CXX_STANDARD 17)
 add_test(NAME dashboard_registry COMMAND dashboard_registry_test)
+
+add_executable(panel_environment_protocol_test
+    test_panel_environment_protocol.cpp
+    ../../components/panel_environment/panel_environment_protocol.c)
+target_include_directories(panel_environment_protocol_test PRIVATE
+    ../../components/panel_environment/include)
+target_compile_options(panel_environment_protocol_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_environment_protocol_test PROPERTIES
+    C_STANDARD 11 CXX_STANDARD 17)
+add_test(NAME panel_environment_protocol COMMAND panel_environment_protocol_test)

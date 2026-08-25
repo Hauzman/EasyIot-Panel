@@ -28,6 +28,34 @@ int main()
     assert(config.features[2].milestone_binary_control);
     assert(!config.features[3].milestone_binary_control);
     assert(!config.features[4].milestone_binary_control);
+    assert(!easyiot_feature_is_climate_sensor(&config.features[3]));
+
+    const std::string climate = R"({"chipId":"climate-board","nodeId":"office","features":[
+      {"group":"SENSOR","id":"dht-1","name":"Office air","family":"CLIMATE","driver":"DHT_22"},
+      {"group":"SENSOR","id":"probe-1","name":"Pipe","family":"CLIMATE","driver":"DS18B20"},
+      {"group":"SENSOR","id":"unknown-1","name":"Unknown","family":"CLIMATE","driver":"OTHER"}]})";
+    assert(easyiot_parse_config(climate.data(), climate.size(), &config) ==
+           EASYIOT_PARSE_OK);
+    assert(easyiot_feature_is_climate_sensor(&config.features[0]));
+    assert(easyiot_feature_is_climate_sensor(&config.features[1]));
+    assert(!easyiot_feature_is_climate_sensor(&config.features[2]));
+
+    easyiot_climate_reading_t reading{};
+    const std::string both = R"({"temperature":22.75,"humidity":48.5})";
+    assert(easyiot_parse_climate_state(both.data(), both.size(), &reading));
+    assert(reading.has_temperature && reading.has_humidity);
+    assert(reading.temperature > 22.7f && reading.temperature < 22.8f);
+    assert(reading.humidity > 48.4f && reading.humidity < 48.6f);
+    const std::string temperature_only = R"({"temperature":-5.25})";
+    assert(easyiot_parse_climate_state(temperature_only.data(),
+                                       temperature_only.size(), &reading));
+    assert(reading.has_temperature && !reading.has_humidity);
+    const std::string invalid_humidity = R"({"temperature":20,"humidity":101})";
+    assert(!easyiot_parse_climate_state(invalid_humidity.data(),
+                                        invalid_humidity.size(), &reading));
+    const std::string no_reading = R"({"status":"ok"})";
+    assert(!easyiot_parse_climate_state(no_reading.data(), no_reading.size(),
+                                        &reading));
 
     const std::string garden = R"({"chipId":"garden-board","nodeId":"garden","features":[
       {"group":"ACTUATOR","id":"valve-1","name":"Valve 1","family":"GARDEN","driver":"GARDEN_VALVE","state":0},

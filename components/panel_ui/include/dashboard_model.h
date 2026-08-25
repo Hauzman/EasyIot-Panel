@@ -9,9 +9,10 @@
 extern "C" {
 #endif
 
-size_t dashboard_collect_supported_controls(
+bool dashboard_feature_supported(const easyiot_feature_t *feature);
+size_t dashboard_collect_supported_features(
     const easyiot_feature_t *features, size_t feature_count,
-    easyiot_feature_t *controls, size_t control_capacity);
+    easyiot_feature_t *output, size_t output_capacity);
 bool dashboard_identity_matches(const char *left_hardware_id,
                                 const char *left_stable_id,
                                 const char *right_hardware_id,

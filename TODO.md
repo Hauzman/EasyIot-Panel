@@ -1,8 +1,8 @@
 # EasyIot-Panel To Do
 
 - Owner: Alexandru Hauzman
-- Updated: 2026-08-24
-- Current checkpoint: v0.1.2
+- Updated: 2026-08-25
+- Current checkpoint: v0.2.0
 
 ## Working rules
 
@@ -95,7 +95,10 @@
 ## Current product focus: UI shell and layout (P1)
 
 1. [ ] Finish a coherent 480x480 navigation shell for Dashboard, Devices, Wi-Fi,
-   and Settings, using the verified OnOfre/EasyIot visual language.
+   and Settings, using the verified OnOfre/EasyIot visual language. The 2026-08-25
+   software pass aligns the branded header, section rules, action rows, forms,
+   scrollbars, selector controls, and card-based Diagnostics; keep this open until
+   the complete flow is accepted on both physical panels.
 2. [x] Establish reusable header, card, spacing, typography, scrolling, and status
    patterns before adding more protocol feature families.
 3. [ ] Hardware-test the complete navigation and touch flow on D1Pro and D1L,
@@ -106,9 +109,28 @@
    as new screens are added.
 5. [ ] After this UI baseline is accepted, resume multi-device aggregation,
    additional sensors/valves/covers, diagnostics, and visual refinements.
+6. [ ] Run a measured responsiveness pass after the navigation/layout baseline is
+   accepted. Capture touch-to-feedback latency, screen-transition time, LVGL task
+   and heap pressure, command-confirmation latency, and background network work;
+   fix measured bottlenecks without optimistic UI state or decorative animations
+   that conceal delays. Re-test with the maximum supported dashboard/session load.
+7. [ ] Hardware-gate internal-memory stability with eight saved sessions after a
+   cold boot: no I2C command-link allocation failures, mDNS allocation failures,
+   socket-creation failures, panic, or watchdog; record internal free and largest
+   blocks after restore and after a long idle before accepting the current limit.
 
 ## Selectable dashboard (P2)
 
+0. [ ] Separate device discovery from dashboard management with a compact
+   `DISCOVER` / `DASHBOARD` segmented view. `DISCOVER` owns mDNS scan, manual
+   endpoint entry, and an explicit Connect action. `DASHBOARD` lists authenticated
+   saved boards with their selected-control count and explicit Edit/Remove actions.
+   Tapping a saved/active dashboard board must never silently route through the
+   credential form; request credentials only when authentication is genuinely
+   missing or rejected. Keep removal recoverable and require confirmation.
+   The split `ADD BOARD` / `DASHBOARD` views and main navigation drawer are now
+   implemented. Keep this item open until physical touch/layout acceptance and a
+   recoverable removal confirmation are complete.
 1. [x] Add a management list of discovered/saved devices; do not place every saved
    device on the dashboard automatically. Give each saved device an `Add all`
    checkbox for convenience, then expose individual supported feature checkboxes
@@ -121,9 +143,13 @@
    never use the display label as control identity.
 3. [ ] Build a compact two-column EasyIot WebUI-style grid with roughly four primary
    touch controls visible without scrolling.
-   Use the current provisional fixed 148x88 tiles in a three-by-two grid. Revisit
+   Use the current provisional fixed 148x88 tiles in a three-by-three grid. Revisit
    width only after several real controls are rendered together. After fixed-size
    hardware acceptance, consider a Settings choice for Compact, Large, or Auto.
+   Physical D1Pro inspection shows a fourth 3-card row can fit (12 controls total).
+   Raise the registry/UI capacity only after the eight-session reconnect/long-idle
+   gate passes; include schema migration, selection-limit, stack/heap, and touch
+   acceptance rather than changing layout alone.
 4. [ ] Add category filters, rooms/groups, ordering, and favourite editing.
    Ordering must use an explicit arrange mode: long-press a tile to enter, disable
    normal control taps while dragging, and persist the final order by device
@@ -137,11 +163,23 @@
    USB plug/cable requires the panel to sit differently. Support only orientations
    proven safe on both D1Pro and D1L, and rotate display content and touch mapping
    together; test all four corners after every supported rotation.
-8. [ ] Add a compact clock to the dashboard/header. First verify whether the
-   D1L/D1Pro exposes a usable battery-backed RTC. The panel must remain useful
-   without internet: support a local/manual time source and treat LAN/NTP sync as
-   optional, with an explicit unsynchronized state instead of showing a guessed
-   time.
+8. [ ] Complete the compact dashboard/header clock. The pinned Seeed SDK exposes
+   no battery-backed RTC driver; its example uses public SNTP, which is not a valid
+   dependency for this local-only panel. The header now renders `--:--` until real
+   local time exists. Add captive-portal/manual time transfer and timezone
+   persistence; LAN/NTP may remain optional but must never be required.
+9. [ ] Persist a credential-free presentation cache for selected dashboard tiles
+   (device hardware ID, feature stable ID, last verified display name, and verified
+   visual family). On boot, render cached selections immediately as explicitly
+   offline/reconnecting until authenticated `/config` refreshes them. The current
+   registry remembers identities only, so selected controls from sessions that do
+   not restore are reserved in capacity but cannot yet be rendered honestly. Never
+   substitute a stable ID as a fake user-facing name.
+10. [ ] Improve saved-device endpoint metadata. Label a numeric saved endpoint as
+    `IP` and a non-numeric endpoint as `Hostname`; do not call every saved address
+    an IP. Persist and display the last authenticated board firmware version with
+    an explicit `last verified` meaning while the board is offline, then replace it
+    with current mDNS or `/config` data after reconnection.
 
 ## Devices and features (P2)
 
@@ -149,13 +187,18 @@
    the currently connected device (bounded to the dashboard capacity). Keep a
    separate stable ID, confirmed state, status, and LVGL tile handle per control;
    route SSE/command confirmation only to the matching tile. Software support and
-   host tests cover six controls; both returned switches are visible and independently
+   host tests cover nine controls; both returned switches are visible and independently
    controllable on the D1Pro and D1L, with matching updates on both panels and iOS.
 2. [x] Add multiple concurrent device sessions with bounded resource ownership.
-   The implementation caps active devices at four, routes every command and event by
+   The implementation caps active devices at eight, matching the saved-device
+   registry, and routes every command and event by
    hardware ID plus stable ID, serializes HTTP work through one bounded worker, and
    owns one SSE task per active slot. Multi-board behavior still requires hardware
    validation before release.
+   A bounded round-robin metadata refresh now checks one active board every 15
+   seconds because the current SSE API does not announce renamed features. It
+   publishes only changed snapshots and must be hardware-tested with multiple
+   devices before release.
 3. [ ] Add every verified EasyIot feature family with family-specific behavior.
    A garden board must show every returned `GARDEN_VALVE` independently (four
    valves when four are configured); the parser has a regression fixture, but a
@@ -168,49 +211,65 @@
    Add a centralized icon mapping from verified feature type/family to licensed
    LVGL/custom symbols (for example bulb, outlet, climate, cover, and warning).
    Never infer type from the user-facing feature name.
-4. [ ] Separately add a compact D1Pro environment area for its built-in temperature,
-   humidity, CO2, and tVOC
-   through Seeed's existing ESP32-to-RP2040 UART/COBS protocol.
+   The shared visual classifier and initial switch/light/garden/cover/sensor icon
+   mapping are now host-tested; family-specific sensor/cover behavior and custom
+   production artwork remain pending. The verified DHT11/21/22, SHT4X, and
+   DS18B20 climate subset is now software-complete: selectable read-only tiles
+   parse bounded JSON SSE values and start at `Waiting for data`. Keep this item
+   open until a real EasyIot climate sensor validates live, reconnect, and offline
+   behavior.
+4. [x] Add a compact D1Pro environment area for its built-in temperature,
+   humidity, CO2, and tVOC through Seeed's existing ESP32-to-RP2040 UART/COBS
+   protocol. The bounded streaming parser, stale state, hidden-on-D1L behavior,
+   and host tests are implemented. Real D1Pro values, independent hot-unplug
+   expiry (`--`/`STALE` for temperature and humidity while CO2/tVOC remain live),
+   and automatic hot-replug recovery to `LOCAL` are hardware-validated. D1L
+   fail-closed behavior still requires physical validation.
 5. [ ] Keep D1L and D1Pro in one codebase; either panel must work independently.
    Seeed's official SDK groups both as the same D1L/D1Pro ESP32 board target, so use
-   one firmware image and independent per-panel settings. Defer D1Pro sensor
-   capability work until it is explicitly selected and verified.
+   one firmware image and independent per-panel settings. Keep the environment
+   strip dormant unless valid RP2040 sensor frames are received.
 
 ## Diagnostics, security, and maintenance (P2)
 
-1. [ ] Add panel display power management. Use the official top user-button BSP
+1. [ ] Add optional developer event tracing for confirmed actuator changes. Show
+   the safe display name, confirmed state, verified feature family, and a readable
+   command-origin label. Verify EasyIot's source enum before translating raw values
+   such as `From: 5`; never guess their meaning, and never log credentials or HTTP
+   authentication data. Keep this quiet in the normal user-facing UI.
+2. [ ] Add panel display power management. Use the official top user-button BSP
    callback for manual screen wake/off, keep networking and truthful state updates
    alive while the LCD is off, and add persisted idle timers for dim then off.
    Any touch or top-button press should wake the display without also firing the
    touched actuator. The official BSP exposes binary backlight control; true PWM
    dimming needs separate implementation and hardware validation on both models.
-2. [ ] After panel OTA and rollback architecture are proven, investigate whether a
+3. [ ] After panel OTA and rollback architecture are proven, investigate whether a
    true ESP-IDF bootloader logo is technically justified. Measure bootloader size,
    display-init duplication, boot delay, corrupted-app recovery, rollback, and
    serial-flashing behavior first. Keep the app-level branded startup screen as the
    production default unless bootloader rendering passes every recovery gate.
-3. [x] Split the current UI implementation into focused modules: shared theme and
+4. [x] Split the current UI implementation into focused modules: shared theme and
    widgets, startup, onboarding, dashboard, settings, and device management. Keep
    one bounded public UI controller and avoid duplicating screen state or styles.
    Shared widgets, startup, Dashboard, Devices, manual/local login, feature
    selection, Settings, and Diagnostics now have separate view modules.
-4. [x] Add the first redacted diagnostics screen with version, uptime, free heap,
+5. [x] Add the first redacted diagnostics screen with version, uptime, free heap,
    bounded session/device/dashboard counts, and build-mode status. Keep this safe
    summary always available in Settings. Put verbose developer fields behind an
    ESP-IDF Kconfig/menuconfig option that is OFF by default; never expose
    credentials, authorization data, or full SSIDs in either mode.
-5. [ ] Add truthful reconnect count, categorized last error, and RP2040 link health
+6. [ ] Add truthful reconnect count, categorized last error, and RP2040 link health
    after those data sources are explicitly modeled. Do not display placeholders or
    infer RP2040 health on D1L.
-6. [ ] Decide the physical credential threat model before choosing NVS or flash
+7. [ ] Decide the physical credential threat model before choosing NVS or flash
    encryption for production.
-7. [ ] Add panel OTA with integrity checking, failure recovery, and explicit user
+8. [ ] Add panel OTA with integrity checking, failure recovery, and explicit user
    confirmation.
-8. [ ] Add CI for host tests and clean ESP-IDF 5.1.x ESP32-S3 builds.
-9. [x] Add an automated milestone-version consistency check for CMake, TODO, and
+9. [ ] Add CI for host tests and clean ESP-IDF 5.1.x ESP32-S3 builds.
+10. [x] Add an automated milestone-version consistency check for CMake, TODO, and
    the latest released changelog heading. A complete release checklist remains
    future work.
-10. [x] Make startup Wi-Fi-aware instead of extending the splash with a fake fixed
+11. [x] Make startup Wi-Fi-aware instead of extending the splash with a fake fixed
    delay. When saved credentials exist, begin reconnecting behind the truthful
    initialization splash and go directly to Dashboard/Devices after `GOT_IP`.
    Missing/rejected credentials or a bounded connection timeout must leave the
@@ -218,7 +277,7 @@
    minimum logo hold, but never label a network wait as completed progress. The
    implementation holds the completed splash for at least 900 ms and exposes Wi-Fi
    settings after a 15-second connection bound; hardware timing remains to verify.
-11. [ ] Add an optional first-boot/recovery captive portal alongside touchscreen
+12. [ ] Add an optional first-boot/recovery captive portal alongside touchscreen
    Wi-Fi setup. Follow the verified EasyIot behavior pattern—temporary SoftAP,
    wildcard DNS, AP-only HTTP handler, bounded asynchronous scan, masked password,
    and explicit connection result—but do not copy board-template fields or the
@@ -226,6 +285,12 @@
    only on the D1 screen, time out and shut down the AP, and persist station
    credentials only after `GOT_IP`. Keep touchscreen provisioning available if a
    phone cannot open the captive page.
+13. [ ] Add a deliberate firmware-export command separate from normal `build/`
+   output. Export versioned, dated `.bin` images and SHA-256 metadata into distinct
+   `release/candidate/` and `release/test/` folders, following the proven EasyIot
+   and Wire Cutter workflow without inventing a Debug/Release build distinction.
+   Refuse to export a stale binary whose embedded version does not match the
+   current source identity, and never include credentials or local configuration.
 
 ## Optional OnOfre account integration (P3 / blocked)
 

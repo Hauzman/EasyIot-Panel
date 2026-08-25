@@ -1,16 +1,18 @@
 # EasyIot-Panel
 
-Local-only touchscreen control panel for EasyIot devices on the same Wi-Fi network, targeting both the Seeed Studio SenseCAP Indicator D1L and D1Pro from one codebase. The project remains useful with either panel deployed independently. D1Pro environmental sensor support is planned but is not implemented yet.
+Local-only touchscreen control panel for EasyIot devices on the same Wi-Fi network, targeting both the Seeed Studio SenseCAP Indicator D1L and D1Pro from one codebase. The project remains useful with either panel deployed independently. The shared image includes a hardware-validated compact D1Pro environmental strip.
 
 ## Current scope
 
 The firmware has a native 480×480 LVGL shell for Dashboard, Devices, manual
 hostname/IP entry, local-board login, Wi-Fi, and Settings. It discovers
 `_bhonofre._tcp` devices, negotiates local HTTP Digest authentication, parses
-`GET /config`, controls up to six selected binary actuators across four bounded
+`GET /config`, displays up to nine selected actuators or verified climate sensors across eight bounded
 device sessions, and follows actual state over SSE. Commands retain the last confirmed
 state until the device confirms the result. Wi-Fi and device-session failures are
-shown separately.
+shown separately. Because current EasyIot SSE packets carry state but no renamed
+metadata, one active device is refreshed from authenticated `/config` every 15
+seconds in round-robin order; unchanged snapshots do not redraw the UI.
 
 Display, touch, startup, Wi-Fi, discovery, two-control operation, cross-panel SSE
 updates, and EasyIot-device disconnect/recovery have been exercised on physical
@@ -18,7 +20,7 @@ D1Pro and D1L panels. The new shared UI shell and manual endpoint route are buil
 and host-tested but still need visual/touch acceptance on hardware. Multiple
 simultaneous device sessions and dashboard selection persistence are software-
 implemented but still need complete multi-board hardware acceptance. Additional
-sensor families, D1Pro environmental readings, light theme, rotation, power
+additional EasyIot sensor families, remote-climate hardware validation, light theme, rotation, power
 management, and OTA remain later milestones.
 
 ## Architecture
@@ -32,11 +34,16 @@ management, and OTA remain later milestones.
   session recovery.
 - `components/panel_storage/` owns versioned local registries; credential-bearing
   structures are never exposed to UI modules.
+- `components/panel_environment/` owns the bounded streaming COBS parser and the
+  official D1Pro ESP32-to-RP2040 UART sensor link. The dashboard strip remains
+  hidden until the complete four-reading D1Pro set arrives, so a partial/stray
+  frame cannot expose it on D1L.
 - `components/panel_wifi/` and `panel_platform/` isolate Wi-Fi policy and the
   official Seeed display/touch BSP integration.
 
-The RP2040 firmware is unchanged. It will be used only if verified D1Pro sensor
-support requires Seeed's official ESP32-to-RP2040 interface.
+The RP2040 firmware is unchanged. On D1Pro, the ESP32 reads temperature, humidity,
+CO2, and tVOC through Seeed's official UART2/COBS interface. This project never
+flashes the RP2040 as part of its normal build or flash workflow.
 
 ## Visual language
 

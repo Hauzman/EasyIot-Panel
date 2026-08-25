@@ -2,7 +2,11 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "easyiot_session.h"
 #include "panel_storage.h"
+
+static_assert(EASYIOT_SESSION_ACTIVE_MAX == PANEL_DEVICE_CREDENTIAL_MAX,
+              "runtime session capacity must cover every saved board");
 
 static void require(bool condition, const char *message)
 {

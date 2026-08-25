@@ -18,17 +18,16 @@ static lv_obj_t *create_row(lv_obj_t *screen, lv_coord_t y,
     panel_theme_style_surface(row, false);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *icon = panel_widget_label(
-        row, symbol, &lv_font_montserrat_20,
-        callback ? PANEL_COLOR_BRAND : PANEL_COLOR_MUTED);
-    lv_obj_set_pos(icon, 4, 10);
+    panel_widget_icon_plate(
+        row, symbol, callback ? PANEL_COLOR_BRAND : PANEL_COLOR_MUTED,
+        2, 8, 36);
     lv_obj_t *name = panel_widget_label(
         row, title, panel_theme_font_body(), PANEL_COLOR_TEXT);
-    lv_obj_set_pos(name, 42, 7);
+    lv_obj_set_pos(name, 52, 7);
     lv_obj_t *metadata = panel_widget_label(
         row, detail, &lv_font_montserrat_14, PANEL_COLOR_MUTED);
-    lv_obj_set_pos(metadata, 42, 33);
-    lv_obj_set_width(metadata, 344);
+    lv_obj_set_pos(metadata, 52, 33);
+    lv_obj_set_width(metadata, 330);
     lv_label_set_long_mode(metadata, LV_LABEL_LONG_DOT);
 
     if (callback) {
@@ -54,23 +53,20 @@ void panel_settings_view_create(bool wifi_online,
     panel_widget_header(screen, true, back_callback, LV_SYMBOL_WIFI,
                         wifi_online ? PANEL_COLOR_HEALTHY
                                     : PANEL_COLOR_WARNING,
-                        NULL, NULL, NULL);
+                        false, NULL, NULL, NULL);
 
-    panel_widget_page_heading(screen, "CONNECTIVITY", NULL);
-    create_row(screen, 96, LV_SYMBOL_DIRECTORY, "Devices",
+    panel_widget_section_heading(screen, "CONNECTIVITY", 72);
+    create_row(screen, 104, LV_SYMBOL_DIRECTORY, "Devices",
                "Discover and connect local EasyIot boards",
                devices_callback);
-    create_row(screen, 170, LV_SYMBOL_WIFI, "Wi-Fi",
+    create_row(screen, 178, LV_SYMBOL_WIFI, "Wi-Fi",
                "Scan, reconnect, or forget this panel network",
                wifi_callback);
 
-    lv_obj_t *section = panel_widget_label(
-        screen, "PANEL", panel_theme_font_label(), PANEL_COLOR_MUTED);
-    lv_obj_set_style_text_letter_space(section, 2, 0);
-    lv_obj_set_pos(section, PAGE_MARGIN, 250);
-    create_row(screen, 276, LV_SYMBOL_EYE_OPEN, "Appearance",
+    panel_widget_section_heading(screen, "PANEL", 262);
+    create_row(screen, 294, LV_SYMBOL_EYE_OPEN, "Appearance",
                "Dark theme  |  light theme planned", NULL);
-    create_row(screen, 350, LV_SYMBOL_SETTINGS, "Diagnostics",
+    create_row(screen, 368, LV_SYMBOL_SETTINGS, "Diagnostics",
                "Version, memory, sessions, and local status",
                diagnostics_callback);
 }

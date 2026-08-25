@@ -37,21 +37,27 @@ const char *dashboard_health_text(dashboard_health_t health)
     }
 }
 
-size_t dashboard_collect_supported_controls(
-    const easyiot_feature_t *features, size_t feature_count,
-    easyiot_feature_t *controls, size_t control_capacity)
+bool dashboard_feature_supported(const easyiot_feature_t *feature)
 {
-    if (!features || !controls || control_capacity == 0) return 0;
+    if (!feature) return false;
+    if (easyiot_feature_is_climate_sensor(feature)) return true;
+    return feature->milestone_binary_control &&
+           feature->state_kind == EASYIOT_STATE_NUMBER &&
+           (feature->numeric_state == 0 || feature->numeric_state == 100);
+}
+
+size_t dashboard_collect_supported_features(
+    const easyiot_feature_t *features, size_t feature_count,
+    easyiot_feature_t *output, size_t output_capacity)
+{
+    if (!features || !output || output_capacity == 0) return 0;
 
     size_t collected = 0;
     for (size_t index = 0;
-         index < feature_count && collected < control_capacity; ++index) {
+         index < feature_count && collected < output_capacity; ++index) {
         const easyiot_feature_t *feature = &features[index];
-        if (!feature->milestone_binary_control ||
-            feature->state_kind != EASYIOT_STATE_NUMBER ||
-            (feature->numeric_state != 0 && feature->numeric_state != 100))
-            continue;
-        controls[collected++] = *feature;
+        if (!dashboard_feature_supported(feature)) continue;
+        output[collected++] = *feature;
     }
     return collected;
 }

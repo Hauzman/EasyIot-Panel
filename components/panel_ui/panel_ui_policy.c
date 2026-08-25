@@ -18,6 +18,7 @@ panel_session_status_t panel_ui_session_status(easyiot_session_state_t state)
 {
     switch (state) {
     case EASYIOT_SESSION_CONFIG_READY:
+    case EASYIOT_SESSION_CONFIG_REFRESHED:
     case EASYIOT_SESSION_COMMAND_CONFIRMED:
     case EASYIOT_SESSION_LIVE_ONLINE:
     case EASYIOT_SESSION_LIVE_UPDATE:

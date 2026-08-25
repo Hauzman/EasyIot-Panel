@@ -10,20 +10,27 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "freertos/idf_additions.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
 enum {
-    COMMAND_QUEUE_LENGTH = 8,
-    EVENT_QUEUE_LENGTH = 24,
+    COMMAND_QUEUE_LENGTH = 16,
+    EVENT_QUEUE_LENGTH = 48,
     SESSION_TASK_STACK = 8192,
     SSE_TASK_STACK = 6144,
+    METADATA_TASK_STACK = 3072,
     HTTP_TIMEOUT_MS = 5000,
     SSE_READ_TIMEOUT_MS = 60000,
+    METADATA_REFRESH_INTERVAL_MS = 15000,
 };
 
-typedef enum { COMMAND_LOAD_CONFIG, COMMAND_CONTROL } command_type_t;
+typedef enum {
+    COMMAND_LOAD_CONFIG,
+    COMMAND_CONTROL,
+    COMMAND_REFRESH_METADATA,
+} command_type_t;
 typedef struct {
     command_type_t type;
     union {
@@ -33,6 +40,7 @@ typedef struct {
             char stable_id[24];
             int32_t requested_state;
         } control;
+        char refresh_hardware_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
     } data;
 } session_command_t;
 typedef struct { char *data; size_t used; bool too_large; } response_buffer_t;
@@ -59,6 +67,33 @@ static SemaphoreHandle_t s_slots_mutex;
 static session_slot_t *s_slots;
 static char *s_response_data;
 static easyiot_config_t s_parsed_config;
+
+static void log_memory(const char *stage)
+{
+    ESP_LOGI(TAG,
+             "Memory %s: internal free=%u largest=%u, PSRAM free=%u",
+             stage,
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL |
+                                                MALLOC_CAP_8BIT),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL |
+                                                         MALLOC_CAP_8BIT),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM |
+                                                MALLOC_CAP_8BIT));
+}
+
+static BaseType_t create_session_task(TaskFunction_t function,
+                                      const char *name,
+                                      uint32_t stack_size, void *context,
+                                      UBaseType_t priority,
+                                      TaskHandle_t *handle)
+{
+    // The Indicator always provides 8 MiB PSRAM and explicitly permits external
+    // task stacks. Keeping the long-lived HTTP/SSE stacks there preserves scarce
+    // internal RAM for Wi-Fi sockets, mDNS, DMA, and the touch-controller I2C
+    // command links. TCBs remain internal by ESP-IDF design.
+    return xTaskCreateWithCaps(function, name, stack_size, context, priority,
+                               handle, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+}
 
 static void secure_zero(void *memory, size_t length)
 {
@@ -92,6 +127,17 @@ static void publish(const char *id, easyiot_session_state_t state,
     publish_event(&event);
 }
 
+static size_t dashboard_feature_count(const easyiot_config_t *config)
+{
+    size_t count = 0;
+    if (!config) return 0;
+    for (size_t index = 0; index < config->feature_count; ++index)
+        if (config->features[index].milestone_binary_control ||
+            easyiot_feature_is_climate_sensor(&config->features[index]))
+            ++count;
+    return count;
+}
+
 static void publish_control(const char *id, easyiot_session_state_t state,
                             const char *detail, const char *stable_id,
                             int32_t requested, bool has_actual, int32_t actual)
@@ -103,6 +149,23 @@ static void publish_control(const char *id, easyiot_session_state_t state,
     set_hardware_id(&event, id);
     if (detail) strlcpy(event.detail, detail, sizeof(event.detail));
     if (stable_id) strlcpy(event.stable_id, stable_id, sizeof(event.stable_id));
+    publish_event(&event);
+}
+
+static void publish_climate(const char *id, const char *stable_id,
+                            const easyiot_climate_reading_t *reading)
+{
+    easyiot_session_event_t event = {
+        .state = EASYIOT_SESSION_LIVE_UPDATE,
+        .has_temperature = reading->has_temperature,
+        .has_humidity = reading->has_humidity,
+        .temperature = reading->temperature,
+        .humidity = reading->humidity,
+    };
+    set_hardware_id(&event, id);
+    strlcpy(event.stable_id, stable_id, sizeof(event.stable_id));
+    strlcpy(event.detail, "Live climate reading received",
+            sizeof(event.detail));
     publish_event(&event);
 }
 
@@ -141,6 +204,23 @@ static bool copy_slot(uint8_t index, easyiot_session_request_t *request,
     return found;
 }
 
+static bool copy_next_active_id(size_t *cursor, char *id, size_t id_size)
+{
+    if (!cursor || !id || id_size == 0) return false;
+    bool found = false;
+    xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+    for (size_t offset = 0; offset < EASYIOT_SESSION_ACTIVE_MAX; ++offset) {
+        const size_t index = (*cursor + offset) % EASYIOT_SESSION_ACTIVE_MAX;
+        if (!s_slots[index].active) continue;
+        strlcpy(id, s_slots[index].config.chip_id, id_size);
+        *cursor = (index + 1U) % EASYIOT_SESSION_ACTIVE_MAX;
+        found = true;
+        break;
+    }
+    xSemaphoreGive(s_slots_mutex);
+    return found;
+}
+
 static int install_session(const easyiot_session_request_t *request,
                            const easyiot_config_t *config)
 {
@@ -170,11 +250,8 @@ static void apply_sse_event(const easyiot_sse_event_t *event, void *context)
     sse_connection_t *connection = context;
     if (!generation_current(connection->slot_index, connection->generation))
         return;
-    int32_t actual;
-    if (strcmp(event->data, "0") == 0) actual = 0;
-    else if (strcmp(event->data, "100") == 0) actual = 100;
-    else return;
-    bool updated = false;
+    easyiot_feature_t matched = {0};
+    bool found = false;
     char id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1] = {0};
     xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
     session_slot_t *slot = &s_slots[connection->slot_index];
@@ -182,19 +259,40 @@ static void apply_sse_event(const easyiot_sse_event_t *event, void *context)
         strlcpy(id, slot->config.chip_id, sizeof(id));
         for (size_t i = 0; i < slot->config.feature_count; ++i) {
             easyiot_feature_t *feature = &slot->config.features[i];
-            if (feature->milestone_binary_control &&
-                strcmp(feature->id, event->event) == 0) {
-                feature->numeric_state = actual;
-                updated = true;
+            if (strcmp(feature->id, event->event) == 0) {
+                matched = *feature;
+                found = true;
                 break;
             }
         }
     }
     xSemaphoreGive(s_slots_mutex);
-    if (updated)
+    if (!found) return;
+
+    int32_t actual;
+    if (matched.milestone_binary_control &&
+        (strcmp(event->data, "0") == 0 || strcmp(event->data, "100") == 0)) {
+        actual = event->data[0] == '0' ? 0 : 100;
+        xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+        slot = &s_slots[connection->slot_index];
+        if (slot->active && slot->generation == connection->generation) {
+            for (size_t i = 0; i < slot->config.feature_count; ++i)
+                if (strcmp(slot->config.features[i].id, event->event) == 0) {
+                    slot->config.features[i].numeric_state = actual;
+                    break;
+                }
+        }
+        xSemaphoreGive(s_slots_mutex);
         publish_control(id, EASYIOT_SESSION_LIVE_UPDATE,
                         "Live state received from device", event->event, 0,
                         true, actual);
+        return;
+    }
+
+    easyiot_climate_reading_t reading = {0};
+    if (easyiot_feature_is_climate_sensor(&matched) &&
+        easyiot_parse_climate_state(event->data, strlen(event->data), &reading))
+        publish_climate(id, event->event, &reading);
 }
 
 static esp_err_t http_event(esp_http_client_event_t *event)
@@ -406,13 +504,14 @@ static void process_config(easyiot_session_request_t *request)
         if (s_parsed_config.features[i].milestone_binary_control) ++controls;
     if (install_session(request, &s_parsed_config) < 0) {
         publish(s_parsed_config.chip_id, EASYIOT_SESSION_BUSY,
-                "Four active devices already connected", 0, 0);
+                "Eight active-device limit reached", 0, 0);
         return;
     }
     easyiot_session_event_t event = {
         .state = EASYIOT_SESSION_CONFIG_READY,
         .feature_count = s_parsed_config.feature_count,
         .milestone_binary_count = controls,
+        .dashboard_feature_count = dashboard_feature_count(&s_parsed_config),
         .automatic_restore = request->automatic_restore,
     };
     set_hardware_id(&event, s_parsed_config.chip_id);
@@ -551,6 +650,58 @@ static void process_control(const char *id, const char *stable_id,
                     stable_id, requested, true, actual.numeric_state);
 }
 
+static void process_metadata_refresh(const char *id)
+{
+    easyiot_session_request_t request = {0};
+    uint32_t generation = 0;
+    uint8_t slot_index = 0;
+    bool found = false;
+    xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+    const int index = find_slot_locked(id);
+    if (index >= 0) {
+        request = s_slots[index].request;
+        generation = s_slots[index].generation;
+        slot_index = (uint8_t)index;
+        found = true;
+    }
+    xSemaphoreGive(s_slots_mutex);
+    if (!found) return;
+
+    const char *detail = NULL;
+    const easyiot_session_state_t state =
+        fetch_config(&request, &s_parsed_config, &detail);
+    secure_zero(&request, sizeof(request));
+    if (state != EASYIOT_SESSION_CONFIG_READY) {
+        ESP_LOGW(TAG, "Background metadata refresh skipped: %s",
+                 detail ? detail : "unknown error");
+        return;
+    }
+    if (!generation_current(slot_index, generation) ||
+        strcmp(s_parsed_config.chip_id, id) != 0)
+        return;
+
+    bool changed = false;
+    xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+    if (s_slots[slot_index].active &&
+        s_slots[slot_index].generation == generation) {
+        changed = memcmp(&s_slots[slot_index].config, &s_parsed_config,
+                         sizeof(s_parsed_config)) != 0;
+        s_slots[slot_index].config = s_parsed_config;
+    } else {
+        found = false;
+    }
+    xSemaphoreGive(s_slots_mutex);
+    if (!found || !changed) return;
+
+    size_t controls = 0;
+    for (size_t feature = 0; feature < s_parsed_config.feature_count; ++feature)
+        if (s_parsed_config.features[feature].milestone_binary_control)
+            ++controls;
+    publish(id, EASYIOT_SESSION_CONFIG_REFRESHED,
+            "Device metadata refreshed", s_parsed_config.feature_count,
+            controls);
+}
+
 static void session_task(void *context)
 {
     (void)context;
@@ -560,11 +711,29 @@ static void session_task(void *context)
             continue;
         if (command.type == COMMAND_LOAD_CONFIG)
             process_config(&command.data.config);
-        else
+        else if (command.type == COMMAND_CONTROL)
             process_control(command.data.control.hardware_id,
                             command.data.control.stable_id,
                             command.data.control.requested_state);
+        else
+            process_metadata_refresh(command.data.refresh_hardware_id);
         secure_zero(&command, sizeof(command));
+    }
+}
+
+static void metadata_refresh_task(void *context)
+{
+    (void)context;
+    size_t cursor = 0;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(METADATA_REFRESH_INTERVAL_MS));
+        char id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1] = {0};
+        if (!copy_next_active_id(&cursor, id, sizeof(id))) continue;
+        session_command_t command = {.type = COMMAND_REFRESH_METADATA};
+        strlcpy(command.data.refresh_hardware_id, id,
+                sizeof(command.data.refresh_hardware_id));
+        if (xQueueSend(s_commands, &command, 0) != pdTRUE)
+            ESP_LOGW(TAG, "Metadata refresh queue is full");
     }
 }
 
@@ -624,6 +793,7 @@ esp_err_t easyiot_session_init(void)
 {
     if (s_commands || s_events || s_slots_mutex || s_slots || s_response_data)
         return ESP_ERR_INVALID_STATE;
+    log_memory("before session init");
     s_commands = xQueueCreate(COMMAND_QUEUE_LENGTH, sizeof(session_command_t));
     s_events = xQueueCreate(EVENT_QUEUE_LENGTH, sizeof(easyiot_session_event_t));
     s_slots_mutex = xSemaphoreCreateMutex();
@@ -641,18 +811,24 @@ esp_err_t easyiot_session_init(void)
     ESP_RETURN_ON_FALSE(s_commands && s_events && s_slots_mutex && s_slots &&
                             s_response_data,
                         ESP_ERR_NO_MEM, TAG, "Creating session resources failed");
-    ESP_RETURN_ON_FALSE(xTaskCreate(session_task, "easyiot_http",
-                                    SESSION_TASK_STACK, NULL, 4, NULL) == pdPASS,
+    ESP_RETURN_ON_FALSE(create_session_task(
+                            session_task, "easyiot_http", SESSION_TASK_STACK,
+                            NULL, 4, NULL) == pdPASS,
                         ESP_ERR_NO_MEM, TAG, "Creating session task failed");
+    ESP_RETURN_ON_FALSE(
+        create_session_task(metadata_refresh_task, "easyiot_metadata",
+                            METADATA_TASK_STACK, NULL, 3, NULL) == pdPASS,
+        ESP_ERR_NO_MEM, TAG, "Creating metadata refresh task failed");
     for (uint8_t i = 0; i < EASYIOT_SESSION_ACTIVE_MAX; ++i) {
         s_slots[i].index = i;
         char name[16];
         snprintf(name, sizeof(name), "easyiot_sse_%u", (unsigned)i);
         ESP_RETURN_ON_FALSE(
-            xTaskCreate(sse_task, name, SSE_TASK_STACK, &s_slots[i], 4,
-                        &s_slots[i].sse_task) == pdPASS,
+            create_session_task(sse_task, name, SSE_TASK_STACK, &s_slots[i],
+                                4, &s_slots[i].sse_task) == pdPASS,
             ESP_ERR_NO_MEM, TAG, "Creating SSE task failed");
     }
+    log_memory("after session init");
     return ESP_OK;
 }
 
@@ -689,6 +865,62 @@ esp_err_t easyiot_session_request_control(const char *hardware_id,
     command.data.control.requested_state = requested_state;
     return xQueueSend(s_commands, &command, 0) == pdTRUE
                ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+esp_err_t easyiot_session_request_cached_config(const char *hardware_id)
+{
+    if (!hardware_id || !hardware_id[0] ||
+        strnlen(hardware_id, EASYIOT_SESSION_HARDWARE_ID_MAX + 1) >
+            EASYIOT_SESSION_HARDWARE_ID_MAX)
+        return ESP_ERR_INVALID_ARG;
+    if (!s_slots_mutex) return ESP_ERR_INVALID_STATE;
+
+    easyiot_session_event_t event = {
+        .state = EASYIOT_SESSION_CONFIG_READY,
+    };
+    xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+    const int index = find_slot_locked(hardware_id);
+    if (index < 0) {
+        xSemaphoreGive(s_slots_mutex);
+        return ESP_ERR_NOT_FOUND;
+    }
+    const easyiot_config_t *config = &s_slots[index].config;
+    event.feature_count = config->feature_count;
+    for (size_t feature = 0; feature < config->feature_count; ++feature)
+        if (config->features[feature].milestone_binary_control)
+            ++event.milestone_binary_count;
+    event.dashboard_feature_count = dashboard_feature_count(config);
+    set_hardware_id(&event, config->chip_id);
+    strlcpy(event.detail, "Using active local session", sizeof(event.detail));
+    xSemaphoreGive(s_slots_mutex);
+    publish_event(&event);
+    return ESP_OK;
+}
+
+esp_err_t easyiot_session_release(const char *hardware_id)
+{
+    if (!hardware_id || !hardware_id[0] ||
+        strnlen(hardware_id, EASYIOT_SESSION_HARDWARE_ID_MAX + 1) >
+            EASYIOT_SESSION_HARDWARE_ID_MAX)
+        return ESP_ERR_INVALID_ARG;
+    if (!s_slots_mutex) return ESP_ERR_INVALID_STATE;
+
+    TaskHandle_t sse_task = NULL;
+    xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+    const int index = find_slot_locked(hardware_id);
+    if (index < 0) {
+        xSemaphoreGive(s_slots_mutex);
+        return ESP_ERR_NOT_FOUND;
+    }
+    session_slot_t *slot = &s_slots[index];
+    slot->active = false;
+    ++slot->generation;
+    secure_zero(&slot->request, sizeof(slot->request));
+    memset(&slot->config, 0, sizeof(slot->config));
+    sse_task = slot->sse_task;
+    xSemaphoreGive(s_slots_mutex);
+    if (sse_task) xTaskNotifyGive(sse_task);
+    return ESP_OK;
 }
 
 bool easyiot_session_receive(easyiot_session_event_t *event, TickType_t timeout)

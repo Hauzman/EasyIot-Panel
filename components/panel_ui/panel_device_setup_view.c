@@ -26,6 +26,14 @@ static lv_obj_t *input(lv_obj_t *screen, const char *placeholder,
     return value;
 }
 
+static void field_label(lv_obj_t *screen, const char *text, lv_coord_t y)
+{
+    lv_obj_t *label = panel_widget_label(
+        screen, text, panel_theme_font_caption(), PANEL_COLOR_MUTED);
+    lv_obj_set_pos(label, 22, y);
+    lv_obj_set_style_text_letter_space(label, 1, 0);
+}
+
 static lv_obj_t *keyboard(lv_obj_t *screen, lv_obj_t *textarea,
                           lv_event_cb_t callback)
 {
@@ -50,23 +58,25 @@ void panel_device_setup_view_create_manual(
     lv_obj_t *screen = lv_scr_act();
     panel_theme_apply_screen(screen);
     panel_widget_header(screen, true, back_callback, "MANUAL",
-                        PANEL_COLOR_INFO, NULL, NULL,
+                        PANEL_COLOR_INFO, false, NULL, NULL,
                         &handles->status_badge);
     panel_widget_page_heading(
-        screen, "ADD DEVICE",
+        screen, LV_SYMBOL_PLUS "  ADD DEVICE",
         "Use this when local discovery cannot find the board");
-    handles->host = input(screen, "Hostname or IPv4 address", 126,
+    field_label(screen, "HOSTNAME OR IPV4", 116);
+    handles->host = input(screen, "Device address", 136,
                           EASYIOT_SESSION_HOST_MAX, input_callback);
-    handles->port = input(screen, "HTTP port", 184, 5, input_callback);
+    field_label(screen, "HTTP PORT", 194);
+    handles->port = input(screen, "Port", 214, 5, input_callback);
     lv_textarea_set_text(handles->port, "80");
     handles->status = panel_widget_label(
         screen, "Authenticated configuration verifies device identity",
         panel_theme_font_caption(), PANEL_COLOR_MUTED);
-    lv_obj_set_pos(handles->status, PAGE_MARGIN, 250);
+    lv_obj_set_pos(handles->status, PAGE_MARGIN, 278);
     lv_obj_set_width(handles->status, PAGE_WIDTH);
     lv_obj_set_style_text_align(handles->status, LV_TEXT_ALIGN_CENTER, 0);
     handles->connect = lv_btn_create(screen);
-    lv_obj_set_pos(handles->connect, PAGE_MARGIN, 292);
+    lv_obj_set_pos(handles->connect, PAGE_MARGIN, 314);
     lv_obj_set_size(handles->connect, PAGE_WIDTH, 58);
     panel_widget_style_button(handles->connect, PANEL_COLOR_BRAND);
     lv_obj_add_event_cb(handles->connect, continue_callback, LV_EVENT_CLICKED,
@@ -86,7 +96,7 @@ void panel_device_setup_view_create_login(
     lv_obj_t *screen = lv_scr_act();
     panel_theme_apply_screen(screen);
     panel_widget_header(screen, true, back_callback, "LOCAL",
-                        PANEL_COLOR_HEALTHY, NULL, NULL,
+                        PANEL_COLOR_HEALTHY, false, NULL, NULL,
                         &handles->status_badge);
     lv_obj_t *name = panel_widget_label(screen, device->instance,
                                         &lv_font_montserrat_20,
@@ -107,21 +117,23 @@ void panel_device_setup_view_create_login(
     lv_obj_set_width(endpoint_label, 436);
     lv_label_set_long_mode(endpoint_label, LV_LABEL_LONG_DOT);
 
-    handles->username = input(screen, "Local device username", 133,
+    field_label(screen, "LOCAL DEVICE USERNAME", 124);
+    handles->username = input(screen, "Username", 144,
                               EASYIOT_SESSION_USERNAME_MAX, input_callback);
-    handles->password = input(screen, "Local device password", 191,
+    field_label(screen, "LOCAL DEVICE PASSWORD", 202);
+    handles->password = input(screen, "Password", 218,
                               EASYIOT_SESSION_PASSWORD_MAX, input_callback);
     lv_textarea_set_password_mode(handles->password, true);
     lv_textarea_set_password_show_time(handles->password, 700);
     handles->status = panel_widget_label(
         screen, "Credentials optional on debug firmware",
         &lv_font_montserrat_14, PANEL_COLOR_INFO);
-    lv_obj_set_pos(handles->status, 22, 257);
+    lv_obj_set_pos(handles->status, 22, 278);
     lv_obj_set_width(handles->status, 436);
     lv_obj_set_style_text_align(handles->status, LV_TEXT_ALIGN_CENTER, 0);
 
     handles->connect = lv_btn_create(screen);
-    lv_obj_set_pos(handles->connect, PAGE_MARGIN, 296);
+    lv_obj_set_pos(handles->connect, PAGE_MARGIN, 314);
     lv_obj_set_size(handles->connect, PAGE_WIDTH, 58);
     panel_widget_style_button(handles->connect, PANEL_COLOR_BRAND);
     lv_obj_add_event_cb(handles->connect, login_callback, LV_EVENT_CLICKED,
@@ -130,10 +142,8 @@ void panel_device_setup_view_create_login(
         handles->connect, "CONNECT", &lv_font_montserrat_20,
         PANEL_COLOR_BRAND);
     lv_obj_center(login);
-    lv_obj_t *note = panel_widget_label(
-        screen, "Local board login, not the Onofre mobile account",
-        &lv_font_montserrat_14, PANEL_COLOR_MUTED);
-    lv_obj_align(note, LV_ALIGN_BOTTOM_MID, 0, -18);
+    panel_widget_footer_hint(
+        screen, "Local board login - not the Onofre mobile account");
     handles->keyboard = keyboard(screen, handles->username,
                                  keyboard_callback);
 }

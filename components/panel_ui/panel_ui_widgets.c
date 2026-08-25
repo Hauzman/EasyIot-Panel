@@ -20,6 +20,27 @@ lv_obj_t *panel_widget_label(lv_obj_t *parent, const char *text,
     return label;
 }
 
+lv_obj_t *panel_widget_icon_plate(lv_obj_t *parent, const char *symbol,
+                                  uint32_t color, lv_coord_t x,
+                                  lv_coord_t y, lv_coord_t size)
+{
+    lv_obj_t *plate = lv_obj_create(parent);
+    lv_obj_set_pos(plate, x, y);
+    lv_obj_set_size(plate, size, size);
+    lv_obj_set_style_radius(plate, 8, 0);
+    lv_obj_set_style_bg_color(plate, lv_color_hex(PANEL_COLOR_SUNK), 0);
+    lv_obj_set_style_bg_opa(plate, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(plate, 1, 0);
+    lv_obj_set_style_border_color(plate, lv_color_hex(PANEL_COLOR_DIVIDER), 0);
+    lv_obj_set_style_pad_all(plate, 0, 0);
+    lv_obj_clear_flag(plate,
+                      LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *icon = panel_widget_label(
+        plate, symbol, panel_theme_font_title(), color);
+    lv_obj_center(icon);
+    return icon;
+}
+
 void panel_widget_style_button(lv_obj_t *button, uint32_t color)
 {
     panel_theme_style_button(button, (panel_color_t)color, false);
@@ -48,6 +69,7 @@ static lv_obj_t *icon_button(lv_obj_t *parent, lv_coord_t x,
 lv_obj_t *panel_widget_header(lv_obj_t *screen, bool show_back,
                               lv_event_cb_t back_callback,
                               const char *status, uint32_t status_color,
+                              bool action_leading,
                               const char *action_symbol,
                               lv_event_cb_t action_callback,
                               lv_obj_t **status_badge)
@@ -66,19 +88,38 @@ lv_obj_t *panel_widget_header(lv_obj_t *screen, bool show_back,
     if (show_back)
         icon_button(header, 2, LV_SYMBOL_LEFT, PANEL_COLOR_MUTED,
                     back_callback);
+    const bool has_action = action_symbol && action_symbol[0];
+    if (!show_back && has_action && action_leading)
+        icon_button(header, 2, action_symbol, PANEL_COLOR_BRAND,
+                    action_callback);
+    const lv_coord_t brand_x =
+        (show_back || (has_action && action_leading)) ? 54 : 14;
     lv_obj_t *brand = lv_img_create(header);
     lv_img_set_src(brand, &onofre_logo);
-    lv_obj_set_pos(brand, show_back ? 50 : 12, 9);
+    lv_obj_set_pos(brand, brand_x, 12);
 
-    const bool has_action = action_symbol && action_symbol[0];
-    if (has_action)
-        icon_button(header, 430, action_symbol, PANEL_COLOR_MUTED,
+    // Match the EasyIot WebUI header: brand first, then a quiet divider
+    // before connection state and screen actions.
+    lv_obj_t *brand_divider = lv_obj_create(header);
+    lv_obj_set_pos(brand_divider, brand_x + 137, 13);
+    lv_obj_set_size(brand_divider, 1, 32);
+    lv_obj_set_style_bg_color(brand_divider,
+                              lv_color_hex(PANEL_COLOR_DIVIDER), 0);
+    lv_obj_set_style_bg_opa(brand_divider, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(brand_divider, 0, 0);
+    lv_obj_set_style_pad_all(brand_divider, 0, 0);
+    lv_obj_clear_flag(brand_divider,
+                      LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+
+    if (has_action && !action_leading)
+        icon_button(header, 424, action_symbol, PANEL_COLOR_BRAND,
                     action_callback);
     lv_obj_t *badge = panel_widget_label(
         header, status ? status : "OFFLINE", panel_theme_font_caption(),
         status_color);
     panel_theme_style_badge(badge, (panel_color_t)status_color);
-    lv_obj_align(badge, LV_ALIGN_RIGHT_MID, has_action ? -54 : -10, 0);
+    lv_obj_align(badge, LV_ALIGN_RIGHT_MID,
+                 has_action && !action_leading ? -62 : -12, 0);
     if (status_badge) *status_badge = badge;
     return header;
 }
@@ -89,13 +130,50 @@ lv_obj_t *panel_widget_page_heading(lv_obj_t *screen, const char *title,
     lv_obj_t *heading = panel_widget_label(
         screen, title, panel_theme_font_label(), PANEL_COLOR_MUTED);
     lv_obj_set_style_text_letter_space(heading, 2, 0);
-    lv_obj_set_pos(heading, PAGE_MARGIN, 70);
+    lv_obj_set_pos(heading, PAGE_MARGIN, 72);
+    lv_obj_t *rule = lv_obj_create(screen);
+    lv_obj_set_pos(rule, PAGE_MARGIN, 95);
+    lv_obj_set_size(rule, subtitle && subtitle[0] ? 40 : PAGE_WIDTH, 2);
+    lv_obj_set_style_radius(rule, 1, 0);
+    lv_obj_set_style_bg_color(rule, lv_color_hex(PANEL_COLOR_BRAND), 0);
+    lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(rule, 0, 0);
+    lv_obj_clear_flag(rule, LV_OBJ_FLAG_SCROLLABLE);
     if (subtitle && subtitle[0]) {
         lv_obj_t *detail = panel_widget_label(
             screen, subtitle, panel_theme_font_caption(), PANEL_COLOR_MUTED);
-        lv_obj_set_pos(detail, PAGE_MARGIN, 91);
-        lv_obj_set_width(detail, PAGE_WIDTH);
+        lv_obj_set_pos(detail, 64, 88);
+        lv_obj_set_width(detail, PAGE_WIDTH - 48);
         lv_label_set_long_mode(detail, LV_LABEL_LONG_DOT);
     }
     return heading;
+}
+
+lv_obj_t *panel_widget_section_heading(lv_obj_t *screen, const char *title,
+                                       lv_coord_t y)
+{
+    lv_obj_t *label = panel_widget_label(
+        screen, title, panel_theme_font_label(), PANEL_COLOR_MUTED);
+    lv_obj_set_pos(label, PAGE_MARGIN, y);
+    lv_obj_set_style_text_letter_space(label, 2, 0);
+
+    lv_obj_t *rule = lv_obj_create(screen);
+    lv_obj_set_pos(rule, PAGE_MARGIN, y + 22);
+    lv_obj_set_size(rule, PAGE_WIDTH, 1);
+    lv_obj_set_style_bg_color(rule, lv_color_hex(PANEL_COLOR_DIVIDER), 0);
+    lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(rule, 0, 0);
+    lv_obj_clear_flag(rule, LV_OBJ_FLAG_SCROLLABLE);
+    return label;
+}
+
+lv_obj_t *panel_widget_footer_hint(lv_obj_t *screen, const char *text)
+{
+    lv_obj_t *label = panel_widget_label(
+        screen, text, panel_theme_font_caption(), PANEL_COLOR_MUTED);
+    lv_obj_set_width(label, PAGE_WIDTH);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -12);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    return label;
 }

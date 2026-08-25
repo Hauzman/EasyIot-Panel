@@ -33,6 +33,12 @@ typedef struct {
     bool milestone_binary_control;
 } easyiot_feature_t;
 typedef struct {
+    bool has_temperature;
+    bool has_humidity;
+    float temperature;
+    float humidity;
+} easyiot_climate_reading_t;
+typedef struct {
     char chip_id[32], node_id[32];
     size_t feature_count;
     easyiot_feature_t features[EASYIOT_FEATURE_MAX];
@@ -67,6 +73,9 @@ typedef struct {
 
 easyiot_parse_result_t easyiot_parse_config(const char *, size_t,
                                             easyiot_config_t *);
+bool easyiot_feature_is_climate_sensor(const easyiot_feature_t *feature);
+bool easyiot_parse_climate_state(const char *payload, size_t length,
+                                 easyiot_climate_reading_t *reading);
 easyiot_config_payload_kind_t easyiot_config_payload_kind(const char *, size_t);
 const char *easyiot_parse_result_text(easyiot_parse_result_t);
 void easyiot_sse_parser_init(easyiot_sse_parser_t *parser);

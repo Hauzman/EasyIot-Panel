@@ -6,6 +6,7 @@
 #include "panel_wifi.h"
 #include "panel_storage.h"
 #include "panel_startup.h"
+#include "panel_environment.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -27,6 +28,13 @@ typedef struct {
     size_t dashboard_control_count;
 } panel_ui_device_summary_t;
 
+typedef enum {
+    PANEL_UI_DASHBOARD_SAVE_QUEUED,
+    PANEL_UI_DASHBOARD_SAVE_CAPACITY,
+    PANEL_UI_DASHBOARD_SAVE_BUSY,
+    PANEL_UI_DASHBOARD_SAVE_INVALID,
+} panel_ui_dashboard_save_request_t;
+
 typedef struct {
     void (*scan_requested)(void *context);
     void (*device_scan_requested)(void *context);
@@ -40,10 +48,12 @@ typedef struct {
     void (*device_login_requested)(
         const easyiot_discovered_device_t *device, const char *username,
         const char *password, void *context);
+    void (*device_session_release_requested)(const char *hardware_id,
+                                             void *context);
     void (*device_control_requested)(const char *hardware_id,
                                      const char *stable_id,
                                      int32_t requested_state, void *context);
-    bool (*dashboard_selection_saved)(
+    panel_ui_dashboard_save_request_t (*dashboard_selection_saved)(
         const char *hardware_id, const easyiot_feature_t *features,
         size_t feature_count, void *context);
     void (*diagnostics_requested)(panel_ui_diagnostics_t *diagnostics,
@@ -54,9 +64,10 @@ typedef struct {
     void *context;
 } panel_ui_actions_t;
 
-#define PANEL_UI_DASHBOARD_CONTROL_MAX 6
+#define PANEL_UI_DASHBOARD_CONTROL_MAX 9
 
 void panel_ui_set_actions(const panel_ui_actions_t *actions);
+void panel_ui_set_dashboard_available(bool available);
 void panel_ui_create_wifi_setup(const panel_ui_actions_t *actions);
 void panel_ui_create_device_discovery(const panel_ui_actions_t *actions);
 void panel_ui_create_settings(const panel_ui_actions_t *actions);
@@ -65,14 +76,19 @@ void panel_ui_apply_startup_stage(panel_startup_stage_t stage);
 void panel_ui_apply_wifi_event(const panel_wifi_event_t *event);
 void panel_ui_apply_discovery_event(const easyiot_discovery_event_t *event);
 void panel_ui_apply_session_event(const easyiot_session_event_t *event);
+void panel_ui_apply_environment_event(const panel_environment_event_t *event);
 void panel_ui_merge_dashboard(const char *hardware_id,
                               const easyiot_feature_t *features,
                               size_t feature_count);
+void panel_ui_refresh_dashboard(const char *hardware_id,
+                                const easyiot_feature_t *features,
+                                size_t feature_count);
 void panel_ui_show_device_features(const char *hardware_id,
                                    const char *device_name,
                                    const easyiot_feature_t *features,
                                    size_t feature_count,
-                                   bool selection_configured);
+                                   bool selection_configured,
+                                   size_t selection_limit);
 void panel_ui_apply_dashboard_save_result(
     const char *hardware_id, const easyiot_feature_t *features,
     size_t feature_count, bool saved, const char *detail);

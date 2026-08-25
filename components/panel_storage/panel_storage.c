@@ -11,7 +11,7 @@
 enum {
     WIFI_SCHEMA_VERSION = 1,
     DEVICE_SCHEMA_VERSION = 2,
-    DASHBOARD_SCHEMA_VERSION = 1,
+    DASHBOARD_SCHEMA_VERSION = 2,
 };
 
 static const char *WIFI_NAMESPACE = "panel_wifi";
@@ -27,6 +27,17 @@ typedef struct {
     size_t count;
     legacy_device_credentials_v1_t devices[PANEL_DEVICE_CREDENTIAL_MAX];
 } legacy_device_registry_v1_t;
+
+enum { LEGACY_DASHBOARD_SELECTION_MAX_V1 = 6 };
+typedef struct {
+    char hardware_id[PANEL_DEVICE_HARDWARE_ID_MAX + 1];
+    char stable_id[24];
+} legacy_dashboard_selection_v1_t;
+typedef struct {
+    size_t count;
+    legacy_dashboard_selection_v1_t
+        items[LEGACY_DASHBOARD_SELECTION_MAX_V1];
+} legacy_dashboard_registry_v1_t;
 
 static void secure_zero(void *memory, size_t length)
 {
@@ -194,8 +205,28 @@ esp_err_t panel_storage_load_dashboard(panel_dashboard_registry_t *registry)
     uint8_t schema = 0;
     size_t length = sizeof(*registry);
     result = nvs_get_u8(handle, "schema", &schema);
-    if (result == ESP_OK && schema == DASHBOARD_SCHEMA_VERSION)
+    if (result == ESP_OK && schema == DASHBOARD_SCHEMA_VERSION) {
         result = nvs_get_blob(handle, "registry", registry, &length);
+    } else if (result == ESP_OK && schema == 1) {
+        legacy_dashboard_registry_v1_t legacy = {0};
+        length = sizeof(legacy);
+        result = nvs_get_blob(handle, "registry", &legacy, &length);
+        if (result == ESP_OK && length == sizeof(legacy) &&
+            legacy.count <= LEGACY_DASHBOARD_SELECTION_MAX_V1) {
+            registry->count = legacy.count;
+            for (size_t i = 0; i < legacy.count; ++i) {
+                strlcpy(registry->items[i].hardware_id,
+                        legacy.items[i].hardware_id,
+                        sizeof(registry->items[i].hardware_id));
+                strlcpy(registry->items[i].stable_id,
+                        legacy.items[i].stable_id,
+                        sizeof(registry->items[i].stable_id));
+            }
+            length = sizeof(*registry);
+            schema = DASHBOARD_SCHEMA_VERSION;
+        }
+        secure_zero(&legacy, sizeof(legacy));
+    }
     nvs_close(handle);
     if (result == ESP_ERR_NVS_NOT_FOUND || schema != DASHBOARD_SCHEMA_VERSION) {
         secure_zero(registry, sizeof(*registry));

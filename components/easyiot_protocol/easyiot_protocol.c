@@ -1,6 +1,7 @@
 #include "easyiot_protocol.h"
 #include <ctype.h>
 #include <limits.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "cJSON.h"
@@ -56,6 +57,66 @@ static bool binary_family(const char *family)
     // and development firmware already deployed on local boards.
     return !strcmp(family, "SWITCH") || !strcmp(family, "LIGHT") ||
            !strcmp(family, "LIGTH") || !strcmp(family, "GARDEN");
+}
+
+bool easyiot_feature_is_climate_sensor(const easyiot_feature_t *feature)
+{
+    if (!feature || feature->kind != EASYIOT_FEATURE_SENSOR ||
+        strcmp(feature->family, "CLIMATE") != 0)
+        return false;
+    return strcmp(feature->driver, "DHT_11") == 0 ||
+           strcmp(feature->driver, "DHT_21") == 0 ||
+           strcmp(feature->driver, "DHT_22") == 0 ||
+           strcmp(feature->driver, "SHT4X") == 0 ||
+           strcmp(feature->driver, "DS18B20") == 0;
+}
+
+bool easyiot_parse_climate_state(const char *payload, size_t length,
+                                 easyiot_climate_reading_t *reading)
+{
+    if (!payload || !reading || length == 0 || length > EASYIOT_SSE_DATA_MAX)
+        return false;
+    const char *end = NULL;
+    cJSON *root = cJSON_ParseWithLengthOpts(payload, length, &end, 0);
+    if (!root || !cJSON_IsObject(root)) {
+        cJSON_Delete(root);
+        return false;
+    }
+    while (end < payload + length && isspace((unsigned char)*end)) ++end;
+    if (end != payload + length) {
+        cJSON_Delete(root);
+        return false;
+    }
+
+    easyiot_climate_reading_t parsed = {0};
+    const cJSON *temperature =
+        cJSON_GetObjectItemCaseSensitive(root, "temperature");
+    const cJSON *humidity =
+        cJSON_GetObjectItemCaseSensitive(root, "humidity");
+    if (temperature) {
+        if (!cJSON_IsNumber(temperature) ||
+            !isfinite(temperature->valuedouble) ||
+            temperature->valuedouble < -40.0 ||
+            temperature->valuedouble > 125.0) {
+            cJSON_Delete(root);
+            return false;
+        }
+        parsed.has_temperature = true;
+        parsed.temperature = (float)temperature->valuedouble;
+    }
+    if (humidity) {
+        if (!cJSON_IsNumber(humidity) || !isfinite(humidity->valuedouble) ||
+            humidity->valuedouble < 0.0 || humidity->valuedouble > 100.0) {
+            cJSON_Delete(root);
+            return false;
+        }
+        parsed.has_humidity = true;
+        parsed.humidity = (float)humidity->valuedouble;
+    }
+    cJSON_Delete(root);
+    if (!parsed.has_temperature && !parsed.has_humidity) return false;
+    *reading = parsed;
+    return true;
 }
 
 easyiot_parse_result_t easyiot_parse_config(const char *payload, size_t length,

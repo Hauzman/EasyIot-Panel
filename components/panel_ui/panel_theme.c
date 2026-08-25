@@ -34,8 +34,15 @@ void panel_theme_style_button(lv_obj_t *button, panel_color_t accent,
         lv_obj_set_style_bg_color(button, color(accent), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_PART_MAIN);
     }
-    lv_obj_set_style_bg_color(button, color(PANEL_COLOR_SURFACE),
+    lv_obj_set_style_text_color(button,
+                                color(filled ? PANEL_COLOR_BACKGROUND
+                                             : accent), 0);
+    lv_obj_set_style_bg_color(button, color(PANEL_COLOR_SUNK),
                               LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(button, color(accent), LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_width(button, 2, LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_color(button, color(accent), LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_pad(button, 2, LV_STATE_FOCUSED);
     lv_obj_set_style_transform_zoom(button, 248, LV_STATE_PRESSED);
     lv_obj_set_style_opa(button, LV_OPA_50, LV_STATE_DISABLED);
 }

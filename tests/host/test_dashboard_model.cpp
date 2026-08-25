@@ -23,8 +23,19 @@ static easyiot_feature_t feature(const char *id, bool supported, int32_t state)
     return item;
 }
 
+static easyiot_feature_t climate(const char *id, const char *driver)
+{
+    easyiot_feature_t item{};
+    std::strncpy(item.id, id, sizeof(item.id) - 1);
+    std::strncpy(item.family, "CLIMATE", sizeof(item.family) - 1);
+    std::strncpy(item.driver, driver, sizeof(item.driver) - 1);
+    item.kind = EASYIOT_FEATURE_SENSOR;
+    return item;
+}
+
 int main()
 {
+    constexpr size_t kDashboardCapacity = 9;
     require(dashboard_identity_matches("board-a", "switch-1", "board-a",
                                        "switch-1"),
             "the composite identity must match both keys");
@@ -56,20 +67,30 @@ int main()
         feature("switch-a", true, 0),
         feature("invalid-state", true, 50),
         feature("switch-b", true, 100),
+        climate("office-air", "DHT_22"),
+        climate("unknown-sensor", "OTHER"),
     };
-    easyiot_feature_t output[6]{};
-    const size_t count = dashboard_collect_supported_controls(
-        input, sizeof(input) / sizeof(input[0]), output, 6);
-    require(count == 2, "only truthful binary controls may reach dashboard");
+    easyiot_feature_t output[kDashboardCapacity]{};
+    const size_t count = dashboard_collect_supported_features(
+        input, sizeof(input) / sizeof(input[0]), output,
+        kDashboardCapacity);
+    require(count == 3,
+            "truthful binary controls and verified climate sensors may reach dashboard");
     require(std::strcmp(output[0].id, "switch-a") == 0 &&
-                std::strcmp(output[1].id, "switch-b") == 0,
-            "control order and stable IDs must be preserved");
+                std::strcmp(output[1].id, "switch-b") == 0 &&
+                std::strcmp(output[2].id, "office-air") == 0,
+            "supported feature order and stable IDs must be preserved");
+    require(dashboard_feature_supported(&input[4]),
+            "verified climate sensor must be selectable");
+    require(!dashboard_feature_supported(&input[5]),
+            "unknown climate driver must fail closed");
 
     easyiot_feature_t limited[1]{};
-    require(dashboard_collect_supported_controls(
+    require(dashboard_collect_supported_features(
                 input, sizeof(input) / sizeof(input[0]), limited, 1) == 1,
             "collection must obey the supplied dashboard capacity");
-    require(dashboard_collect_supported_controls(input, 4, NULL, 6) == 0,
+    require(dashboard_collect_supported_features(
+                input, 6, NULL, kDashboardCapacity) == 0,
             "null output must fail closed");
     return 0;
 }

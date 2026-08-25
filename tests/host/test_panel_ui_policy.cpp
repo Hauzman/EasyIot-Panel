@@ -32,6 +32,11 @@ int main()
     require(std::strcmp(live.text, "LIVE") == 0 &&
                 live.role == PANEL_STATUS_HEALTHY,
             "live SSE must render as healthy LIVE");
+    const panel_session_status_t refreshed =
+        panel_ui_session_status(EASYIOT_SESSION_CONFIG_REFRESHED);
+    require(std::strcmp(refreshed.text, "LIVE") == 0 &&
+                refreshed.role == PANEL_STATUS_HEALTHY,
+            "metadata refresh must preserve healthy LIVE status");
     const panel_session_status_t reconnecting =
         panel_ui_session_status(EASYIOT_SESSION_LIVE_RECONNECTING);
     require(std::strcmp(reconnecting.text, "RECONNECTING") == 0 &&

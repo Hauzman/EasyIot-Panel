@@ -7,12 +7,19 @@
 
 lv_obj_t *panel_widget_label(lv_obj_t *parent, const char *text,
                              const lv_font_t *font, uint32_t color);
+lv_obj_t *panel_widget_icon_plate(lv_obj_t *parent, const char *symbol,
+                                  uint32_t color, lv_coord_t x,
+                                  lv_coord_t y, lv_coord_t size);
 void panel_widget_style_button(lv_obj_t *button, uint32_t color);
 lv_obj_t *panel_widget_header(lv_obj_t *screen, bool show_back,
                               lv_event_cb_t back_callback,
                               const char *status, uint32_t status_color,
+                              bool action_leading,
                               const char *action_symbol,
                               lv_event_cb_t action_callback,
                               lv_obj_t **status_badge);
 lv_obj_t *panel_widget_page_heading(lv_obj_t *screen, const char *title,
                                     const char *subtitle);
+lv_obj_t *panel_widget_section_heading(lv_obj_t *screen, const char *title,
+                                       lv_coord_t y);
+lv_obj_t *panel_widget_footer_hint(lv_obj_t *screen, const char *text);

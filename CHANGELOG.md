@@ -8,8 +8,56 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+No changes yet.
+
+## [0.2.0] - 2026-08-25
+
 ### Added
 
+- Added selectable read-only dashboard tiles for the verified EasyIot climate
+  drivers DHT11/21/22, SHT4X, and DS18B20. The panel identifies them only from
+  authenticated `SENSOR`/`CLIMATE` metadata, parses bounded temperature/humidity
+  JSON from stable-ID SSE events, starts at `Waiting for data`, and never routes
+  sensor taps through actuator control. Unknown sensor drivers fail closed.
+
+- Preserved scarce ESP32-S3 internal RAM under multi-device reconnect load by
+  placing the long-lived EasyIot HTTP, metadata, and eight SSE task stacks in the
+  D1's PSRAM through ESP-IDF's capability-aware task API. Task control blocks stay
+  internal, and a 64 KiB internal reserve protects Wi-Fi/LwIP, mDNS, DMA, and
+  touch-controller I2C allocations. Credential-free startup diagnostics now
+  report internal free/largest blocks separately from PSRAM.
+
+- Corrected D1Pro environment freshness to track temperature, humidity, CO2, and
+  tVOC independently. Seeed's RP2040 firmware stops external AHT20 temperature and
+  humidity packets after a read failure while internal sensor packets continue;
+  those continuing packets can no longer keep disconnected AHT20 values falsely
+  live. Expired measurements render as unavailable while unaffected measurements
+  remain live, with host coverage for independent expiry and recovery. Physical
+  D1Pro testing confirms hot-unplug changes temperature/humidity to `--` and
+  `STALE` while CO2/tVOC remain live, and hot-replug restores `LOCAL` without a
+  panel restart.
+
+- Added bounded background synchronization for feature-name and configuration
+  changes that current EasyIot SSE packets cannot carry. The existing authenticated
+  HTTP worker refreshes one active device every 15 seconds in round-robin order,
+  compares the bounded parsed model, and publishes only changed snapshots. With
+  eight devices, each is checked at most about every two minutes; SSE remains the
+  normal live-state channel.
+- Added a non-navigating dashboard refresh path so background metadata updates can
+  replace names by hardware ID plus stable feature ID without pulling the user out
+  of Settings, Devices, or feature selection. Unchanged snapshots cause no redraw.
+- Added a compact D1Pro environment strip for local temperature, humidity, CO2,
+  and tVOC. A bounded streaming COBS parser handles split and concatenated UART
+  frames, validates packet types, finite values, and plausible ranges, and marks
+  the strip stale after a 15-second data interruption. The strip stays hidden
+  until all four D1Pro measurement types arrive, preserving fail-closed behavior
+  on D1L despite Seeed exposing no verified runtime model identifier.
+- Added the official Seeed ESP32-to-RP2040 UART2 sensor transport without changing
+  RP2040 firmware. The ESP32 sends the documented power command and the standalone
+  Seeed example's sensor-frame acknowledgement; a conflicting Seeed basis example
+  omits that acknowledgement, so physical D1Pro compatibility remains a hardware
+  gate. Host tests cover all four measurements, byte-split and concatenated input,
+  malformed/unknown/out-of-range frames, and oversized-frame recovery.
 - Made startup Wi-Fi-aware: saved credentials now reconnect while the Onofre
   splash remains visible, successful `GOT_IP` goes directly to Devices/Dashboard,
   and missing/rejected credentials open setup after the readable minimum hold.
@@ -75,13 +123,13 @@ validated until the relevant acceptance gate is recorded.
   Intel Homebrew/Python tools from producing misleading Rosetta `libxcrun` and
   unsupported-OpenOCD warnings in VS Code tasks.
 
-- Added a bounded four-device local session manager. HTTP authentication/config and
+- Added a bounded eight-device local session manager. HTTP authentication/config and
   commands remain serialized through one worker, while each active device owns an
   independent SSE reconnect task and cached configuration. All events and commands
   now use the composite hardware-ID plus stable-feature-ID identity, preventing two
   boards with the same stable ID from updating or controlling each other.
 - Added an authenticated per-device dashboard-control selector with individual
-  checkboxes and a six-tile global capacity. Selections are stored in a separate
+  checkboxes and a nine-tile global capacity. Selections are stored in a separate
   versioned NVS namespace, saved endpoints and local credentials are retained by
   authenticated hardware ID, and selected sessions restore automatically after
   panel Wi-Fi reconnects. Empty selections remain a deliberate saved choice.
@@ -127,7 +175,7 @@ validated until the relevant acceptance gate is recorded.
   generated from the existing EasyIot screenshot asset. The EasyIot firmware
   repository remains read-only.
 - Added a bounded dashboard model and host tests. One active EasyIot device can
-  now contribute up to six supported 0/100 controls in stable source order; each
+  now contribute up to nine supported 0/100 controls in stable source order; each
   tile retains its own stable ID, confirmed state, status label, and LVGL handles.
 - Added a 480x480 Settings screen with working routes to local-device management
   and Wi-Fi setup, a reliable return path to the dashboard, truthful shared
@@ -165,6 +213,59 @@ validated until the relevant acceptance gate is recorded.
 
 ### Changed
 
+- Replaced the dashboard Settings shortcut with a compact mobile-style navigation
+  drawer for Dashboard, Add board, dashboard-board management, Wi-Fi, Settings,
+  and Diagnostics. Workflows still open full-screen so the 480x480 control grid
+  is never compressed behind a permanent sidebar.
+- Split Devices into `ADD BOARD` and `DASHBOARD` views. Discovery now reports only
+  current mDNS evidence, while saved-board management gives authenticated session
+  state precedence over mDNS: a board with a working local session is `LIVE` even
+  when the last scan missed its advertisement. Status badges and remove actions
+  use separate fixed columns and no longer overlap.
+- Removed the redundant healthy `LIVE` badge and the oversized `CHECK DEVICE`
+  warning from the dashboard header. Normal operation and transient SSE recovery
+  stay visually quiet: connecting/reconnecting tiles retain their last confirmed
+  `Turn on/off` action and carry only a small amber refresh icon. Authentication,
+  offline, protocol, and unconfirmed-command failures remain explicit, while exact
+  per-board reconnect state remains available in Dashboard boards and Diagnostics.
+- Compacted the dashboard into one 58-pixel header and moved the fixed 3x3 grid
+  directly below it, leaving the lower display area available for a future D1Pro
+  environment strip. The header now includes a truthful 24-hour clock: it shows
+  `--:--` until local time has actually been supplied and never depends on public
+  NTP or internet access.
+- Expanded the fixed dashboard from six to nine controls in a 3x3 grid without
+  auto-scaling the accepted 148x88 touch cards. The versioned dashboard registry
+  migrates the previous six-slot schema, capacity decisions use the authoritative
+  persisted selection, and a failed/busy save no longer creates a control that
+  merely looks saved in RAM.
+- Kept Dashboard navigation available when selections exist but their device
+  sessions have not produced renderable feature models. Devices now provides a
+  dedicated remove-from-dashboard action that frees every selection for one board
+  without deleting its saved endpoint or local credentials, and status/row actions
+  no longer overlap.
+- Reused an already-active authenticated device session when its saved Devices row
+  is selected, opening feature selection without another credential exchange.
+  Removing all dashboard controls or leaving a newly inspected zero-selection board
+  now releases its HTTP/SSE session slot, preventing invisible historical sessions
+  from permanently exhausting the bounded runtime capacity.
+- Refined the physical-panel header from the supplied D1Pro photograph: the
+  menu is now the leading action, the official logo has a consistent safe inset,
+  and the WebUI-style divider, Wi-Fi state, and top-right clock share one aligned
+  row without the former wrapped warning badge.
+- Refined the complete 480x480 UI shell around a stronger shared visual rhythm:
+  the official Onofre header now aligns consistently, page and section headings
+  use WebUI-style rules, Devices has a balanced manual/rescan toolbar and clearer
+  scrolling rows, local setup forms use explicit field labels, the dashboard
+  keeps its minimal icon/name/action tiles, and Diagnostics uses bounded status
+  cards instead of a dense text block. Network behavior and stable-ID routing are
+  unchanged; physical layout acceptance remains pending on D1Pro and D1L.
+- Added deterministic API-metadata icons throughout the control flow. Dashboard
+  tiles and feature-selection rows now distinguish verified switch, light,
+  garden-valve, cover, and sensor metadata without inspecting display names.
+  Shared icon plates also align Devices and Settings rows, while the branded
+  header gains a restrained Onofre accent and clearer action icons. A new host
+  suite proves unknown families fail closed to the generic switch visual.
+
 - Dashboard-selection NVS writes now run on a bounded persistence task outside the
   LVGL callback. A two-record save failure attempts to restore the previous
   dashboard registry, and the UI reports failure instead of silently accepting it.
@@ -172,7 +273,7 @@ validated until the relevant acceptance gate is recorded.
   `ERROR`, or `OFFLINE`; one reconnecting or failed board can no longer leave a
   misleading global `LIVE` badge.
 - The feature selector now accounts for controls already selected from other boards,
-  prevents selection beyond the six-tile global capacity, and reports the remaining
+  prevents selection beyond the nine-tile global capacity, and reports the remaining
   slots instead of silently truncating the saved selection.
 
 - Removed the visually loud pending-command text after hardware feedback. A normal tap
@@ -207,6 +308,14 @@ validated until the relevant acceptance gate is recorded.
 
 ### Fixed
 
+- Fixed the D1Pro environment strip showing headings but blank measurements.
+  Seeed's LVGL configuration deliberately disables floating-point `lv_snprintf`,
+  so the first implementation's `%f` formats emitted no values. A bounded,
+  host-tested integer/fixed-point formatter now renders the same units without
+  enabling float printf globally.
+- Applied the pinned original D1Pro sensor color roles to the compact values:
+  temperature `#EEBF41`, humidity `#4EACE4`, CO2 `#529D53`, and tVOC `#E06D3D`.
+  Stale values still become muted so color never hides connection truth.
 - Fixed a registry data race by taking a locked dashboard snapshot before session
   events choose controls while the persistence task may replace the saved registry.
 - Serialized saved-device and dashboard NVS read-modify-write transactions so a
@@ -243,6 +352,25 @@ validated until the relevant acceptance gate is recorded.
 
 ### Hardware validation
 
+- Flashed the environment-strip image to the D1Pro ESP32-S3 at
+  `/dev/cu.usbserial-1210` with bootloader, partition-table, and application hash
+  verification. The application is 1,362,096 bytes with SHA-256
+  `8208362500ae48a87562310cdc6abb8c496db1608248d420dd7eb63c219b7536`.
+  A 15-second no-reset serial observation remained quiet with no acknowledgement
+  error, panic, watchdog, or reboot output. The RP2040 port was not opened or
+  flashed. Visible values and stale-state behavior still require user acceptance.
+- Hardware-confirmed the corrected D1Pro strip renders all four colored values:
+  temperature, humidity, CO2, and a valid tVOC index of zero. This validates the
+  UART-to-dashboard display path and color mapping, not sensor calibration.
+  Sensor-loss/stale behavior remains unconfirmed.
+- Confirmed the D1Pro tVOC value updates live after startup, changing from `0` to
+  `69` without a reflash. This validates repeated tVOC packet propagation; it is
+  not a calibration or air-quality assessment.
+- Flashed the quiet-reconnect/header-alignment image to the D1Pro ESP32-S3 at
+  `/dev/cu.usbserial-1210` with full bootloader, partition-table, and application
+  hash verification. A subsequent ten-second no-reset serial observation remained
+  quiet, with no panic, watchdog, or reboot output. The RP2040 interface was not
+  opened. Visual header and reconnect-state acceptance remains pending.
 - Flashed the bundled multi-device/selection/diagnostics image to both D1Pro and
   D1L ESP32-S3 ports with hash verification. Short serial checks on each panel
   reached `Wi-Fi setup UI ready` without restart or crash. The exact application
@@ -266,6 +394,9 @@ validated until the relevant acceptance gate is recorded.
   visual layout and all touch routes still require user acceptance.
 - On a second two-switch EasyIot board, confirmed ON/OFF synchronization between
   the D1Pro and iOS for both returned stable-ID controls.
+- Confirmed that an actuator turned on through Alexa produced the matching ON state
+  on the D1Pro dashboard, providing another real external-source SSE synchronization
+  check without optimistic panel state.
 - Confirmed on the D1Pro that a current EasyIot light device which previously
   produced `No supported binary control returned` connects successfully after
   accepting the current `LIGHT` family spelling.
@@ -307,6 +438,9 @@ validated until the relevant acceptance gate is recorded.
   entry, device credential persistence, Wi-Fi access-point loss/recovery, and the
   new shared UI shell still need real-panel acceptance testing.
 - D1L visual parity for the accepted 900 ms startup splash remains to be confirmed.
+- Remote EasyIot DHT/SHT4X/DS18B20 climate tiles are software-tested but still
+  require a real sensor-board check for selection, live values, disconnect, and
+  reconnect behavior.
 
 ## [0.1.2] - 2026-08-24
 
