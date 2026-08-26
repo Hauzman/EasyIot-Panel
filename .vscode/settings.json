@@ -1,6 +1,25 @@
 {
-  "cmake.configureOnOpen": false,
+  "cmake.cmakePath": "${workspaceFolder}/tools/run_cmake.sh",
+  "cmake.configureOnOpen": true,
   "cmake.configureOnEdit": false,
-  "cmake.automaticReconfigure": false,
-  "cmake.options.statusBarVisibility": "hidden"
+  "cmake.automaticReconfigure": true,
+  "cmake.generator": "Ninja",
+  "cmake.defaultVariants": {
+    "buildType": {
+      "default": "unspecified",
+      "choices": {
+        "unspecified": {
+          "short": "ESP-IDF",
+          "long": "Use sdkconfig instead of a desktop CMake build type",
+          "buildType": "Unspecified"
+        }
+      }
+    }
+  },
+  "cmake.options.statusBarVisibility": "visible",
+  "idf.extensionActivationMode": "always",
+  "idf.enableStatusBar": true,
+  "idf.flashType": "UART",
+  "idf.flashBaudRate": "460800",
+  "idf.notificationMode": "Output"
 }

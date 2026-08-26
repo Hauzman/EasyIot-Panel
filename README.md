@@ -103,10 +103,16 @@ VS Code exposes the same actions through **Terminal → Run Task**, with
 paths live in the Git-ignored `panel.local.mk`; use `panel.local.mk.example` when
 setting up another Mac. Flash and monitor targets reject `/dev/cu.usbmodem*`
 because those are the SenseCAP RP2040 interfaces, not the panel ESP32-S3.
-The workspace deliberately disables generic CMake Tools configuration: invoking
-CMake directly does not load the pinned ESP-IDF environment and fails at
-`$ENV{IDF_PATH}/tools/cmake/project.cmake`. Use `Cmd+Shift+B` or the named tasks
-instead. A panel does not need to be connected for Build, Test, or Check.
+The workspace routes VS Code CMake Tools through `tools/run_cmake.sh`, which
+loads the pinned ESP-IDF environment from the Git-ignored `panel.local.mk`.
+Therefore both the CMake Tools Build control and `Cmd+Shift+B` are supported.
+The CMake Run triangle is not a panel flasher. Espressif's official ESP-IDF VS
+Code extension supplies the dedicated Build and Flash controls; configure it to
+use the existing ESP-IDF 5.1.1 installation and UART flashing. Select only the
+explicit `/dev/cu.usbserial-*` ESP32-S3 port shown in `panel.local.mk`, never a
+`/dev/cu.usbmodem*` RP2040 port. The named D1Pro and D1L flash tasks remain the
+safest fallback. A panel does not need to be connected for Build, Test, or
+Check.
 
 The equivalent raw ESP-IDF commands remain:
 
