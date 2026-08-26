@@ -8,6 +8,10 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+No changes yet.
+
+## [0.3.0] - 2026-08-26
+
 - Prevented a transient boot-time Wi-Fi authentication-class disconnect from
   immediately discarding the active connection attempt and opening phone setup.
   Saved credentials now tolerate two consecutive hard authentication failures,
