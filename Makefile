@@ -14,7 +14,8 @@ IDF_RUN := tools/run_idf.sh
 
 .PHONY: help setup setup-python configure reconfigure build test metadata check size menuconfig \
 	flash-d1pro flash-d1l monitor-d1pro monitor-d1l \
-	flash-monitor-d1pro flash-monitor-d1l
+	flash-monitor-d1pro flash-monitor-d1l export-test export-candidate \
+	verify-test-export verify-candidate-export
 
 help:
 	@echo "EasyIot-Panel developer commands"
@@ -25,6 +26,10 @@ help:
 	@echo "  make test                  Run all host tests"
 	@echo "  make metadata              Validate milestone version consistency"
 	@echo "  make check                 Validate metadata, test, then build"
+	@echo "  make export-test           Build and export local test images"
+	@echo "  make export-candidate      Export only from a clean source tree"
+	@echo "  make verify-test-export    Verify test image checksums"
+	@echo "  make verify-candidate-export Verify candidate image checksums"
 	@echo "  make size                  Show firmware size"
 	@echo "  make menuconfig            Open ESP-IDF configuration"
 	@echo "  make flash-d1pro           Build and flash D1Pro ESP32-S3"
@@ -74,14 +79,30 @@ test: check-idf
 		-DCMAKE_MAKE_PROGRAM="$(HOST_NINJA)"
 	@"$(HOST_CMAKE)" --build "$(HOST_BUILD_DIR)"
 	@"$(HOST_CMAKE)" --build "$(HOST_BUILD_DIR)" --target test
+	@"$(HOST_PYTHON)" -m unittest tools/test_export_panel_firmware.py
 	@$(STATUS) success "All host tests passed"
 
 metadata:
 	@$(STATUS) begin METADATA "Milestone version consistency"
 	@"$(HOST_CMAKE)" -P tools/check_project_metadata.cmake
+	@"$(HOST_PYTHON)" tools/generate_light_logo.py --check
 	@$(STATUS) success "Project metadata is consistent"
 
 check: metadata test build
+
+export-test: check
+	@$(STATUS) begin EXPORT "Versioned test firmware images"
+	@"$(HOST_PYTHON)" tools/export_panel_firmware.py publish --channel test
+
+export-candidate: check
+	@$(STATUS) begin EXPORT "Clean-source candidate firmware images"
+	@"$(HOST_PYTHON)" tools/export_panel_firmware.py publish --channel candidate
+
+verify-test-export:
+	@"$(HOST_PYTHON)" tools/export_panel_firmware.py verify --channel test
+
+verify-candidate-export:
+	@"$(HOST_PYTHON)" tools/export_panel_firmware.py verify --channel candidate
 
 size: check-idf
 	@$(STATUS) begin SIZE "ESP32-S3 memory usage"

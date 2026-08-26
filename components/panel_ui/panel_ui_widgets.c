@@ -5,7 +5,8 @@
 
 enum {
     SCREEN_WIDTH = 480,
-    HEADER_HEIGHT = 58,
+    HEADER_HEIGHT = 52,
+    HEADER_ICON_Y_OFFSET = -12,
     PAGE_MARGIN = 16,
     PAGE_WIDTH = SCREEN_WIDTH - (PAGE_MARGIN * 2),
 };
@@ -16,7 +17,7 @@ lv_obj_t *panel_widget_label(lv_obj_t *parent, const char *text,
     lv_obj_t *label = lv_label_create(parent);
     lv_label_set_text(label, text ? text : "");
     lv_obj_set_style_text_font(label, font, 0);
-    lv_obj_set_style_text_color(label, lv_color_hex(color), 0);
+    lv_obj_set_style_text_color(label, panel_theme_color(color), 0);
     return label;
 }
 
@@ -28,10 +29,10 @@ lv_obj_t *panel_widget_icon_plate(lv_obj_t *parent, const char *symbol,
     lv_obj_set_pos(plate, x, y);
     lv_obj_set_size(plate, size, size);
     lv_obj_set_style_radius(plate, 8, 0);
-    lv_obj_set_style_bg_color(plate, lv_color_hex(PANEL_COLOR_SUNK), 0);
+    lv_obj_set_style_bg_color(plate, panel_theme_color(PANEL_COLOR_SUNK), 0);
     lv_obj_set_style_bg_opa(plate, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(plate, 1, 0);
-    lv_obj_set_style_border_color(plate, lv_color_hex(PANEL_COLOR_DIVIDER), 0);
+    lv_obj_set_style_border_color(plate, panel_theme_color(PANEL_COLOR_DIVIDER), 0);
     lv_obj_set_style_pad_all(plate, 0, 0);
     lv_obj_clear_flag(plate,
                       LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
@@ -46,23 +47,35 @@ void panel_widget_style_button(lv_obj_t *button, uint32_t color)
     panel_theme_style_button(button, (panel_color_t)color, false);
 }
 
+lv_obj_t *panel_widget_brand_logo(lv_obj_t *parent, lv_coord_t x,
+                                  lv_coord_t y)
+{
+    lv_obj_t *brand = lv_img_create(parent);
+    lv_img_set_src(brand,
+                   panel_theme_color_scheme() == PANEL_COLOR_SCHEME_LIGHT
+                       ? &onofre_logo_light
+                       : &onofre_logo);
+    lv_obj_set_pos(brand, x, y);
+    return brand;
+}
+
 static lv_obj_t *icon_button(lv_obj_t *parent, lv_coord_t x,
                              const char *symbol, uint32_t color,
                              lv_event_cb_t callback)
 {
     lv_obj_t *button = lv_btn_create(parent);
-    lv_obj_set_pos(button, x, 6);
+    lv_obj_set_pos(button, x, 0);
     lv_obj_set_size(button, 46, 46);
     lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(button, 0, 0);
     lv_obj_set_style_shadow_width(button, 0, 0);
     lv_obj_set_style_radius(button, 8, 0);
     lv_obj_set_style_bg_color(
-        button, lv_color_hex(PANEL_COLOR_SURFACE_RAISED), LV_STATE_PRESSED);
+        button, panel_theme_color(PANEL_COLOR_SURFACE_RAISED), LV_STATE_PRESSED);
     if (callback) lv_obj_add_event_cb(button, callback, LV_EVENT_CLICKED, NULL);
     lv_obj_t *icon = panel_widget_label(button, symbol,
-                                        panel_theme_font_title(), color);
-    lv_obj_center(icon);
+                                        &lv_font_montserrat_28, color);
+    lv_obj_align(icon, LV_ALIGN_CENTER, 0, HEADER_ICON_Y_OFFSET);
     return button;
 }
 
@@ -78,10 +91,10 @@ lv_obj_t *panel_widget_header(lv_obj_t *screen, bool show_back,
     lv_obj_set_pos(header, 0, 0);
     lv_obj_set_size(header, SCREEN_WIDTH, HEADER_HEIGHT);
     lv_obj_set_style_radius(header, 0, 0);
-    lv_obj_set_style_bg_color(header, lv_color_hex(PANEL_COLOR_SURFACE), 0);
+    lv_obj_set_style_bg_color(header, panel_theme_color(PANEL_COLOR_SURFACE), 0);
     lv_obj_set_style_bg_opa(header, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(header, 1, LV_PART_MAIN);
-    lv_obj_set_style_border_color(header, lv_color_hex(PANEL_COLOR_DIVIDER), 0);
+    lv_obj_set_style_border_color(header, panel_theme_color(PANEL_COLOR_DIVIDER), 0);
     lv_obj_set_style_border_side(header, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -94,17 +107,15 @@ lv_obj_t *panel_widget_header(lv_obj_t *screen, bool show_back,
                     action_callback);
     const lv_coord_t brand_x =
         (show_back || (has_action && action_leading)) ? 54 : 14;
-    lv_obj_t *brand = lv_img_create(header);
-    lv_img_set_src(brand, &onofre_logo);
-    lv_obj_set_pos(brand, brand_x, 12);
+    panel_widget_brand_logo(header, brand_x, -9);
 
     // Match the EasyIot WebUI header: brand first, then a quiet divider
     // before connection state and screen actions.
     lv_obj_t *brand_divider = lv_obj_create(header);
-    lv_obj_set_pos(brand_divider, brand_x + 137, 13);
+    lv_obj_set_pos(brand_divider, brand_x + 137, -6);
     lv_obj_set_size(brand_divider, 1, 32);
     lv_obj_set_style_bg_color(brand_divider,
-                              lv_color_hex(PANEL_COLOR_DIVIDER), 0);
+                              panel_theme_color(PANEL_COLOR_DIVIDER), 0);
     lv_obj_set_style_bg_opa(brand_divider, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(brand_divider, 0, 0);
     lv_obj_set_style_pad_all(brand_divider, 0, 0);
@@ -119,7 +130,7 @@ lv_obj_t *panel_widget_header(lv_obj_t *screen, bool show_back,
         status_color);
     panel_theme_style_badge(badge, (panel_color_t)status_color);
     lv_obj_align(badge, LV_ALIGN_RIGHT_MID,
-                 has_action && !action_leading ? -62 : -12, 0);
+                 has_action && !action_leading ? -62 : -12, -12);
     if (status_badge) *status_badge = badge;
     return header;
 }
@@ -135,7 +146,7 @@ lv_obj_t *panel_widget_page_heading(lv_obj_t *screen, const char *title,
     lv_obj_set_pos(rule, PAGE_MARGIN, 95);
     lv_obj_set_size(rule, subtitle && subtitle[0] ? 40 : PAGE_WIDTH, 2);
     lv_obj_set_style_radius(rule, 1, 0);
-    lv_obj_set_style_bg_color(rule, lv_color_hex(PANEL_COLOR_BRAND), 0);
+    lv_obj_set_style_bg_color(rule, panel_theme_color(PANEL_COLOR_BRAND), 0);
     lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(rule, 0, 0);
     lv_obj_clear_flag(rule, LV_OBJ_FLAG_SCROLLABLE);
@@ -160,7 +171,7 @@ lv_obj_t *panel_widget_section_heading(lv_obj_t *screen, const char *title,
     lv_obj_t *rule = lv_obj_create(screen);
     lv_obj_set_pos(rule, PAGE_MARGIN, y + 22);
     lv_obj_set_size(rule, PAGE_WIDTH, 1);
-    lv_obj_set_style_bg_color(rule, lv_color_hex(PANEL_COLOR_DIVIDER), 0);
+    lv_obj_set_style_bg_color(rule, panel_theme_color(PANEL_COLOR_DIVIDER), 0);
     lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(rule, 0, 0);
     lv_obj_clear_flag(rule, LV_OBJ_FLAG_SCROLLABLE);

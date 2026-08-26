@@ -28,3 +28,34 @@ bool wifi_policy_is_auth_failure(uint16_t disconnect_reason)
            disconnect_reason == REASON_AUTH_FAIL ||
            disconnect_reason == REASON_HANDSHAKE_TIMEOUT;
 }
+
+bool wifi_policy_auth_failure_is_terminal(uint16_t disconnect_reason,
+                                          bool newly_submitted,
+                                          uint8_t consecutive_failures)
+{
+    if (!wifi_policy_is_auth_failure(disconnect_reason) ||
+        consecutive_failures == 0)
+        return false;
+    // AUTH_EXPIRE is also emitted during temporary association refusal on some
+    // access points. Never discard an otherwise valid saved network after one
+    // such boot-time event. Hard handshake failures from a newly submitted
+    // password remain immediate so the user can correct it without waiting.
+    if (disconnect_reason == REASON_AUTH_EXPIRE)
+        return consecutive_failures >= 3;
+    if (newly_submitted) return true;
+    return consecutive_failures >= 2;
+}
+
+uint64_t wifi_policy_network_id(const char *ssid)
+{
+    if (!ssid || !ssid[0]) return 0;
+    // Stable identity only; this is not a security primitive. The SSID itself
+    // never leaves the Wi-Fi manager or appears in diagnostics.
+    uint64_t hash = UINT64_C(14695981039346656037);
+    for (const unsigned char *byte = (const unsigned char *)ssid;
+         *byte; ++byte) {
+        hash ^= *byte;
+        hash *= UINT64_C(1099511628211);
+    }
+    return hash ? hash : UINT64_C(1);
+}

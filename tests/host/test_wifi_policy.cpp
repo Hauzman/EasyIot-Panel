@@ -19,5 +19,43 @@ int main()
     assert(!wifi_policy_is_auth_failure(200));
     assert(!wifi_policy_is_auth_failure(201));
     assert(!wifi_policy_is_auth_failure(203));
+
+    assert(!wifi_policy_auth_failure_is_terminal(2, false, 1));
+    assert(!wifi_policy_auth_failure_is_terminal(2, false, 2));
+    assert(wifi_policy_auth_failure_is_terminal(2, false, 3));
+    assert(wifi_policy_auth_failure_is_terminal(2, false, UINT8_MAX));
+    assert(!wifi_policy_auth_failure_is_terminal(2, true, 1));
+    assert(!wifi_policy_auth_failure_is_terminal(2, true, 2));
+    assert(wifi_policy_auth_failure_is_terminal(2, true, 3));
+    assert(!wifi_policy_auth_failure_is_terminal(202, false, 1));
+    assert(wifi_policy_auth_failure_is_terminal(202, false, 2));
+    assert(wifi_policy_auth_failure_is_terminal(202, true, 1));
+    assert(!wifi_policy_auth_failure_is_terminal(15, false, 1));
+    assert(wifi_policy_auth_failure_is_terminal(15, false, 2));
+    assert(wifi_policy_auth_failure_is_terminal(15, true, 1));
+    assert(!wifi_policy_auth_failure_is_terminal(204, false, 1));
+    assert(wifi_policy_auth_failure_is_terminal(204, false, 2));
+    assert(wifi_policy_auth_failure_is_terminal(204, true, 1));
+    assert(!wifi_policy_auth_failure_is_terminal(202, true, 0));
+    assert(!wifi_policy_auth_failure_is_terminal(200, true, 9));
+    for (uint32_t reason = 0; reason <= UINT16_MAX; ++reason) {
+        const bool recognized = reason == 2 || reason == 15 ||
+                                reason == 202 || reason == 204;
+        assert(wifi_policy_is_auth_failure(static_cast<uint16_t>(reason)) ==
+               recognized);
+        if (!recognized) {
+            assert(!wifi_policy_auth_failure_is_terminal(
+                static_cast<uint16_t>(reason), false, UINT8_MAX));
+            assert(!wifi_policy_auth_failure_is_terminal(
+                static_cast<uint16_t>(reason), true, UINT8_MAX));
+        }
+    }
+
+    assert(wifi_policy_network_id(nullptr) == 0);
+    assert(wifi_policy_network_id("") == 0);
+    const uint64_t office = wifi_policy_network_id("office-network");
+    const uint64_t home = wifi_policy_network_id("home-network");
+    assert(office != 0 && home != 0 && office != home);
+    assert(wifi_policy_network_id("office-network") == office);
     return 0;
 }

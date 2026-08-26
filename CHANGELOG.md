@@ -8,7 +8,275 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
-No changes yet.
+- Prevented a transient boot-time Wi-Fi authentication-class disconnect from
+  immediately discarding the active connection attempt and opening phone setup.
+  Saved credentials now tolerate two consecutive hard authentication failures,
+  and the ESP32 `AUTH_EXPIRE` class tolerates three, before setup is exposed;
+  newly submitted credentials still fail promptly for hard password errors.
+  Successful association and non-authentication disconnects reset the bounded
+  counter. Successful association, terminal authentication failure, and Forget
+  also cancel any pending retry timer so an obsolete callback cannot disturb the
+  new state. Pure policy tests exhaustively cover all 16-bit reason values and the
+  saved/new credential thresholds. On D1Pro, the first controlled restart returned
+  online and two controlled restarts did not start the setup portal; the second
+  reproduced the ESP32's temporary association refusal without triggering the
+  former false setup-code path. Its final online recovery still needs visual
+  confirmation.
+
+- Replaced the global nine-control dashboard registry with a bounded schema-6
+  store containing four independent Wi-Fi profiles of nine controls each.
+  Existing schema 1-3 entries remain unassigned until their board authenticates
+  on the current LAN, preventing the firmware from guessing home versus office.
+  Dashboard capacity, management summaries, session restore, header health, and
+  Arrange now use only the active profile. Same-name SSIDs share a profile; a
+  fifth location and stale concurrent Arrange saves fail explicitly without
+  overwriting saved selections. The first hardware candidate exposed internal
+  RAM exhaustion while creating `discovery_ui`; the bounded profile stores now
+  reside in PSRAM. The corrected D1Pro boot retains about 54 KiB internal heap
+  after session initialization, starts all panel tasks, and no longer reboot-loops.
+  A subsequent hardware save proved the original 24 KiB credential NVS cannot
+  safely hold the complete profile store: the save returned
+  `ESP_ERR_NVS_NOT_ENOUGH_SPACE`, and a split-record trial could still leave no
+  free NVS page at reboot. Dashboard records now use a dedicated 64 KiB NVS
+  partition at `0x410000`; default-NVS recovery no longer silently erases Wi-Fi
+  or board credentials. Schema 1-5 dashboards load through a one-time compatibility
+  path and are removed from default NVS only after the dedicated commit succeeds.
+  Home/office profile migration and capacity acceptance testing remains pending.
+
+- `Dashboard boards` now shows locally discovered or authenticated boards by
+  default. A `Show offline saved` management control exposes preserved unavailable
+  boards for inspection or removal; unavailable records are never deleted by the
+  filter. Pure policy tests cover mDNS, authenticated-without-mDNS, reconnecting,
+  offline override, and unsaved-board cases.
+
+- Added an explicit `Arrange controls` mode reachable from the side menu or by
+  long-pressing any dashboard tile. Arrange mode includes offline saved controls,
+  disables actuator operation, supports touch dragging, and keeps changes
+  temporary until Save. Cancel restores only the original composite-key order
+  while preserving newer live states. Saving validates the complete hardware-ID
+  plus stable-ID sequence and persists it asynchronously; invalid, duplicate,
+  partial, busy, and storage-failure paths never claim success. Authenticated
+  metadata refreshes now preserve the established global multi-board order.
+  Each control now owns an explicit one-based cell in the fixed 3x3 grid. All
+  nine numbered cells remain drop targets even with fewer controls; dropping on
+  an empty cell preserves the gap, while dropping on an occupied cell swaps the
+  two controls. Schema-5 compact records migrate deterministically into the first
+  free cells, and duplicate/out-of-range slots fail closed.
+
+- The main dashboard now omits only controls belonging to sessions explicitly
+  reported offline while panel Wi-Fi remains online. Saved selections remain
+  intact in Dashboard boards, transient reconnect/authentication/protocol states
+  remain visible, and a compact OFFLINE header badge prevents hidden outages
+  from being mistaken for deleted configuration.
+- `Add board` now lists only newly discovered boards that are not already saved.
+  Existing saved boards remain exclusively under `Dashboard boards`, including
+  when they are temporarily absent from mDNS discovery. The Devices pages no
+  longer duplicate the side menu's Add board/Dashboard navigation. Add board now
+  gives Rescan priority and keeps manual hostname/IP as a smaller recovery action.
+  Each route now uses its specific `ADD BOARD` or `DASHBOARD BOARDS` page title
+  instead of the ambiguous shared `DEVICES` heading.
+- Fixed quiet EasyIot SSE streams being shown as repeatedly reconnecting. The
+  verified board implementation sends no heartbeat, while ESP-IDF ends a quiet
+  stream at the configured read timeout. A previously online quiet stream now
+  reconnects immediately and silently, resets accumulated backoff, and exposes
+  `RECONNECTING` only when the replacement connection actually fails.
+- Added bounded authenticated reachability confirmation for active boards. One
+  failed background `/config` check is tolerated; two consecutive unreachable
+  results publish `OFFLINE`, allowing the main dashboard to hide that board
+  without deleting it. A later successful authenticated refresh clears the
+  failure evidence and restores the board even when its configuration is unchanged.
+- Increased the temporary ESP-IDF main-task stack after D1Pro serial evidence
+  proved the 3584-byte default could overflow during the expanded startup path.
+  The stack is released after `app_main` completes.
+- Raised the complete dashboard-header composition further after D1Pro photo
+  review so the menu, brand, status, theme shortcut, and clock share clear
+  space above the bottom divider. A second physical review increased the visual
+  offset by four pixels while preserving the full button touch areas. Long Wi-Fi
+  states use the same alignment. A final two-pixel trial follows the second
+  D1Pro review without moving the divider or reducing touch targets. Physical
+  review requested a further four-pixel trial, now the upper-limit candidate
+  pending explicit top-edge clipping acceptance. The D1Pro physical review
+  accepted this final position without a reported clipped logo or theme mark.
+- Replaced the generic eye on verified climate-sensor dashboard tiles with a
+  code-native thermometer while keeping unknown sensor families generic.
+- Reworked the navigation drawer into larger card rows with icon plates,
+  chevrons, an explicit close action, and clearer active-state treatment.
+- Enlarged the visible header menu/theme symbols, replaced the unreliable
+  dashboard Wi-Fi text badge with a dedicated large status glyph, and simplified
+  the Choose controls capacity wording and primary action. Saved-board rows no
+  longer repeat a developer-style control count next to the endpoint.
+- Replaced the physically misaligned font-based dashboard Wi-Fi glyph with a
+  code-native mark whose geometry stays clear of the header divider.
+- Tightened the photographed Settings layout with centered larger icon plates,
+  shorter non-crowded descriptions, consistently inset chevrons, and additional
+  bottom clearance while retaining 58-pixel touch rows.
+
+### Added
+
+- Added credential-safe Wi-Fi recovery diagnostics: current state, reconnect
+  count, and the last categorized issue. Categories cover authentication, link
+  loss, connection start, scan, credential storage, retry scheduling, and phone
+  portal startup without exposing SSIDs, driver reason numbers, or passwords.
+  The Diagnostics screen now fits dedicated System, Wi-Fi Recovery, and Local
+  Control cards on 480x480; DEBUG/SAFE remains visible in the shared header.
+  Physical review moved the lower cards and privacy note upward, and uptime now
+  follows the Wire Cutter-style compact `3h 07m` format instead of raw seconds.
+- Added guarded `export-test` and `export-candidate` workflows with matching
+  verification commands and VS Code tasks. Exports use dated/versioned names,
+  include app-only and complete ESP32-S3 images plus SHA-256/build metadata,
+  reject stale embedded versions, and refuse to replace directories they do not
+  own. Candidate export additionally requires a clean Git tree. Generated output
+  is Git-ignored and never includes NVS contents, credentials, or RP2040 firmware.
+- Added the software-complete foundation for first-boot and authentication-recovery
+  phone provisioning. The ESP32-S3 creates a temporary WPA2 SoftAP with a random
+  per-activation suffix and ten-character setup code shown only on the panel,
+  serves an AP-only local form and wildcard A-record DNS response, and shuts the
+  portal down after confirmed station `GOT_IP` or a ten-minute timeout. Form and
+  DNS inputs are bounded and fail closed; submitted credentials reuse the existing
+  asynchronous Wi-Fi manager and are persisted only after connection succeeds.
+  A refreshing local status page distinguishes connecting, authentication failure,
+  and connection-start failure without optimistically claiming success. The
+  touchscreen setup path remains available throughout. D1Pro evidence exposed and
+  fixed IPv4-mapped IPv6 rejection and Chrome HTTP 431 failures. The browser now
+  mirrors EasyIot's proven scan/tap interaction with sorted, deduplicated, escaped
+  SSIDs and manual hidden-network entry; firmware version appears on the browser
+  and physical setup views. The browser now keeps that scan behind a compact
+  magnifying-glass action and renders the results as small rows in a bounded
+  scroll area instead of permanently stacking every nearby network above the
+  password field. Selecting a network collapses the result list immediately,
+  fills the SSID, and focuses the password field; the search action can reopen
+  the picker when a different network is needed. Windows/Chrome automatic captive detection, successful
+  submission, `GOT_IP`, Dashboard return, and reboot persistence are verified.
+  Wrong-password, timeout, explicit AP disappearance, and D1L parity remain open.
+  All 21 host suites, metadata validation, diff hygiene, and the ESP-IDF 5.1.1
+  build pass. The flashed image is 1,461,744 bytes (`0x164DF0`) with 2,732,560
+  bytes free and SHA-256
+  `7524f3f8c34a1b25f5d97e72b557c87522811bb5acf6b464bc8eeaac1b24ae9d`.
+  The compact-list follow-up passes all 21 host suites and the ESP-IDF build at
+  1,463,792 bytes (`0x1655F0`), with 2,730,512 bytes free and SHA-256
+  `ced898ca6ea298fefdee040ef8edc5713196661d332a58dd6cc4b1dccba52ce6`;
+  it was hash-verified on the D1Pro ESP32-S3, while physical portal-layout
+  acceptance remains pending. The RP2040 was untouched.
+- Added a dedicated, Wire-Cutter-inspired touchscreen Wi-Fi wizard with separate
+  setup-method, scan/select, manual credential, and interruptible connection
+  progress screens. Authentication/connection failure returns to masked
+  credential correction, hidden networks retain manual entry, and forgetting a
+  saved network remains explicitly confirmed. Background recovery of the old
+  network no longer dismisses replacement credential entry, an empty rescan
+  clears stale selectable results, and a rejected connect queue preserves the
+  password form instead of falsely advancing to Connecting.
+- Added a focused navigation-drawer view module using the approved Onofre logo,
+  touch rows taller than 50 pixels, and active Dashboard styling.
+- Added an explicit dashboard-removal confirmation. It states that only the
+  board's controls are removed from the dashboard while the saved board and local
+  login remain stored.
+- Added confirmation before forgetting the panel Wi-Fi network, with explicit
+  warning that the saved Wi-Fi password is removed and setup will be required.
+- Added dashboard schema 3 with a credential-free, last-verified presentation
+  cache for selected actuators and supported climate sensors. Cached tiles can
+  render immediately after boot as explicitly offline while authenticated local
+  sessions reconnect; stable IDs remain identity only and are never displayed as
+  fallback names.
+- Added host coverage for cached actuator/climate reconstruction, renamed-feature
+  refresh, unchanged-cache write suppression, legacy identity-only records, and
+  fail-closed unsupported sensor metadata.
+- Added a host-tested saved-board metadata formatter that labels numeric endpoints
+  as `IP`, other endpoints as `Hostname`, preserves nonstandard ports, and
+  distinguishes current firmware from `last verified` firmware.
+- Added fail-closed schema-2 saved-device migration tests covering bounded counts
+  and strings, duplicate hardware IDs, credential invariants, dashboard flags,
+  reconnect endpoints, and the intentionally empty new firmware field.
+- Added persisted Dark and Light appearance modes. Theme changes are written to a
+  separate versioned NVS preference through the existing bounded internal-stack
+  persistence task, and the UI changes only after that write succeeds. A failed
+  or full save queue stays visible in Settings instead of silently claiming
+  success.
+- Added host coverage for both semantic palettes, invalid-mode fallback, and
+  readable light-mode variants of the verified D1Pro sensor hues.
+- Added a non-blocking optional clock sync through `pool.ntp.org`. Failure to
+  initialize or reach NTP cannot block startup, Wi-Fi, discovery, SSE, or local
+  controls; an unknown clock remains explicitly `--:--`.
+- Added a separate versioned time preference with six bounded timezone presets:
+  UTC, Bucharest, London, Berlin, New York, and Los Angeles. Current DST rules are
+  host-tested, and timezone saves use the internal-stack persistence worker.
+
+### Changed
+
+- New-board dashboard selection is now explicit opt-in: no returned feature is
+  preselected, and a successful save returns to Dashboard boards instead of
+  navigating directly to the dashboard. This keeps authentication, saved-board
+  management, and dashboard membership as separate user actions.
+- Simplified the dashboard drawer to four primary routes: Dashboard, Add board,
+  Dashboard boards, and Settings. Wi-Fi and Diagnostics remain available inside
+  Settings instead of appearing twice in the top-level navigation.
+- Removed the redundant `LOCAL TOUCH PANEL` drawer subtitle to keep the brand area
+  compact on the 480-pixel display.
+- Assigned fixed non-overlapping dashboard-header zones to the health badge,
+  Wi-Fi indicator, and clock, with compile-time bounds checks for the 480-pixel
+  display.
+- Authenticated `/config` snapshots now backfill and refresh cached display names,
+  family, driver, and feature kind by hardware ID plus stable feature ID. Schema 1
+  and 2 dashboard selections migrate without losing their identities; presentation
+  appears only after verified metadata is available.
+- Advanced the saved-device registry to schema 3. Schema-2 credentials, endpoints,
+  display names, and dashboard flags migrate intact; their firmware remains
+  unknown until the next authenticated identity match. A bounded mDNS firmware
+  string is persisted only after that successful match and never enters logs.
+- Routed all shared screen, surface, text, field, badge, navigation, dashboard,
+  and touch-state colours through the centralized appearance palette. The verified
+  EasyIot dark palette remains the default; light mode keeps the same semantic
+  healthy, warning, error, information, and brand roles with higher-contrast
+  light-surface values.
+- Replaced the temporary dark Light-mode logo plate with a deterministic derived
+  official-logo asset: the green mark is unchanged and only the white wordmark is
+  mapped to the Light-theme text colour. Light-mode ON cards now use a stronger
+  green surface, a two-pixel lemon border, and a separate bright icon accent while
+  retaining darker readable action text.
+- Reduced the shared header from 58 to 52 pixels, moved the visible logo upward,
+  and shifted the dashboard grid and D1Pro environment strip by six pixels while
+  preserving the existing tile and touch sizes.
+- Added a compact dashboard sun/moon shortcut immediately before the clock. It
+  matches the verified EasyIot WebUI destination semantics and uses the same
+  persisted, non-optimistic appearance transaction as Settings.
+- Compacted Settings into five touch-safe rows and added a dedicated Time screen
+  for timezone selection and clear disclosure that network time is optional.
+
+### Fixed
+
+- Refresh the already-open touchscreen Wi-Fi Methods page when the phone portal
+  starts or stops. After confirming `Forget saved network`, the newly generated
+  panel Wi-Fi name and setup code now appear automatically instead of requiring
+  the user to leave and reopen Wi-Fi setup.
+- Entering Add board now starts a fresh bounded mDNS query instead of rendering
+  only the previous discovery snapshot. If a saved board is rediscovered at a
+  different IP/port, its cached session is bypassed; the new endpoint is used
+  and persisted only after authenticated `/config` confirms the same hardware
+  ID. The prior result is no longer tappable while scanning. Offline or interrupted
+  SSE evidence starts a globally rate-limited recovery scan, allowing an active
+  dashboard session to heal a DHCP change without deleting the saved board.
+  Host policy tests cover address/port changes and recovery-trigger states.
+- Kept Wi-Fi credential replacement available while the panel is automatically
+  reconnecting. Only an explicit connection submission disables the Connect
+  action; a stale network or changed router password can no longer trap the user
+  behind the retry state. Background retry events also no longer dismiss the
+  keyboard while the user is correcting credentials. The UI transition policy
+  is host-tested.
+- Changed the reconnect screen's Change network action to open Available
+  networks and start a fresh scan instead of incorrectly opening manual
+  credential entry.
+- Raised the Wi-Fi wizard's long header-state badge slightly after physical
+  review showed `OFFLINE` sitting low; shared accepted header geometry is
+  unchanged.
+- Prevented an ESP-IDF flash-cache assertion when saving the theme. NVS flash
+  writes now run on the existing internal-RAM persistence-task stack; ESP-IDF
+  cannot safely disable the flash cache while the calling task stack is in PSRAM.
+- Add board and Dashboard boards no longer show a hard-coded `ONLINE` header.
+  Their badge follows the current panel Wi-Fi state without replacing the page's
+  discovery or saved-board status text.
+- Restored dashboard selections no longer disappear merely because a saved device
+  has not reconnected yet. They retain a truthful disabled `Offline` presentation
+  until current device data replaces the cached model.
+- Added a metadata check that rejects a stale generated Light-mode logo asset.
 
 ## [0.2.0] - 2026-08-25
 
@@ -179,8 +447,7 @@ No changes yet.
   tile retains its own stable ID, confirmed state, status label, and LVGL handles.
 - Added a 480x480 Settings screen with working routes to local-device management
   and Wi-Fi setup, a reliable return path to the dashboard, truthful shared
-  D1L/D1Pro target information, and an explicit non-interactive appearance row
-  until light theme support is implemented.
+  D1L/D1Pro target information, and an appearance row.
 - Added consistent OnOfre branding and dashboard-return navigation to Wi-Fi,
   discovery, and local-device login screens.
 - Added the first 480×480 local-device discovery screen. It starts discovery only

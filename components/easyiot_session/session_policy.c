@@ -41,6 +41,23 @@ bool easyiot_session_credentials_valid(const char *username,
     return username_length > 0 || password_length == 0;
 }
 
+bool easyiot_session_endpoint_matches(const char *known_host,
+                                      uint16_t known_port,
+                                      const char *candidate_host,
+                                      uint16_t candidate_port)
+{
+    return known_host && known_host[0] && candidate_host &&
+           candidate_host[0] && known_port != 0 &&
+           known_port == candidate_port &&
+           strcmp(known_host, candidate_host) == 0;
+}
+
+bool easyiot_session_state_needs_discovery(easyiot_session_state_t state)
+{
+    return state == EASYIOT_SESSION_OFFLINE ||
+           state == EASYIOT_SESSION_LIVE_RECONNECTING;
+}
+
 bool easyiot_session_control_input_valid(const char *stable_id,
                                          int32_t requested_state)
 {
@@ -66,4 +83,25 @@ uint32_t easyiot_session_retry_delay_ms(uint8_t attempt, uint32_t random_value)
     if (base > 15000U) base = 15000U;
     const uint32_t jitter_limit = base / 4U;
     return base + (jitter_limit ? random_value % (jitter_limit + 1U) : 0U);
+}
+
+uint8_t easyiot_session_retry_attempt_after_stream(bool was_online,
+                                                   uint8_t attempt)
+{
+    if (was_online) return 0;
+    return attempt < UINT8_MAX ? (uint8_t)(attempt + 1U) : UINT8_MAX;
+}
+
+uint8_t easyiot_session_refresh_failure_count(bool reachable,
+                                              uint8_t previous_count)
+{
+    if (reachable) return 0;
+    return previous_count < UINT8_MAX
+               ? (uint8_t)(previous_count + 1U)
+               : UINT8_MAX;
+}
+
+bool easyiot_session_refresh_is_offline(uint8_t failure_count)
+{
+    return failure_count >= EASYIOT_SESSION_REFRESH_FAILURE_THRESHOLD;
 }

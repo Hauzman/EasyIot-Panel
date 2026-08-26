@@ -13,12 +13,14 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "lwip/ip4_addr.h"
+#include "panel_portal.h"
 #include "wifi_policy.h"
 
 enum {
     MANAGER_QUEUE_LENGTH = 16,
     EVENT_QUEUE_LENGTH = 6,
     MANAGER_TASK_STACK = 6144,
+    PORTAL_TIMEOUT_MINUTES = 10,
 };
 
 typedef enum {
@@ -30,6 +32,7 @@ typedef enum {
     MESSAGE_COMMAND_SCAN,
     MESSAGE_COMMAND_CONNECT,
     MESSAGE_COMMAND_FORGET,
+    MESSAGE_PORTAL_TIMEOUT,
 } manager_message_type_t;
 
 typedef enum {
@@ -51,13 +54,32 @@ static const char *TAG = "panel_wifi";
 static QueueHandle_t s_manager_queue;
 static QueueHandle_t s_event_queue;
 static esp_timer_handle_t s_retry_timer;
+static esp_timer_handle_t s_portal_timer;
 static panel_wifi_credentials_t s_credentials;
 static bool s_has_credentials;
 static bool s_save_after_connect;
 static disconnect_intent_t s_disconnect_intent;
 static uint32_t s_reconnect_attempt;
+static uint8_t s_auth_failure_count;
 static panel_wifi_state_t s_state = PANEL_WIFI_UNCONFIGURED;
 static panel_wifi_state_t s_state_before_scan = PANEL_WIFI_UNCONFIGURED;
+static bool s_portal_active;
+static volatile bool s_ignore_portal_scan_done;
+static char s_portal_ssid[PANEL_WIFI_PORTAL_SSID_MAX + 1];
+static char s_portal_code[PANEL_WIFI_PORTAL_CODE_MAX + 1];
+static portMUX_TYPE s_diagnostics_mux = portMUX_INITIALIZER_UNLOCKED;
+static panel_wifi_diagnostics_t s_diagnostics = {
+    .state = PANEL_WIFI_UNCONFIGURED,
+    .last_issue = PANEL_WIFI_ISSUE_NONE,
+};
+
+static void record_issue(panel_wifi_issue_t issue, bool reconnect)
+{
+    portENTER_CRITICAL(&s_diagnostics_mux);
+    s_diagnostics.last_issue = issue;
+    if (reconnect) ++s_diagnostics.reconnect_count;
+    portEXIT_CRITICAL(&s_diagnostics_mux);
+}
 
 static void secure_zero(void *memory, size_t length)
 {
@@ -78,15 +100,36 @@ static void publish_event(const panel_wifi_event_t *event)
     }
 }
 
+static void add_portal_info(panel_wifi_event_t *event)
+{
+    if (!event || !s_portal_active) return;
+    event->portal_active = true;
+    strlcpy(event->portal_ssid, s_portal_ssid,
+            sizeof(event->portal_ssid));
+    strlcpy(event->portal_code, s_portal_code,
+            sizeof(event->portal_code));
+}
+
+static void add_network_identity(panel_wifi_event_t *event)
+{
+    if (!event || event->state != PANEL_WIFI_ONLINE) return;
+    event->network_id = wifi_policy_network_id(s_credentials.ssid);
+}
+
 static void publish_state(panel_wifi_state_t state, const char *detail)
 {
     s_state = state;
+    portENTER_CRITICAL(&s_diagnostics_mux);
+    s_diagnostics.state = state;
+    portEXIT_CRITICAL(&s_diagnostics_mux);
     panel_wifi_event_t event = {
         .state = state,
     };
     if (detail != NULL) {
         strlcpy(event.detail, detail, sizeof(event.detail));
     }
+    add_network_identity(&event);
+    add_portal_info(&event);
     publish_event(&event);
 }
 
@@ -110,6 +153,10 @@ static void wifi_event_handler(void *context, esp_event_base_t base,
         message.type = MESSAGE_WIFI_DISCONNECTED;
         message.data.disconnect_reason = disconnected->reason;
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
+        if (s_ignore_portal_scan_done) {
+            s_ignore_portal_scan_done = false;
+            return;
+        }
         message.type = MESSAGE_SCAN_DONE;
     } else {
         return;
@@ -138,6 +185,159 @@ static void retry_timer_callback(void *context)
     (void)context;
     const manager_message_t message = {.type = MESSAGE_RETRY};
     enqueue_from_callback(&message);
+}
+
+static void portal_timer_callback(void *context)
+{
+    (void)context;
+    const manager_message_t message = {.type = MESSAGE_PORTAL_TIMEOUT};
+    enqueue_from_callback(&message);
+}
+
+static esp_err_t portal_submit(const char *ssid, const char *password,
+                               void *context)
+{
+    (void)context;
+    return panel_wifi_request_connect(ssid, password);
+}
+
+static void generate_portal_identity(void)
+{
+    static const char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    uint32_t random = esp_random();
+    char suffix[5];
+    for (size_t index = 0; index < sizeof(suffix) - 1; ++index) {
+        suffix[index] = alphabet[random % (sizeof(alphabet) - 1)];
+        random = (random >> 5) ^ esp_random();
+    }
+    suffix[sizeof(suffix) - 1] = '\0';
+    snprintf(s_portal_ssid, sizeof(s_portal_ssid),
+             "EasyIot-Panel-%s", suffix);
+    for (size_t index = 0; index < PANEL_WIFI_PORTAL_CODE_MAX; ++index) {
+        if ((index & 3U) == 0) random ^= esp_random();
+        s_portal_code[index] =
+            alphabet[random % (sizeof(alphabet) - 1)];
+        random = (random >> 5) ^ (random << 13);
+    }
+    s_portal_code[PANEL_WIFI_PORTAL_CODE_MAX] = '\0';
+}
+
+static bool portal_network_exists(const panel_portal_config_t *config,
+                                  const char *ssid)
+{
+    for (uint8_t index = 0; index < config->network_count; ++index) {
+        if (strcmp(config->networks[index].ssid, ssid) == 0) return true;
+    }
+    return false;
+}
+
+static void collect_portal_networks(panel_portal_config_t *portal_config)
+{
+    const wifi_scan_config_t scan_config = {
+        .show_hidden = false,
+        .scan_type = WIFI_SCAN_TYPE_ACTIVE,
+    };
+    s_ignore_portal_scan_done = true;
+    esp_err_t result = esp_wifi_scan_start(&scan_config, true);
+    if (result != ESP_OK) {
+        s_ignore_portal_scan_done = false;
+        ESP_LOGW(TAG, "Portal network scan unavailable: %s",
+                 esp_err_to_name(result));
+        return;
+    }
+
+    wifi_ap_record_t records[24];
+    uint16_t count = 24;
+    result = esp_wifi_scan_get_ap_records(&count, records);
+    if (result != ESP_OK) {
+        ESP_LOGW(TAG, "Portal scan results unavailable: %s",
+                 esp_err_to_name(result));
+        return;
+    }
+    for (uint16_t left = 0; left < count; ++left) {
+        for (uint16_t right = left + 1; right < count; ++right) {
+            if (records[right].rssi > records[left].rssi) {
+                const wifi_ap_record_t temporary = records[left];
+                records[left] = records[right];
+                records[right] = temporary;
+            }
+        }
+    }
+    for (uint16_t index = 0;
+         index < count &&
+         portal_config->network_count < PANEL_PORTAL_NETWORK_MAX;
+         ++index) {
+        const char *ssid = (const char *)records[index].ssid;
+        if (!ssid[0] || portal_network_exists(portal_config, ssid)) continue;
+        panel_portal_network_t *network =
+            &portal_config->networks[portal_config->network_count++];
+        strlcpy(network->ssid, ssid, sizeof(network->ssid));
+        network->rssi = records[index].rssi;
+        network->secured = records[index].authmode != WIFI_AUTH_OPEN;
+    }
+}
+
+static void stop_portal(void)
+{
+    if (!s_portal_active) return;
+    (void)esp_timer_stop(s_portal_timer);
+    panel_portal_stop();
+    s_portal_active = false;
+    secure_zero(s_portal_code, sizeof(s_portal_code));
+    memset(s_portal_ssid, 0, sizeof(s_portal_ssid));
+    const esp_err_t result = esp_wifi_set_mode(WIFI_MODE_STA);
+    if (result != ESP_OK)
+        ESP_LOGE(TAG, "Stopping phone setup AP failed: %s",
+                 esp_err_to_name(result));
+}
+
+static esp_err_t start_portal(void)
+{
+    if (s_portal_active) return ESP_OK;
+    generate_portal_identity();
+    wifi_config_t ap_config = {0};
+    strlcpy((char *)ap_config.ap.ssid, s_portal_ssid,
+            sizeof(ap_config.ap.ssid));
+    ap_config.ap.ssid_len = strlen(s_portal_ssid);
+    strlcpy((char *)ap_config.ap.password, s_portal_code,
+            sizeof(ap_config.ap.password));
+    ap_config.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    ap_config.ap.max_connection = 2;
+    ap_config.ap.channel = 1;
+
+    esp_err_t result = esp_wifi_set_mode(WIFI_MODE_APSTA);
+    if (result == ESP_OK)
+        result = esp_wifi_set_config(WIFI_IF_AP, &ap_config);
+    secure_zero(&ap_config, sizeof(ap_config));
+    if (result != ESP_OK) goto failed;
+
+    esp_netif_t *ap = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+    esp_netif_ip_info_t ip = {0};
+    if (!ap || esp_netif_get_ip_info(ap, &ip) != ESP_OK || !ip.ip.addr) {
+        result = ESP_ERR_INVALID_STATE;
+        goto failed;
+    }
+    panel_portal_config_t portal_config = {
+        .ap_ipv4 = ip.ip.addr,
+        .ap_netmask = ip.netmask.addr,
+        .submit = portal_submit,
+    };
+    collect_portal_networks(&portal_config);
+    result = panel_portal_start(&portal_config);
+    if (result != ESP_OK) goto failed;
+
+    s_portal_active = true;
+    result = esp_timer_start_once(
+        s_portal_timer, PORTAL_TIMEOUT_MINUTES * 60ULL * 1000000ULL);
+    if (result == ESP_OK) return ESP_OK;
+
+failed:
+    panel_portal_stop();
+    s_portal_active = false;
+    secure_zero(s_portal_code, sizeof(s_portal_code));
+    memset(s_portal_ssid, 0, sizeof(s_portal_ssid));
+    (void)esp_wifi_set_mode(WIFI_MODE_STA);
+    return result;
 }
 
 static esp_err_t apply_credentials_and_connect(void)
@@ -173,6 +373,7 @@ static void start_scan(void)
         publish_state(PANEL_WIFI_SCANNING, "Searching for networks");
     } else {
         ESP_LOGE(TAG, "Wi-Fi scan start failed: %s", esp_err_to_name(result));
+        record_issue(PANEL_WIFI_ISSUE_SCAN, false);
         publish_state(PANEL_WIFI_FAILED, "Network scan failed");
     }
 }
@@ -193,6 +394,7 @@ static void collect_scan_results(void)
     uint16_t record_count = 0;
     esp_err_t result = esp_wifi_scan_get_ap_num(&record_count);
     if (result != ESP_OK) {
+        record_issue(PANEL_WIFI_ISSUE_SCAN, false);
         publish_state(PANEL_WIFI_FAILED, "Reading scan results failed");
         return;
     }
@@ -201,6 +403,7 @@ static void collect_scan_results(void)
     uint16_t requested_count = record_count > 24 ? 24 : record_count;
     result = esp_wifi_scan_get_ap_records(&requested_count, records);
     if (result != ESP_OK) {
+        record_issue(PANEL_WIFI_ISSUE_SCAN, false);
         publish_state(PANEL_WIFI_FAILED, "Reading scan results failed");
         return;
     }
@@ -208,6 +411,8 @@ static void collect_scan_results(void)
     panel_wifi_event_t event = {
         .state = s_state_before_scan,
     };
+    add_network_identity(&event);
+    add_portal_info(&event);
     strlcpy(event.detail,
             requested_count == 0 ? "No networks found" : "Select a network",
             sizeof(event.detail));
@@ -230,8 +435,11 @@ static void collect_scan_results(void)
     publish_event(&event);
 }
 
-static void schedule_reconnect(void)
+static void schedule_reconnect(panel_wifi_issue_t issue)
 {
+    record_issue(issue, true);
+    if (s_portal_active)
+        panel_portal_set_status(PANEL_PORTAL_CONNECTING);
     const uint32_t delay_ms =
         wifi_policy_backoff_ms(s_reconnect_attempt++, esp_random());
     char detail[48];
@@ -244,6 +452,7 @@ static void schedule_reconnect(void)
                                                    delay_ms * 1000ULL);
     if (result != ESP_OK) {
         ESP_LOGE(TAG, "Reconnect timer failed: %s", esp_err_to_name(result));
+        record_issue(PANEL_WIFI_ISSUE_RETRY_SCHEDULING, false);
         publish_state(PANEL_WIFI_FAILED, "Reconnect scheduling failed");
     }
 }
@@ -255,6 +464,7 @@ static void process_connect_command(const panel_wifi_credentials_t *credentials)
     s_has_credentials = true;
     s_save_after_connect = true;
     s_reconnect_attempt = 0;
+    s_auth_failure_count = 0;
     (void)esp_timer_stop(s_retry_timer);
     publish_state(PANEL_WIFI_CONNECTING, "Connecting");
 
@@ -274,6 +484,9 @@ static void process_connect_command(const panel_wifi_credentials_t *credentials)
     }
     if (result != ESP_OK) {
         ESP_LOGE(TAG, "Wi-Fi connect start failed: %s", esp_err_to_name(result));
+        record_issue(PANEL_WIFI_ISSUE_CONNECT_START, false);
+        if (s_portal_active)
+            panel_portal_set_status(PANEL_PORTAL_CONNECT_FAILED);
         publish_state(PANEL_WIFI_FAILED, "Connection could not start");
     }
 }
@@ -292,11 +505,20 @@ static void manager_task(void *context)
             if (s_has_credentials) {
                 publish_state(PANEL_WIFI_CONNECTING, "Connecting");
                 if (apply_credentials_and_connect() != ESP_OK) {
+                    record_issue(PANEL_WIFI_ISSUE_CONNECT_START, false);
+                    if (s_portal_active)
+                        panel_portal_set_status(PANEL_PORTAL_CONNECT_FAILED);
                     publish_state(PANEL_WIFI_FAILED,
                                   "Connection could not start");
                 }
             } else {
-                publish_state(PANEL_WIFI_UNCONFIGURED, "Wi-Fi setup required");
+                const esp_err_t portal = start_portal();
+                if (portal != ESP_OK)
+                    record_issue(PANEL_WIFI_ISSUE_SETUP_PORTAL, false);
+                publish_state(PANEL_WIFI_UNCONFIGURED,
+                              portal == ESP_OK
+                                  ? "Touchscreen or phone setup available"
+                                  : "Wi-Fi setup required");
                 start_scan();
             }
             break;
@@ -305,6 +527,9 @@ static void manager_task(void *context)
             if (s_disconnect_intent == DISCONNECT_INTENT_CONNECT) {
                 s_disconnect_intent = DISCONNECT_INTENT_NONE;
                 if (apply_credentials_and_connect() != ESP_OK) {
+                    record_issue(PANEL_WIFI_ISSUE_CONNECT_START, false);
+                    if (s_portal_active)
+                        panel_portal_set_status(PANEL_PORTAL_CONNECT_FAILED);
                     publish_state(PANEL_WIFI_FAILED,
                                   "Connection could not start");
                 }
@@ -312,6 +537,7 @@ static void manager_task(void *context)
             }
             if (s_disconnect_intent == DISCONNECT_INTENT_FORGET) {
                 s_disconnect_intent = DISCONNECT_INTENT_NONE;
+                (void)start_portal();
                 publish_state(PANEL_WIFI_UNCONFIGURED,
                               "Wi-Fi setup required");
                 start_scan();
@@ -321,25 +547,42 @@ static void manager_task(void *context)
                 publish_state(PANEL_WIFI_UNCONFIGURED, "Wi-Fi setup required");
             } else if (wifi_policy_is_auth_failure(
                            message.data.disconnect_reason)) {
-                s_has_credentials = false;
-                s_save_after_connect = false;
-                secure_zero(&s_credentials, sizeof(s_credentials));
-                publish_state(PANEL_WIFI_AUTH_FAILED,
-                              "Authentication failed");
+                if (s_auth_failure_count < UINT8_MAX)
+                    ++s_auth_failure_count;
+                if (wifi_policy_auth_failure_is_terminal(
+                        message.data.disconnect_reason,
+                        s_save_after_connect, s_auth_failure_count)) {
+                    (void)esp_timer_stop(s_retry_timer);
+                    record_issue(PANEL_WIFI_ISSUE_AUTHENTICATION, false);
+                    s_has_credentials = false;
+                    s_save_after_connect = false;
+                    secure_zero(&s_credentials, sizeof(s_credentials));
+                    (void)start_portal();
+                    panel_portal_set_status(PANEL_PORTAL_AUTH_FAILED);
+                    publish_state(PANEL_WIFI_AUTH_FAILED,
+                                  "Authentication failed");
+                } else {
+                    schedule_reconnect(PANEL_WIFI_ISSUE_AUTHENTICATION);
+                }
             } else {
-                schedule_reconnect();
+                s_auth_failure_count = 0;
+                schedule_reconnect(PANEL_WIFI_ISSUE_LINK_LOST);
             }
             break;
 
         case MESSAGE_GOT_IP: {
+            (void)esp_timer_stop(s_retry_timer);
             s_reconnect_attempt = 0;
+            s_auth_failure_count = 0;
             char address[IP4ADDR_STRLEN_MAX];
             ip4addr_ntoa_r((const ip4_addr_t *)&message.data.ip, address,
                            sizeof(address));
+            stop_portal();
             publish_state(PANEL_WIFI_ONLINE, address);
             if (s_save_after_connect) {
                 const esp_err_t result = panel_storage_save_wifi(&s_credentials);
                 if (result != ESP_OK) {
+                    record_issue(PANEL_WIFI_ISSUE_CREDENTIAL_STORAGE, false);
                     ESP_LOGE(TAG, "Saving Wi-Fi settings failed: %s",
                              esp_err_to_name(result));
                     publish_state(PANEL_WIFI_FAILED,
@@ -359,7 +602,9 @@ static void manager_task(void *context)
         case MESSAGE_RETRY:
             publish_state(PANEL_WIFI_CONNECTING, "Connecting");
             if (esp_wifi_connect() != ESP_OK) {
-                schedule_reconnect();
+                if (s_portal_active)
+                    panel_portal_set_status(PANEL_PORTAL_CONNECT_FAILED);
+                schedule_reconnect(PANEL_WIFI_ISSUE_CONNECT_START);
             }
             break;
 
@@ -375,10 +620,13 @@ static void manager_task(void *context)
 
         case MESSAGE_COMMAND_FORGET:
             (void)esp_timer_stop(s_retry_timer);
+            s_reconnect_attempt = 0;
             s_has_credentials = false;
             s_save_after_connect = false;
+            s_auth_failure_count = 0;
             secure_zero(&s_credentials, sizeof(s_credentials));
             if (panel_storage_clear_wifi() != ESP_OK) {
+                record_issue(PANEL_WIFI_ISSUE_CREDENTIAL_STORAGE, false);
                 publish_state(PANEL_WIFI_FAILED,
                               "Could not clear saved network");
                 break;
@@ -391,8 +639,16 @@ static void manager_task(void *context)
                 }
                 s_disconnect_intent = DISCONNECT_INTENT_NONE;
             }
+            (void)start_portal();
             publish_state(PANEL_WIFI_UNCONFIGURED, "Wi-Fi setup required");
             start_scan();
+            break;
+
+        case MESSAGE_PORTAL_TIMEOUT:
+            stop_portal();
+            publish_state(s_has_credentials ? s_state
+                                            : PANEL_WIFI_UNCONFIGURED,
+                          "Phone setup expired; use touchscreen setup");
             break;
         }
     }
@@ -418,6 +674,13 @@ esp_err_t panel_wifi_init(void)
     };
     ESP_RETURN_ON_ERROR(esp_timer_create(&timer_args, &s_retry_timer), TAG,
                         "Creating reconnect timer failed");
+    const esp_timer_create_args_t portal_timer_args = {
+        .callback = portal_timer_callback,
+        .name = "portal_timeout",
+        .skip_unhandled_events = true,
+    };
+    ESP_RETURN_ON_ERROR(esp_timer_create(&portal_timer_args, &s_portal_timer),
+                        TAG, "Creating portal timer failed");
 
     ESP_RETURN_ON_ERROR(esp_netif_init(), TAG, "Network stack init failed");
     esp_err_t result = esp_event_loop_create_default();
@@ -425,6 +688,9 @@ esp_err_t panel_wifi_init(void)
                         result, TAG, "Default event loop init failed");
     ESP_RETURN_ON_FALSE(esp_netif_create_default_wifi_sta() != NULL,
                         ESP_ERR_NO_MEM, TAG, "Creating station interface failed");
+    ESP_RETURN_ON_FALSE(esp_netif_create_default_wifi_ap() != NULL,
+                        ESP_ERR_NO_MEM, TAG,
+                        "Creating phone setup interface failed");
 
     const wifi_init_config_t wifi_config = WIFI_INIT_CONFIG_DEFAULT();
     // ESP-IDF's Wi-Fi INFO logs include the configured SSID and station MAC.
@@ -488,4 +754,12 @@ bool panel_wifi_receive(panel_wifi_event_t *event, TickType_t timeout)
 {
     return event != NULL &&
            xQueueReceive(s_event_queue, event, timeout) == pdTRUE;
+}
+
+void panel_wifi_get_diagnostics(panel_wifi_diagnostics_t *diagnostics)
+{
+    if (!diagnostics) return;
+    portENTER_CRITICAL(&s_diagnostics_mux);
+    *diagnostics = s_diagnostics;
+    portEXIT_CRITICAL(&s_diagnostics_mux);
 }

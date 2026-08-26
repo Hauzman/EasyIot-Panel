@@ -31,10 +31,10 @@ void panel_startup_view_create(const char *firmware_version)
     lv_bar_set_value(s_bar, 0, LV_ANIM_OFF);
     lv_obj_set_style_radius(s_bar, 5, LV_PART_MAIN);
     lv_obj_set_style_bg_color(
-        s_bar, lv_color_hex(PANEL_COLOR_SURFACE_RAISED), LV_PART_MAIN);
+        s_bar, panel_theme_color(PANEL_COLOR_SURFACE_RAISED), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(s_bar, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_radius(s_bar, 5, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(s_bar, lv_color_hex(PANEL_COLOR_BRAND),
+    lv_obj_set_style_bg_color(s_bar, panel_theme_color(PANEL_COLOR_BRAND),
                               LV_PART_INDICATOR);
     char version_text[40];
     snprintf(version_text, sizeof(version_text), "FW v%s",
@@ -63,8 +63,8 @@ void panel_startup_view_apply(panel_startup_stage_t stage)
     lv_label_set_text(s_status, info.status);
     lv_obj_set_style_text_color(
         s_status,
-        lv_color_hex(stage == PANEL_STARTUP_COMPLETE ? PANEL_COLOR_HEALTHY
-                                                     : PANEL_COLOR_TEXT),
+        panel_theme_color(stage == PANEL_STARTUP_COMPLETE ? PANEL_COLOR_HEALTHY
+                                                          : PANEL_COLOR_TEXT),
         0);
     lv_refr_now(NULL);
 }

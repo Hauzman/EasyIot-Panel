@@ -49,6 +49,30 @@ int main()
             "an empty password may be a valid board credential");
     require(!easyiot_session_credentials_valid("", "orphan-password"),
             "a password without a username must be rejected");
+    require(easyiot_session_endpoint_matches(
+                "192.168.2.10", 80, "192.168.2.10", 80),
+            "identical discovered endpoint should reuse its session");
+    require(!easyiot_session_endpoint_matches(
+                "192.168.2.10", 80, "192.168.2.11", 80),
+            "a DHCP address change must invalidate the cached endpoint");
+    require(!easyiot_session_endpoint_matches(
+                "192.168.2.10", 80, "192.168.2.10", 8080),
+            "a port change must invalidate the cached endpoint");
+    require(!easyiot_session_endpoint_matches(nullptr, 80,
+                                               "192.168.2.10", 80),
+            "a missing known endpoint cannot match");
+    require(easyiot_session_state_needs_discovery(
+                EASYIOT_SESSION_OFFLINE),
+            "an unreachable saved endpoint should request rediscovery");
+    require(easyiot_session_state_needs_discovery(
+                EASYIOT_SESSION_LIVE_RECONNECTING),
+            "an interrupted live endpoint should request rediscovery");
+    require(!easyiot_session_state_needs_discovery(
+                EASYIOT_SESSION_AUTH_FAILED),
+            "bad credentials must not cause discovery churn");
+    require(!easyiot_session_state_needs_discovery(
+                EASYIOT_SESSION_LIVE_ONLINE),
+            "a healthy live session must not cause discovery churn");
     require(easyiot_session_control_input_valid("stable-switch-id", 0),
             "binary off command should be valid");
     require(easyiot_session_control_input_valid("stable-switch-id", 100),
@@ -78,5 +102,23 @@ int main()
     require(easyiot_session_retry_delay_ms(7, UINT32_MAX) >= 15000 &&
                 easyiot_session_retry_delay_ms(7, UINT32_MAX) <= 18750,
             "SSE retry jitter must remain bounded to 25 percent");
+    require(easyiot_session_retry_attempt_after_stream(true, 7) == 0,
+            "a proven live stream must reset accumulated retry backoff");
+    require(easyiot_session_retry_attempt_after_stream(false, 0) == 1,
+            "a failed stream attempt must increment retry backoff");
+    require(easyiot_session_retry_attempt_after_stream(false, UINT8_MAX) ==
+                UINT8_MAX,
+            "stream retry attempt must saturate instead of wrapping");
+    require(easyiot_session_refresh_failure_count(false, 0) == 1 &&
+                !easyiot_session_refresh_is_offline(1),
+            "one metadata timeout must not hide a board");
+    require(easyiot_session_refresh_failure_count(false, 1) == 2 &&
+                easyiot_session_refresh_is_offline(2),
+            "two consecutive metadata timeouts must confirm offline state");
+    require(easyiot_session_refresh_failure_count(true, 2) == 0,
+            "an authenticated refresh must clear offline evidence");
+    require(easyiot_session_refresh_failure_count(false, UINT8_MAX) ==
+                UINT8_MAX,
+            "metadata failure count must saturate instead of wrapping");
     return 0;
 }

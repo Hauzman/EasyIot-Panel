@@ -6,6 +6,7 @@
 
 #include "dashboard_model.h"
 #include "panel_feature_visual.h"
+#include "panel_appearance.h"
 #include "lvgl.h"
 
 typedef struct {
@@ -29,6 +30,7 @@ typedef struct {
 
 typedef struct {
     const char *name;
+    uint8_t slot;
     bool is_on;
     bool interactive;
     bool has_temperature;
@@ -41,13 +43,17 @@ typedef struct {
 
 void panel_dashboard_view_create(
     bool wifi_online, const panel_dashboard_tile_t *tiles, size_t tile_count,
-    lv_event_cb_t settings_callback, lv_event_cb_t tile_callback,
+    panel_color_scheme_t color_scheme,
+    lv_event_cb_t settings_callback, lv_event_cb_t theme_callback,
+    lv_event_cb_t tile_callback, lv_event_cb_t tile_long_press_callback,
     panel_dashboard_tile_handles_t *handles, lv_obj_t **wifi_badge,
-    lv_obj_t **health_badge,
+    lv_obj_t **health_badge, lv_obj_t **theme_button,
     panel_dashboard_environment_handles_t *environment_handles);
 
 void panel_dashboard_view_set_health(lv_obj_t *badge,
-                                     dashboard_health_t health);
+                                     dashboard_health_t health,
+                                     bool has_hidden_offline);
+void panel_dashboard_view_style_wifi(lv_obj_t *badge, bool online);
 void panel_dashboard_view_set_tile_enabled(
     const panel_dashboard_tile_handles_t *handles, bool enabled);
 void panel_dashboard_view_update_tile(

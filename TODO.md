@@ -1,7 +1,7 @@
 # EasyIot-Panel To Do
 
 - Owner: Alexandru Hauzman
-- Updated: 2026-08-25
+- Updated: 2026-08-26
 - Current checkpoint: v0.2.0
 
 ## Working rules
@@ -15,6 +15,10 @@
 - Never put passwords, authorization headers, device secrets, full SSIDs, or private
   account information in this file, logs, fixtures, commits, or screenshots.
 - Never modify the existing EasyIot firmware API without explicit approval.
+- After the current dashboard-restoration gate, focus the next product phase on
+  the menu/UI cleanup first and the secure captive portal second. Keep them as
+  separate tested slices so UI regressions cannot hide provisioning/security
+  failures.
 
 # Active milestone: one device, one truthful actuator
 
@@ -31,6 +35,15 @@
    marked `NOT DISCOVERED`, and allow a truthful reconnect attempt through their
    last authenticated local endpoint. The redacted UI snapshot cannot contain
    usernames or passwords; hardware validation remains pending.
+   Add board now refreshes mDNS on entry, and a discovered IP/port change bypasses
+   cached session reuse. Persist the replacement endpoint only after authenticated
+   identity confirmation. D1Pro hardware now shows the board's changed IP and it
+   matches the Onofre iOS app. Stale rows are suppressed during new scans, and
+   offline/SSE interruption starts a 30-second-rate-limited recovery scan so the
+   dashboard can heal DHCP changes. A controlled D1Pro restart restored Wi-Fi in
+   about three seconds and all saved controls returned with their actual ON state
+   without a credential prompt. Automatic recovery after another live address
+   change remains the final endpoint-refresh hardware gate.
 4. [ ] Diagnose the EasyIot-board mDNS responder before proposing a source change.
    On the next failure, compare the panel scan with a simultaneous macOS
    `_bhonofre._tcp` browse before rebooting the board. Current EasyIot source does
@@ -43,7 +56,9 @@
    The software flow and firmware build pass; real-device connection through this
    route still requires hardware validation.
 7. [ ] Add a deliberate way to return to Wi-Fi setup without accidental credential
-   deletion.
+   deletion. Settings already provides the deliberate Wi-Fi route, and forgetting
+   the network now requires an explicit warning/confirmation; keep open until the
+   confirmation and resulting setup flow are hardware-tested.
 8. [ ] Do not add mobile-style `ADOPT ALL` until Bruno's account/backend contract
    is available and authorized. Board WebUI credentials are local API credentials,
    not Onofre account credentials. Until then, save boards individually after a
@@ -81,7 +96,26 @@
 
 ## Recovery and hardware gates (P1)
 
-1. [ ] Validate corrected wrong-Wi-Fi-password behavior on D1Pro.
+1. [ ] Validate corrected wrong-Wi-Fi-password behavior on D1Pro. The software
+   now provides separate method, Scan/select, Manual credential, and interruptible
+   Connecting/Change-network screens. Authentication or connection failure returns
+   to masked credential correction; automatic `RECONNECTING` never blocks a new
+   submission. Change network returns to a fresh scan; Manual entry remains a
+   separate deliberate route. Do not use Wire Cutter's separate-ESP transport or its opaque
+   one-minute wait. The future captive portal must share the same backend state
+   machine and must not remove this touchscreen recovery path. Keep open until
+   wrong-password, rescan, manual/open-network, forget confirmation, reboot
+   persistence, and AP off/on recovery pass on D1Pro and then D1L. D1Pro now
+   confirms scan/select/correct-password connection and saved-network recovery
+   after a controlled restart (IP acquired in about 4.1 seconds). A deliberate
+   wrong-password attempt followed by corrected credentials also recovered and
+   connected successfully on D1Pro. A later first-restart test exposed a distinct
+   false recovery path: an ESP32 boot-time authentication-class disconnect opened
+   phone setup even though the saved credential remained valid and the next boot
+   connected. The corrected policy now requires bounded consecutive failures.
+   Two controlled D1Pro restarts did not start the portal, including one that
+   reproduced `Association refused temporarily`; confirm final online recovery,
+   then repeat the same gate on D1L before closing this item.
 2. [ ] Turn the access point off and on; verify visible backoff and recovery without
    rebooting the panel.
 3. [x] Unplug/reboot the EasyIot device; verify offline/reconnecting/stale states and
@@ -89,6 +123,22 @@
 4. [x] Physically change the actuator outside the panel and verify the panel follows
    the actual SSE/config state.
 5. [ ] Repeat display/touch/Wi-Fi gates on D1L before claiming both-model support.
+6. [ ] Measure the intermittent short SSE reconnects seen on D1Pro after the
+   schema-3 recovery test. The small amber refresh icon clears automatically and
+   two boards continue synchronizing, but recurring reconnects are real transport
+   churn. Record frequency and disconnect category before changing retry timing or
+   suppressing the truthful indicator. Read-only EasyIot source inspection proved
+   `/events` has no heartbeat and transmits only actual feature changes, while the
+   panel used a 60-second ESP-IDF read timeout and failed to reset retry backoff
+   after a successful stream. The compatibility fix silently and immediately
+   reconnects only a stream that had already reached LIVE, resets its backoff, and
+   keeps real replacement-connection failures visible. Hardware-test at least two
+   quiet intervals plus external state changes before closing this item.
+7. [ ] Hardware-test board reachability confirmation across office/home LANs.
+   Background authenticated metadata refresh now tolerates one unreachable result,
+   publishes OFFLINE after two consecutive failures, and publishes recovery after
+   the next successful authenticated refresh even when config is unchanged. Verify
+   that controls disappear without deleting selections, then return automatically.
 
 # After the proof of concept
 
@@ -98,11 +148,24 @@
    and Settings, using the verified OnOfre/EasyIot visual language. The 2026-08-25
    software pass aligns the branded header, section rules, action rows, forms,
    scrollbars, selector controls, and card-based Diagnostics; keep this open until
-   the complete flow is accepted on both physical panels.
+   the complete flow is accepted on both physical panels. The newest unflashed
+   pass adds 58-pixel navigation cards, 38-pixel icon plates, a 50-pixel close
+   target, larger visible header symbols, a dedicated Wi-Fi glyph, and a cleaner
+   `x of y selected` control chooser. Hardware review must confirm the Wi-Fi icon
+   is visible in both themes and that the drawer and selector remain comfortable
+   to touch without clipping. The first photo proved the font-based Wi-Fi glyph
+   sat too low against the divider; a code-native replacement now needs physical
+   alignment and online/offline-colour acceptance. The photographed Settings
+   screen also received a compact spacing/copy pass without reducing its
+   58-pixel touch rows; verify the final Diagnostics row has comfortable bottom
+   clearance and every description remains readable. D1Pro review confirmed that
+   `Free heap`, `Last issue`, and `Dashboard` should move upward inside their
+   cards; defer this cosmetic adjustment until the next grouped UI refinement.
 2. [x] Establish reusable header, card, spacing, typography, scrolling, and status
    patterns before adding more protocol feature families.
 3. [ ] Hardware-test the complete navigation and touch flow on D1Pro and D1L,
-   including long labels, empty/loading/error states, and back navigation.
+   including long labels, empty/loading/error states, back navigation, drawer
+   overlay/close behavior, all four drawer routes, and control-selector scrolling.
 4. [x] Refactor the current UI into focused modules for shared widgets, startup,
    Dashboard, Devices, manual/local login, feature selection, Settings, and
    Diagnostics; keep networking outside the LVGL thread. Continue this boundary
@@ -129,13 +192,28 @@
    credential form; request credentials only when authentication is genuinely
    missing or rejected. Keep removal recoverable and require confirmation.
    The split `ADD BOARD` / `DASHBOARD` views and main navigation drawer are now
-   implemented. Keep this item open until physical touch/layout acceptance and a
-   recoverable removal confirmation are complete.
+   implemented. A recoverable removal confirmation now makes the scope explicit:
+   dashboard controls are removed, while the board and saved login remain. Keep
+   this item open until that dialog and the complete touch/layout flow are accepted
+   on hardware. The drawer is now focused on
+   Dashboard, Add board, Dashboard boards, and Settings; duplicate Wi-Fi and
+   Diagnostics routes were removed because both already live under Settings. The
+   header Wi-Fi icon remains status-only until physical evidence justifies a direct
+   recovery shortcut; Diagnostics is not a primary quick action.
 1. [x] Add a management list of discovered/saved devices; do not place every saved
-   device on the dashboard automatically. Give each saved device an `Add all`
-   checkbox for convenience, then expose individual supported feature checkboxes
-   underneath. A user with four boards must be able to show only three boards—or
-   only selected controls from those boards—without deleting the fourth board.
+   device on the dashboard automatically. New-board features now start unchecked,
+   save returns to board management, and dashboard membership remains an explicit
+   per-feature choice. A future `Add all` convenience action may be added without
+   changing this opt-in default. A user with four boards must be able to show only
+   three boards—or only selected controls from those boards—without deleting the
+   fourth board. Hardware acceptance of the revised flow is pending.
+   The main grid now filters only explicitly offline sessions while panel Wi-Fi
+   is online; selections remain saved and an OFFLINE header indication remains.
+   Hardware-test disappearance, automatic reappearance, and no deletion after a
+   panel reboot or change to another LAN.
+   `Add board` now filters already-saved hardware IDs; verify that only genuinely
+   new mDNS discoveries appear while every saved board remains manageable in the
+   Dashboard tab.
 2. [x] Let the user select individual features using device hardware ID plus feature
    stable ID and persist the selection locally.
    Allow an optional short dashboard label for long names. Names currently use a
@@ -150,36 +228,104 @@
    Raise the registry/UI capacity only after the eight-session reconnect/long-idle
    gate passes; include schema migration, selection-limit, stack/heap, and touch
    acceptance rather than changing layout alone.
+   Add a persisted dashboard visibility option to hide controls whose owning
+   board is currently offline without deleting their saved selections. Hidden
+   controls must return automatically in their original order after confirmed
+   reconnection; Settings/Dashboard boards must still expose them so the user can
+   distinguish a temporary outage from an intentionally removed control.
+   Home testing exposed a capacity defect in the current implementation: offline
+   office selections remain in the global nine-entry registry, so seven preserved
+   office controls leave room for only two home controls even though the office
+   tiles are hidden. Separate the durable saved-control pool from the active
+   nine-position dashboard. Prefer explicit network/location dashboard profiles
+   with independent order and automatic selection only from a stable, non-logged
+   local network identity; do not delete offline selections or use a nondeterministic
+   "first nine online" rule. Define same-SSID behavior and migrate schema 3 before
+   changing the limit. The schema-6 candidate now provides four SSID-identity
+   profiles with nine independent positions each and authenticated legacy
+   assignment in a dedicated 64 KiB dashboard NVS partition. Keep this item open
+   until home migration/capacity, office return,
+   reboot persistence, and false-OFFLINE hardware gates pass.
 4. [ ] Add category filters, rooms/groups, ordering, and favourite editing.
-   Ordering must use an explicit arrange mode: long-press a tile to enter, disable
-   normal control taps while dragging, and persist the final order by device
-   hardware ID plus feature stable ID when the user presses Done.
+   Ordering must use an explicit `Arrange controls` mode available from the side
+   menu, with long-pressing a dashboard tile as a shortcut into the same mode.
+   Treat all nine cells of the fixed 3x3 dashboard as persistent drop targets,
+   including empty cells. With five saved controls the user must be able to place
+   a control directly in positions 6-9, and Save/reboot must preserve those gaps;
+   do not compact controls back toward position 1. This requires an explicit
+   stored slot identity and schema migration, not a UI-only placeholder.
+   Disable normal control commands while arranging, provide explicit Cancel and
+   Save actions, and persist the final order by device hardware ID plus feature
+   stable ID only when Save succeeds. Cancel must restore the original order.
+   The fixed-slot ordering slice is now implemented and host-tested: empty cells
+   remain available, occupied-cell drops swap, and schema-5 compact records
+   migrate into schema 6 without inventing gaps. D1Pro has now retained the saved
+   arranged dashboard across two restarts. Keep this combined item open for
+   occupied-cell swap, Cancel, D1L persistence, offline-tile, and
+   accidental-command hardware gates, then add categories, rooms/groups, and
+   favourite editing separately.
 5. [ ] Keep explicit offline, reconnecting, authentication-failed, pending, stale,
    and command-unconfirmed text/icons; colour alone is insufficient.
 6. [ ] Add a Settings theme selector for WebUI-style dark and light modes and
    persist the choice locally. Keep all semantic status colours centralized so
-   both themes retain readable contrast.
+   both themes retain readable contrast. The complete semantic palette, Settings
+   toggle, asynchronous versioned-NVS save, truthful save failure, and host tests
+   are implemented. Keep open until both themes and reboot persistence are
+   accepted on the physical D1Pro and D1L.
+   D1Pro hardware confirms that the corrected internal-stack NVS save switches
+   live to Light mode without restarting. Software now replaces the temporary
+   dark logo plate with a generated transparent light-background variant of the
+   official asset and separates readable dark-green action text from a brighter
+   lemon ON border/icon and stronger ON surface. Reboot persistence and physical
+   acceptance on D1L are still unverified; the revised Light-mode logo and ON
+   treatment are visually accepted on D1Pro.
+   Add the same direct theme-toggle behavior as the verified EasyIot WebUI using
+   one compact dashboard-header button immediately before the clock. Show a sun
+   while Dark is active and a moon while Light is active so the icon communicates
+   the destination theme. Retain the full selector in Settings, preserve the
+   existing asynchronous truthful save behavior, and do not displace health,
+   Wi-Fi, clock, or menu information.
+   D1Pro hardware now confirms that both dashboard shortcut directions work.
+   In the later visual-polish pass, enlarge the visible menu and sun/moon glyphs
+   without shrinking spacing or sacrificing their already adequate 44-46-pixel
+   touch targets. Review the vertical brand divider after the logo at the same
+   time; do not mix that cosmetic decision into reliability work.
+   Later, add an optional `Automatic` mode that changes theme from a persisted
+   local schedule only when the panel has valid local time. Keep manual Dark and
+   Light choices available as overrides, define behavior across reboot and invalid
+   time explicitly, and never require internet time. Do not promise ambient-light
+   switching unless suitable hardware is verified on both D1L and D1Pro.
 7. [ ] Add a saved manual screen-orientation setting for installations where the
    USB plug/cable requires the panel to sit differently. Support only orientations
    proven safe on both D1Pro and D1L, and rotate display content and touch mapping
    together; test all four corners after every supported rotation.
 8. [ ] Complete the compact dashboard/header clock. The pinned Seeed SDK exposes
-   no battery-backed RTC driver; its example uses public SNTP, which is not a valid
-   dependency for this local-only panel. The header now renders `--:--` until real
-   local time exists. Add captive-portal/manual time transfer and timezone
-   persistence; LAN/NTP may remain optional but must never be required.
-9. [ ] Persist a credential-free presentation cache for selected dashboard tiles
+   no battery-backed RTC driver. With explicit approval, the panel now starts a
+   non-blocking `pool.ntp.org` client and keeps every local control path independent
+   of it; unreachable NTP leaves the header at `--:--`. Settings provides six
+   persisted timezone presets with current DST rules and truthful save failure.
+   D1Pro hardware confirms NTP acquisition and correct Bucharest conversion.
+   Keep open until timezone persistence across a power cycle, the Time-screen save
+   interaction, and offline-control independence are hardware-tested. Later let the captive portal
+   transfer browser time as a local fallback; public NTP must never become required.
+9. [x] Persist a credential-free presentation cache for selected dashboard tiles
    (device hardware ID, feature stable ID, last verified display name, and verified
    visual family). On boot, render cached selections immediately as explicitly
-   offline/reconnecting until authenticated `/config` refreshes them. The current
-   registry remembers identities only, so selected controls from sessions that do
-   not restore are reserved in capacity but cannot yet be rendered honestly. Never
-   substitute a stable ID as a fake user-facing name.
-10. [ ] Improve saved-device endpoint metadata. Label a numeric saved endpoint as
-    `IP` and a non-numeric endpoint as `Hostname`; do not call every saved address
-    an IP. Persist and display the last authenticated board firmware version with
-    an explicit `last verified` meaning while the board is offline, then replace it
-    with current mDNS or `/config` data after reconnection.
+   offline until authenticated `/config` refreshes them. Dashboard schema 3 stores
+   only bounded non-secret presentation metadata and migrates schema 1/2 identities
+   without inventing labels. A successful authenticated config backfills or refreshes
+   names and verified feature type by hardware ID plus stable ID. Unsupported or
+   corrupt cache records fail closed, and stable IDs are never used as fake labels.
+   Hardware acceptance must still prove schema-2 migration, cold-boot rendering,
+   reconnect replacement, and bounded memory use with nine selected features.
+10. [ ] Improve saved-device endpoint metadata. Numeric saved endpoints now render
+    as `IP`, other endpoints as `Hostname`, and nonstandard ports remain visible.
+    Device schema 3 migrates schema-2 records and stores the bounded mDNS firmware
+    string only after a successful authenticated hardware-ID match. Discovered
+    firmware is current; offline stored firmware is explicitly `last verified`,
+    and migrated records remain `FW unknown` until authenticated again. Keep open
+    until migration, current discovery, offline display, and firmware refresh are
+    accepted on hardware.
 
 ## Devices and features (P2)
 
@@ -229,6 +375,12 @@
    Seeed's official SDK groups both as the same D1L/D1Pro ESP32 board target, so use
    one firmware image and independent per-panel settings. Keep the environment
    strip dormant unless valid RP2040 sensor frames are received.
+6. [ ] Add an optional sensor-history graph after live sensor families are
+   hardware-accepted. Long-pressing a read-only sensor tile should open its graph;
+   normal taps and actuator long-press behavior must remain unambiguous. Start with
+   a bounded RAM ring buffer and state clearly that history resets on reboot.
+   Persist samples only after retention, write frequency, flash wear, units,
+   missing-data gaps, and timezone behavior are deliberately designed.
 
 ## Diagnostics, security, and maintenance (P2)
 
@@ -260,7 +412,10 @@
    credentials, authorization data, or full SSIDs in either mode.
 6. [ ] Add truthful reconnect count, categorized last error, and RP2040 link health
    after those data sources are explicitly modeled. Do not display placeholders or
-   infer RP2040 health on D1L.
+   infer RP2040 health on D1L. Wi-Fi reconnect count and bounded error categories
+   are now implemented and host-tested without exposing network identity or raw
+   reason codes. Keep this open for physical Diagnostics-layout validation and a
+   separately evidenced RP2040 link-health source on D1Pro only.
 7. [ ] Decide the physical credential threat model before choosing NVS or flash
    encryption for production.
 8. [ ] Add panel OTA with integrity checking, failure recovery, and explicit user
@@ -284,13 +439,34 @@
    public fixed AP password. Generate a per-panel setup password/code, display it
    only on the D1 screen, time out and shut down the AP, and persist station
    credentials only after `GOT_IP`. Keep touchscreen provisioning available if a
-   phone cannot open the captive page.
-13. [ ] Add a deliberate firmware-export command separate from normal `build/`
+   phone cannot open the captive page. The bounded implementation now includes a
+   random per-activation WPA2 code, AP-only HTTP, wildcard A-record DNS, an
+   EasyIot-style deduplicated/tappable network scan, manual hidden-network entry,
+   truthful browser status, and a ten-minute timeout. D1Pro Windows/Chrome testing
+   proves automatic captive detection, scanned selection, successful POST,
+   `GOT_IP`, Dashboard return, credential persistence, and automatic reconnect
+   after restart. The exact validated image was also flashed with hash verification
+   to the D1L ESP32-S3; its RP2040 was untouched. Keep this item open until D1L
+   captive behavior itself, wrong-password correction, explicit AP-disappearance,
+   timeout teardown, and continued touchscreen fallback are physically verified.
+   The next candidate hides nearby networks by default, exposes them through a
+   magnifying-glass action, and uses small rows in a bounded scroll area like the
+   verified EasyIot portal interaction. Selecting an SSID now collapses that list
+   before focusing the password. Its host tests and firmware build pass;
+   confirm the compact layout and network selection on hardware before closing it.
+   The forget-network transition now also refreshes the visible Methods page as
+   soon as the phone portal starts, so its new SSID and setup code should appear
+   without navigating away; D1Pro physical confirmation remains required.
+13. [x] Add a deliberate firmware-export command separate from normal `build/`
    output. Export versioned, dated `.bin` images and SHA-256 metadata into distinct
    `release/candidate/` and `release/test/` folders, following the proven EasyIot
    and Wire Cutter workflow without inventing a Debug/Release build distinction.
    Refuse to export a stale binary whose embedded version does not match the
    current source identity, and never include credentials or local configuration.
+   `make export-test` now permits modified development sources, while
+   `make export-candidate` requires a clean tree. Both create dated app-only and
+   full ESP32-S3 images with verified SHA-256 metadata in Git-ignored owned
+   directories; the RP2040 and panel NVS are explicitly excluded.
 
 ## Optional OnOfre account integration (P3 / blocked)
 

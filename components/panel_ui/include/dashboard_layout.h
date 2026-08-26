@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -19,6 +20,8 @@ typedef struct {
 } dashboard_layout_t;
 
 dashboard_layout_t dashboard_layout_for_count(size_t control_count);
+bool dashboard_layout_move_slot(uint8_t *slots, size_t count,
+                                size_t moved_index, uint8_t target_slot);
 
 #ifdef __cplusplus
 }

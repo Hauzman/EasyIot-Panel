@@ -1,5 +1,7 @@
 #include "panel_ui_policy.h"
 
+#include <stdio.h>
+
 bool panel_ui_parse_port(const char *text, uint16_t *port)
 {
     if (!text || !text[0] || !port) return false;
@@ -48,4 +50,120 @@ panel_session_status_t panel_ui_session_status(easyiot_session_state_t state)
     default:
         return (panel_session_status_t){"STREAM ERROR", PANEL_STATUS_ERROR};
     }
+}
+
+const char *panel_ui_wifi_state_text(panel_wifi_state_t state)
+{
+    switch (state) {
+    case PANEL_WIFI_UNCONFIGURED: return "SETUP";
+    case PANEL_WIFI_SCANNING: return "SCANNING";
+    case PANEL_WIFI_CONNECTING: return "CONNECTING";
+    case PANEL_WIFI_ONLINE: return "ONLINE";
+    case PANEL_WIFI_RECONNECTING: return "RECONNECTING";
+    case PANEL_WIFI_AUTH_FAILED: return "AUTH FAILED";
+    case PANEL_WIFI_FAILED: return "ERROR";
+    default: return "UNKNOWN";
+    }
+}
+
+const char *panel_ui_wifi_issue_text(panel_wifi_issue_t issue)
+{
+    switch (issue) {
+    case PANEL_WIFI_ISSUE_NONE: return "NONE";
+    case PANEL_WIFI_ISSUE_AUTHENTICATION: return "AUTHENTICATION";
+    case PANEL_WIFI_ISSUE_LINK_LOST: return "LINK LOST";
+    case PANEL_WIFI_ISSUE_CONNECT_START: return "CONNECT START";
+    case PANEL_WIFI_ISSUE_SCAN: return "SCAN";
+    case PANEL_WIFI_ISSUE_CREDENTIAL_STORAGE: return "STORAGE";
+    case PANEL_WIFI_ISSUE_RETRY_SCHEDULING: return "RETRY TIMER";
+    case PANEL_WIFI_ISSUE_SETUP_PORTAL: return "SETUP PORTAL";
+    default: return "UNKNOWN";
+    }
+}
+
+bool panel_ui_format_uptime(uint32_t total_seconds, char *output,
+                            size_t output_size)
+{
+    if (!output || output_size == 0) return false;
+    const uint32_t hours = total_seconds / 3600U;
+    const uint32_t minutes = (total_seconds % 3600U) / 60U;
+    const int written = snprintf(output, output_size, "%luh %02lum",
+                                 (unsigned long)hours,
+                                 (unsigned long)minutes);
+    if (written < 0 || (size_t)written >= output_size) {
+        output[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+bool panel_ui_device_row_visible(bool discover_view, bool discovered,
+                                 bool saved)
+{
+    /* Add board is exclusively for new local discoveries. Saved boards remain
+     * available in Dashboard boards even when they are not currently found. */
+    return discover_view ? discovered && !saved : saved;
+}
+
+bool panel_ui_saved_board_visible(bool saved, bool discovered,
+                                  bool session_known,
+                                  panel_status_role_t session_role,
+                                  bool show_offline_saved)
+{
+    if (!saved) return false;
+    if (show_offline_saved) return true;
+    return discovered ||
+           (session_known && session_role == PANEL_STATUS_HEALTHY);
+}
+
+bool panel_ui_wifi_connect_enabled(panel_wifi_state_t state)
+{
+    /* Automatic retry must remain interruptible by replacement credentials. */
+    return state != PANEL_WIFI_CONNECTING;
+}
+
+bool panel_ui_wifi_keyboard_hidden(panel_wifi_setup_page_t page,
+                                   panel_wifi_state_t state)
+{
+    /* An old saved network may recover while replacement credentials are being
+     * entered. That background success must not steal focus or erase input. */
+    if (state == PANEL_WIFI_ONLINE)
+        return page == PANEL_WIFI_SETUP_PROGRESS;
+    return page == PANEL_WIFI_SETUP_PROGRESS &&
+           (state == PANEL_WIFI_CONNECTING ||
+            state == PANEL_WIFI_RECONNECTING);
+}
+
+bool panel_ui_wifi_scan_select_enabled(uint8_t access_point_count)
+{
+    return access_point_count > 0;
+}
+
+bool panel_ui_wifi_methods_need_refresh(panel_wifi_setup_page_t page,
+                                        bool previous_portal_active,
+                                        bool portal_active)
+{
+    return page == PANEL_WIFI_SETUP_METHODS &&
+           previous_portal_active != portal_active;
+}
+
+panel_wifi_setup_page_t panel_ui_wifi_page_after_state(
+    panel_wifi_setup_page_t current, panel_wifi_state_t state)
+{
+    if (current == PANEL_WIFI_SETUP_METHODS &&
+        (state == PANEL_WIFI_CONNECTING ||
+         state == PANEL_WIFI_RECONNECTING))
+        return PANEL_WIFI_SETUP_PROGRESS;
+    if (current == PANEL_WIFI_SETUP_PROGRESS &&
+        (state == PANEL_WIFI_AUTH_FAILED || state == PANEL_WIFI_FAILED))
+        return PANEL_WIFI_SETUP_CREDENTIALS;
+    if (state == PANEL_WIFI_UNCONFIGURED &&
+        current == PANEL_WIFI_SETUP_PROGRESS)
+        return PANEL_WIFI_SETUP_METHODS;
+    return current;
+}
+
+panel_wifi_setup_page_t panel_ui_wifi_change_network_page(void)
+{
+    return PANEL_WIFI_SETUP_SCAN;
 }

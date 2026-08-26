@@ -22,6 +22,8 @@ panel_feature_visual_t panel_feature_visual_for(
         return PANEL_FEATURE_VISUAL_LIGHT;
     if (starts_with(feature->driver, "COVER_"))
         return PANEL_FEATURE_VISUAL_COVER;
+    if (easyiot_feature_is_climate_sensor(feature))
+        return PANEL_FEATURE_VISUAL_CLIMATE_SENSOR;
     if (feature->kind == EASYIOT_FEATURE_SENSOR)
         return PANEL_FEATURE_VISUAL_SENSOR;
     return PANEL_FEATURE_VISUAL_SWITCH;

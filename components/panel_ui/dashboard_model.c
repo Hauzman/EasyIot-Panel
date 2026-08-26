@@ -14,6 +14,16 @@ bool dashboard_identity_matches(const char *left_hardware_id,
            strcmp(left_stable_id, right_stable_id) == 0;
 }
 
+bool dashboard_control_should_render(bool wifi_online,
+                                     bool session_confirmed_offline)
+{
+    /* A panel-wide Wi-Fi outage cannot prove that any saved board is absent
+     * from the selected LAN, so retain every tile and show its truthful state.
+     * Once Wi-Fi is online, only a session explicitly reported OFFLINE may be
+     * omitted from the main grid. Auth/protocol/reconnect states remain visible. */
+    return !wifi_online || !session_confirmed_offline;
+}
+
 dashboard_health_t dashboard_health_for_counts(size_t healthy_count,
                                                 size_t warning_count,
                                                 size_t error_count,

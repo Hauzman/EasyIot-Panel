@@ -14,6 +14,7 @@ static const char *visual_symbol(panel_feature_visual_t visual)
     case PANEL_FEATURE_VISUAL_LIGHT: return LV_SYMBOL_CHARGE;
     case PANEL_FEATURE_VISUAL_GARDEN_VALVE: return LV_SYMBOL_TINT;
     case PANEL_FEATURE_VISUAL_COVER: return LV_SYMBOL_UP;
+    case PANEL_FEATURE_VISUAL_CLIMATE_SENSOR: return "\xC2\xB0";
     case PANEL_FEATURE_VISUAL_SENSOR: return LV_SYMBOL_EYE_OPEN;
     case PANEL_FEATURE_VISUAL_SWITCH:
     default: return LV_SYMBOL_POWER;
@@ -32,12 +33,12 @@ void panel_feature_selector_view_create(
     panel_widget_header(screen, true, back_callback, "LOCAL",
                         PANEL_COLOR_HEALTHY, false, NULL, NULL, NULL);
     panel_widget_page_heading(
-        screen, LV_SYMBOL_HOME "  DASHBOARD CONTROLS",
+        screen, "CHOOSE CONTROLS",
         device_name && device_name[0] ? device_name : "EasyIot device");
 
     lv_obj_t *list = lv_obj_create(screen);
     lv_obj_set_pos(list, PAGE_MARGIN, 116);
-    lv_obj_set_size(list, PAGE_WIDTH, 260);
+    lv_obj_set_size(list, PAGE_WIDTH, 268);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(list, 6, 0);
     lv_obj_set_style_pad_row(list, 4, 0);
@@ -52,16 +53,16 @@ void panel_feature_selector_view_create(
                  features[index].name);
         lv_checkbox_set_text(check, text);
         lv_obj_set_width(check, LV_PCT(100));
-        lv_obj_set_height(check, 44);
+        lv_obj_set_height(check, 48);
         lv_obj_set_style_text_font(check, panel_theme_font_body(), 0);
-        lv_obj_set_style_text_color(check, lv_color_hex(PANEL_COLOR_TEXT), 0);
-        lv_obj_set_style_bg_color(check, lv_color_hex(PANEL_COLOR_SUNK),
+        lv_obj_set_style_text_color(check, panel_theme_color(PANEL_COLOR_TEXT), 0);
+        lv_obj_set_style_bg_color(check, panel_theme_color(PANEL_COLOR_SUNK),
                                   LV_PART_INDICATOR);
-        lv_obj_set_style_border_color(check, lv_color_hex(PANEL_COLOR_DIVIDER),
+        lv_obj_set_style_border_color(check, panel_theme_color(PANEL_COLOR_DIVIDER),
                                       LV_PART_INDICATOR);
-        lv_obj_set_style_bg_color(check, lv_color_hex(PANEL_COLOR_BRAND),
+        lv_obj_set_style_bg_color(check, panel_theme_color(PANEL_COLOR_BRAND),
                                   LV_PART_INDICATOR | LV_STATE_CHECKED);
-        lv_obj_set_style_border_color(check, lv_color_hex(PANEL_COLOR_BRAND),
+        lv_obj_set_style_border_color(check, panel_theme_color(PANEL_COLOR_BRAND),
                                       LV_PART_INDICATOR | LV_STATE_CHECKED);
         lv_obj_add_event_cb(check, checkbox_callback,
                             LV_EVENT_VALUE_CHANGED, NULL);
@@ -75,17 +76,17 @@ void panel_feature_selector_view_create(
     }
     handles->status = panel_widget_label(
         screen, "", panel_theme_font_caption(), PANEL_COLOR_MUTED);
-    lv_obj_set_pos(handles->status, PAGE_MARGIN, 388);
+    lv_obj_set_pos(handles->status, PAGE_MARGIN, 390);
     lv_obj_set_width(handles->status, PAGE_WIDTH);
     lv_obj_set_style_text_align(handles->status, LV_TEXT_ALIGN_CENTER, 0);
 
     handles->apply = lv_btn_create(screen);
-    lv_obj_set_pos(handles->apply, PAGE_MARGIN, 406);
-    lv_obj_set_size(handles->apply, PAGE_WIDTH, 58);
+    lv_obj_set_pos(handles->apply, PAGE_MARGIN, 414);
+    lv_obj_set_size(handles->apply, PAGE_WIDTH, 50);
     panel_widget_style_button(handles->apply, PANEL_COLOR_BRAND);
     lv_obj_add_event_cb(handles->apply, apply_callback, LV_EVENT_CLICKED, NULL);
     lv_obj_t *label = panel_widget_label(
-        handles->apply, "SAVE DASHBOARD", panel_theme_font_body(),
+        handles->apply, "SAVE CONTROLS", panel_theme_font_body(),
         PANEL_COLOR_BRAND);
     lv_obj_center(label);
 }

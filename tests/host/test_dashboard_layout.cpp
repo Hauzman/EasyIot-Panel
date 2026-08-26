@@ -16,7 +16,7 @@ int main()
     const dashboard_layout_t four = dashboard_layout_for_count(4);
     require(four.columns == 3 && four.rows == 3,
             "four controls must retain the fixed three-column grid");
-    require(four.origin_x == 10 && four.origin_y == 68,
+    require(four.origin_x == 10 && four.origin_y == 62,
             "dashboard grid must start directly below the compact header");
     require(four.tile_width == 148 && four.tile_height == 88,
             "trial tiles must use the requested seventy-percent size");
@@ -41,5 +41,18 @@ int main()
             "all nine controls must remain inside the 480x480 display");
     require(nine.tile_width >= 44 && nine.tile_height >= 44,
             "every control must remain a touch-safe target");
+
+    uint8_t slots[] = {1, 2, 3, 4, 5};
+    require(dashboard_layout_move_slot(slots, 5, 4, 9) &&
+                slots[4] == 9 && slots[0] == 1,
+            "a control must move directly into an empty fixed cell");
+    require(dashboard_layout_move_slot(slots, 5, 4, 1) &&
+                slots[4] == 1 && slots[0] == 9,
+            "dropping on an occupied cell must swap both positions");
+    uint8_t corrupt[] = {1, 1};
+    require(!dashboard_layout_move_slot(corrupt, 2, 0, 5),
+            "duplicate runtime positions must fail closed");
+    require(!dashboard_layout_move_slot(slots, 5, 0, 10),
+            "an out-of-grid destination must fail closed");
     return 0;
 }

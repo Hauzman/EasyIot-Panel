@@ -16,10 +16,26 @@ static void require(bool condition, const char *message)
     }
 }
 
-static easyiot_feature_t feature(const char *id)
+static easyiot_feature_t feature(const char *id, const char *name = "Switch")
 {
     easyiot_feature_t value{};
     std::strncpy(value.id, id, sizeof(value.id) - 1);
+    std::strncpy(value.name, name, sizeof(value.name) - 1);
+    std::strncpy(value.family, "SWITCH", sizeof(value.family) - 1);
+    value.kind = EASYIOT_FEATURE_ACTUATOR;
+    value.state_kind = EASYIOT_STATE_NUMBER;
+    value.milestone_binary_control = true;
+    return value;
+}
+
+static easyiot_feature_t climate_feature(const char *id, const char *driver)
+{
+    easyiot_feature_t value{};
+    std::strncpy(value.id, id, sizeof(value.id) - 1);
+    std::strncpy(value.name, "Climate", sizeof(value.name) - 1);
+    std::strncpy(value.family, "CLIMATE", sizeof(value.family) - 1);
+    std::strncpy(value.driver, driver, sizeof(value.driver) - 1);
+    value.kind = EASYIOT_FEATURE_SENSOR;
     return value;
 }
 
@@ -44,8 +60,17 @@ int main()
                 PANEL_DASHBOARD_UPDATE_OK,
             "first device selection must be accepted");
     require(updated.count == 2 &&
-                panel_dashboard_contains(&updated, "board-a", "out-1"),
+                panel_dashboard_contains(&updated, "board-a", "out-1") &&
+                updated.items[0].slot == 1 && updated.items[1].slot == 2,
             "selection must preserve composite keys");
+    easyiot_feature_t cached{};
+    require(updated.items[0].presentation_verified &&
+                panel_dashboard_selection_feature(&updated.items[0],
+                                                   &cached) &&
+                std::strcmp(cached.id, "out-1") == 0 &&
+                std::strcmp(cached.name, "Switch") == 0 &&
+                cached.milestone_binary_control,
+            "saved selections must retain verified credential-free presentation");
     require(!panel_dashboard_contains(&updated, "board-b", "out-1"),
             "same stable ID on another board must remain distinct");
 
@@ -56,6 +81,70 @@ int main()
                 PANEL_DASHBOARD_UPDATE_OK &&
                 two_devices.count == 3,
             "a second board may use the same stable ID");
+
+    panel_dashboard_order_item_t reversed_order[3]{};
+    std::strcpy(reversed_order[0].hardware_id, "board-b");
+    std::strcpy(reversed_order[0].stable_id, "out-1");
+    reversed_order[0].slot = 1;
+    std::strcpy(reversed_order[1].hardware_id, "board-a");
+    std::strcpy(reversed_order[1].stable_id, "out-2");
+    reversed_order[1].slot = 2;
+    std::strcpy(reversed_order[2].hardware_id, "board-a");
+    std::strcpy(reversed_order[2].stable_id, "out-1");
+    reversed_order[2].slot = 3;
+    panel_dashboard_registry_t reordered{};
+    require(panel_dashboard_reorder(&two_devices, reversed_order, 3,
+                                    &reordered) ==
+                PANEL_DASHBOARD_UPDATE_OK &&
+                std::strcmp(reordered.items[0].hardware_id, "board-b") == 0 &&
+                std::strcmp(reordered.items[1].stable_id, "out-2") == 0 &&
+                std::strcmp(reordered.items[2].stable_id, "out-1") == 0,
+            "reorder must preserve the requested composite-key order");
+    require(std::strcmp(reordered.items[0].display_name, "Switch") == 0,
+            "reorder must preserve verified presentation metadata");
+    panel_dashboard_order_item_t spaced_order[3] = {
+        reversed_order[0], reversed_order[1], reversed_order[2]};
+    spaced_order[0].slot = 9;
+    spaced_order[1].slot = 5;
+    spaced_order[2].slot = 1;
+    require(panel_dashboard_reorder(&two_devices, spaced_order, 3,
+                                    &reordered) ==
+                PANEL_DASHBOARD_UPDATE_OK &&
+                reordered.items[0].slot == 1 &&
+                std::strcmp(reordered.items[0].stable_id, "out-1") == 0 &&
+                reordered.items[1].slot == 5 &&
+                reordered.items[2].slot == 9,
+            "reorder must preserve intentional gaps across all nine cells");
+    panel_dashboard_order_item_t duplicate_slot_order[3] = {
+        reversed_order[0], reversed_order[1], reversed_order[2]};
+    duplicate_slot_order[1].slot = 1;
+    require(panel_dashboard_reorder(&two_devices, duplicate_slot_order, 3,
+                                    &reordered) ==
+                PANEL_DASHBOARD_UPDATE_INVALID,
+            "two controls must never occupy the same fixed cell");
+    panel_dashboard_order_item_t duplicate_order[3] = {
+        reversed_order[0], reversed_order[0], reversed_order[2]};
+    require(panel_dashboard_reorder(&two_devices, duplicate_order, 3,
+                                    &reordered) ==
+                PANEL_DASHBOARD_UPDATE_INVALID,
+            "duplicate order keys must fail closed");
+    require(panel_dashboard_reorder(&two_devices, reversed_order, 2,
+                                    &reordered) ==
+                PANEL_DASHBOARD_UPDATE_INVALID,
+            "partial order must never drop dashboard controls");
+
+    panel_dashboard_registry_t legacy_slots = two_devices;
+    legacy_slots.items[0].slot = 0;
+    legacy_slots.items[1].slot = 7;
+    legacy_slots.items[2].slot = 0;
+    require(panel_dashboard_normalize_slots(&legacy_slots) &&
+                legacy_slots.items[0].slot == 1 &&
+                legacy_slots.items[1].slot == 2 &&
+                legacy_slots.items[2].slot == 7,
+            "legacy compact records must fill free cells without moving an explicit slot");
+    legacy_slots.items[0].slot = 7;
+    require(!panel_dashboard_normalize_slots(&legacy_slots),
+            "corrupt duplicate stored slots must fail closed");
 
     easyiot_feature_t replacement[] = {feature("out-3")};
     panel_dashboard_registry_t replaced{};
@@ -68,6 +157,8 @@ int main()
                 panel_dashboard_contains(&replaced, "board-a", "out-3") &&
                 !panel_dashboard_contains(&replaced, "board-a", "out-1"),
             "replacement must preserve other boards and remove stale keys");
+    require(replaced.items[0].slot == 1 && replaced.items[1].slot == 3,
+            "new selections must use the first free cell without moving another board");
 
     panel_dashboard_registry_t removed{};
     require(panel_dashboard_replace_device(&replaced, "board-a", nullptr, 0,
@@ -94,6 +185,65 @@ int main()
                 PANEL_DASHBOARD_UPDATE_CAPACITY,
             "global dashboard capacity must be explicit");
 
+    easyiot_feature_t renamed[] = {feature("out-1", "Desk lamp"),
+                                   feature("out-2", "Fan")};
+    panel_dashboard_registry_t refreshed{};
+    bool presentation_changed = false;
+    require(panel_dashboard_refresh_presentations(
+                &updated, "board-a", renamed, 2, &refreshed,
+                &presentation_changed) &&
+                presentation_changed &&
+                std::strcmp(refreshed.items[0].display_name,
+                            "Desk lamp") == 0,
+            "authenticated metadata must refresh cached presentation by stable ID");
+    presentation_changed = true;
+    require(panel_dashboard_refresh_presentations(
+                &refreshed, "board-a", renamed, 2, &updated,
+                &presentation_changed) &&
+                !presentation_changed,
+            "unchanged metadata must not request another persistence write");
+
+    panel_dashboard_selection_t legacy_identity{};
+    std::strncpy(legacy_identity.hardware_id, "board-a",
+                 sizeof(legacy_identity.hardware_id) - 1);
+    std::strncpy(legacy_identity.stable_id, "out-1",
+                 sizeof(legacy_identity.stable_id) - 1);
+    require(!panel_dashboard_selection_feature(&legacy_identity, &cached),
+            "identity-only migration must not invent a visible feature name");
+
+    panel_dashboard_selection_t corrupt_sensor{};
+    std::strncpy(corrupt_sensor.hardware_id, "board-a",
+                 sizeof(corrupt_sensor.hardware_id) - 1);
+    std::strncpy(corrupt_sensor.stable_id, "sensor-corrupt",
+                 sizeof(corrupt_sensor.stable_id) - 1);
+    std::strncpy(corrupt_sensor.display_name, "Unknown sensor",
+                 sizeof(corrupt_sensor.display_name) - 1);
+    std::strncpy(corrupt_sensor.family, "CLIMATE",
+                 sizeof(corrupt_sensor.family) - 1);
+    std::strncpy(corrupt_sensor.driver, "UNKNOWN",
+                 sizeof(corrupt_sensor.driver) - 1);
+    corrupt_sensor.kind = EASYIOT_FEATURE_SENSOR;
+    corrupt_sensor.presentation_verified = true;
+    require(!panel_dashboard_selection_feature(&corrupt_sensor, &cached),
+            "unsupported cached sensor metadata must fail closed");
+
+    easyiot_feature_t climate[] = {climate_feature("sensor-1", "SHT4X")};
+    panel_dashboard_registry_t climate_registry{};
+    require(panel_dashboard_replace_device(&current, "board-a", climate, 1,
+                                           &climate_registry) ==
+                PANEL_DASHBOARD_UPDATE_OK &&
+                panel_dashboard_selection_feature(
+                    &climate_registry.items[0], &cached) &&
+                cached.kind == EASYIOT_FEATURE_SENSOR &&
+                std::strcmp(cached.driver, "SHT4X") == 0,
+            "verified climate presentation must remain read-only in cache");
+    easyiot_feature_t unknown_sensor[] = {
+        climate_feature("sensor-2", "UNKNOWN")};
+    require(panel_dashboard_replace_device(&current, "board-a",
+                                           unknown_sensor, 1, &updated) ==
+                PANEL_DASHBOARD_UPDATE_INVALID,
+            "unverified sensor drivers must fail closed at persistence");
+
     panel_device_registry_t devices{};
     devices.count = 1;
     std::strncpy(devices.devices[0].hardware_id, "board-a",
@@ -113,6 +263,8 @@ int main()
                  sizeof(devices.devices[0].display_name) - 1);
     std::strncpy(devices.devices[0].host, "192.0.2.10",
                  sizeof(devices.devices[0].host) - 1);
+    std::strncpy(devices.devices[0].firmware, "v9.194",
+                 sizeof(devices.devices[0].firmware) - 1);
     devices.devices[0].port = 80;
     std::strncpy(devices.devices[0].username, "must-not-leak",
                  sizeof(devices.devices[0].username) - 1);
@@ -124,6 +276,7 @@ int main()
                 std::strcmp(saved_views[0].hardware_id, "board-a") == 0 &&
                 std::strcmp(saved_views[0].display_name, "Office board") == 0 &&
                 std::strcmp(saved_views[0].host, "192.0.2.10") == 0 &&
+                std::strcmp(saved_views[0].firmware, "v9.194") == 0 &&
                 saved_views[0].port == 80 &&
                 saved_views[0].dashboard_control_count == 2,
             "saved-device UI views must contain only redacted reconnect data");
@@ -139,5 +292,63 @@ int main()
     require(!panel_device_management_summary(&devices, &two_devices, "board-a",
                                              &summary),
             "corrupt registry counts must fail closed");
+
+    panel_dashboard_profile_store_t profiles{};
+    require(panel_dashboard_profile_store_valid(&profiles),
+            "an empty profile store must be valid");
+    panel_dashboard_profile_store_t profiled{};
+    require(panel_dashboard_profile_set(&profiles, 101, &replaced,
+                                        &profiled) ==
+                PANEL_DASHBOARD_UPDATE_OK,
+            "a network profile must accept a bounded dashboard");
+    panel_dashboard_registry_t active{};
+    require(panel_dashboard_profile_get(&profiled, 101, &active) &&
+                active.count == replaced.count &&
+                panel_dashboard_contains(&active, "board-a", "out-3"),
+            "network profile lookup must return only its dashboard");
+    require(panel_dashboard_profile_get(&profiled, 202, &active) &&
+                active.count == 0,
+            "an unknown network must start with an empty dashboard");
+
+    panel_dashboard_profile_store_t legacy_profiles{};
+    legacy_profiles.unassigned = two_devices;
+    panel_dashboard_profile_store_t home_profiles{};
+    bool claimed = false;
+    require(panel_dashboard_profile_claim_device(
+                &legacy_profiles, 202, "board-a", &home_profiles,
+                &claimed) == PANEL_DASHBOARD_UPDATE_OK && claimed &&
+                home_profiles.unassigned.count == 1,
+            "legacy entries must move only after their board is authenticated");
+    require(panel_dashboard_profile_get(&home_profiles, 202, &active) &&
+                active.count == 2 &&
+                panel_dashboard_contains(&active, "board-a", "out-1") &&
+                !panel_dashboard_contains(&active, "board-b", "out-1"),
+            "home profile must not consume an unobserved office board");
+    panel_dashboard_profile_store_t office_profiles{};
+    claimed = false;
+    require(panel_dashboard_profile_claim_device(
+                &home_profiles, 303, "board-b", &office_profiles,
+                &claimed) == PANEL_DASHBOARD_UPDATE_OK && claimed &&
+                office_profiles.unassigned.count == 0,
+            "the remaining board must be independently claimable elsewhere");
+    require(panel_dashboard_profile_get(&office_profiles, 303, &active) &&
+                active.count == 1 &&
+                panel_dashboard_contains(&active, "board-b", "out-1"),
+            "office profile must retain its own selection");
+
+    panel_dashboard_profile_store_t profile_capacity{};
+    panel_dashboard_registry_t one = removed;
+    for (uint64_t id = 1; id <= PANEL_DASHBOARD_PROFILE_MAX; ++id) {
+        panel_dashboard_profile_store_t next{};
+        require(panel_dashboard_profile_set(&profile_capacity, id, &one,
+                                            &next) ==
+                    PANEL_DASHBOARD_UPDATE_OK,
+                "bounded profile slots must be usable");
+        profile_capacity = next;
+    }
+    require(panel_dashboard_profile_set(
+                &profile_capacity, PANEL_DASHBOARD_PROFILE_MAX + 1, &one,
+                &profiled) == PANEL_DASHBOARD_UPDATE_CAPACITY,
+            "a fifth location must fail explicitly rather than overwrite one");
     return 0;
 }

@@ -7,12 +7,27 @@ Local-only touchscreen control panel for EasyIot devices on the same Wi-Fi netwo
 The firmware has a native 480×480 LVGL shell for Dashboard, Devices, manual
 hostname/IP entry, local-board login, Wi-Fi, and Settings. It discovers
 `_bhonofre._tcp` devices, negotiates local HTTP Digest authentication, parses
-`GET /config`, displays up to nine selected actuators or verified climate sensors across eight bounded
-device sessions, and follows actual state over SSE. Commands retain the last confirmed
+`GET /config`, displays up to nine selected actuators or verified climate sensors
+per Wi-Fi profile across eight bounded device sessions, and follows actual state
+over SSE. Up to four locations retain independent selection and ordering; legacy
+global selections move only after their board authenticates on the current LAN.
+Networks using the same SSID intentionally share one profile. Commands retain the last confirmed
 state until the device confirms the result. Wi-Fi and device-session failures are
 shown separately. Because current EasyIot SSE packets carry state but no renamed
 metadata, one active device is refreshed from authenticated `/config` every 15
 seconds in round-robin order; unchanged snapshots do not redraw the UI.
+Selected tiles also retain bounded credential-free presentation metadata. After a
+restart they can appear immediately as disabled `Offline` cards while saved local
+sessions reconnect; authenticated `/config` remains authoritative and replaces the
+cached name/type/state. Older identity-only dashboard records migrate without
+inventing a visible name.
+Saved-board rows distinguish numeric `IP` endpoints from `Hostname` endpoints.
+They show current mDNS firmware when discovered and otherwise show the last mDNS
+firmware observed during a successful authenticated identity check; older records
+truthfully remain `FW unknown` until they reconnect.
+Settings provides persisted Dark and Light appearance modes. The verified dark
+palette remains the default, and a theme is applied only after its local NVS save
+succeeds.
 
 Display, touch, startup, Wi-Fi, discovery, two-control operation, cross-panel SSE
 updates, and EasyIot-device disconnect/recovery have been exercised on physical
@@ -20,7 +35,7 @@ D1Pro and D1L panels. The new shared UI shell and manual endpoint route are buil
 and host-tested but still need visual/touch acceptance on hardware. Multiple
 simultaneous device sessions and dashboard selection persistence are software-
 implemented but still need complete multi-board hardware acceptance. Additional
-additional EasyIot sensor families, remote-climate hardware validation, light theme, rotation, power
+additional EasyIot sensor families, remote-climate hardware validation, rotation, power
 management, and OTA remain later milestones.
 
 ## Architecture
@@ -28,18 +43,25 @@ management, and OTA remain later milestones.
 - `main/` is a minimal ESP-IDF entry point.
 - `components/panel_controller/` owns application orchestration and task wiring.
 - `components/panel_ui/` contains LVGL views, shared widgets, theme tokens, and
-  host-tested layout/state policy. It never performs network requests.
+  host-tested layout/state policy. Dashboard navigation is a focused four-route
+  drawer; Wi-Fi and Diagnostics live under Settings. UI code never performs
+  network requests.
 - `components/easyiot_discovery/`, `easyiot_protocol/`, and `easyiot_session/`
   own bounded mDNS, JSON/SSE parsing, HTTP Digest, command confirmation, and live
   session recovery.
 - `components/panel_storage/` owns versioned local registries; credential-bearing
-  structures are never exposed to UI modules.
+  structures are never exposed to UI modules. Dashboard schema-6 records use a
+  dedicated 64 KiB NVS partition, isolating dashboard capacity and recovery from
+  Wi-Fi and board credentials in default NVS.
 - `components/panel_environment/` owns the bounded streaming COBS parser and the
   official D1Pro ESP32-to-RP2040 UART sensor link. The dashboard strip remains
   hidden until the complete four-reading D1Pro set arrives, so a partial/stray
   frame cannot expose it on D1L.
 - `components/panel_wifi/` and `panel_platform/` isolate Wi-Fi policy and the
   official Seeed display/touch BSP integration.
+- `components/panel_portal/` owns the bounded temporary WPA2 phone-setup HTTP,
+  form-decoding, and wildcard-DNS path. It is local provisioning infrastructure,
+  not CloudIO or account adoption, and remains hardware-unverified.
 
 The RP2040 firmware is unchanged. On D1Pro, the ESP32 reads temperature, humidity,
 CO2, and tVOC through Seeed's official UART2/COBS interface. This project never
@@ -47,7 +69,7 @@ flashes the RP2040 as part of its normal build or flash workflow.
 
 ## Visual language
 
-The UI adapts the existing EasyIot WebUI visual system to LVGL and 480×480 touch interaction. Verified dark-theme tokens are background `#080b0f`, panel `#0f151c`, raised panel `#151d26`, divider `#1e2833`, primary text `#dfe7ee`, muted text `#7c8b9a`, brand/on `#97d700`, healthy `#43c78a`, warning `#f5a623`, error `#e5484d`, and informational blue `#5b9bd5`. State meaning remains consistent and colour is never the only status indicator.
+The UI adapts the existing EasyIot WebUI visual system to LVGL and 480×480 touch interaction. Verified dark-theme tokens are background `#080b0f`, panel `#0f151c`, raised panel `#151d26`, divider `#1e2833`, primary text `#dfe7ee`, muted text `#7c8b9a`, brand/on `#97d700`, healthy `#43c78a`, warning `#f5a623`, error `#e5484d`, and informational blue `#5b9bd5`. A centralized persisted light palette preserves those same semantic roles. State meaning remains consistent and colour is never the only status indicator.
 
 The WebUI uses the host operating system's monospace stack and contains no font
 file that can be embedded. The current firmware uses LVGL's built-in Montserrat
@@ -107,6 +129,23 @@ On a new Apple Silicon setup, configure `IDF_PATH` and `IDF_PYTHON_ENV_PATH` in
 `panel.local.mk`, then run `make setup-python` once. This creates a separate native
 environment without replacing an Intel environment used by another project.
 
+Local firmware exports are separate from the normal `build/` directory:
+
+```sh
+make export-test
+make verify-test-export
+```
+
+`export-test` accepts a modified development tree and creates a dated application
+image (flash at `0x10000`) plus a complete image (flash at `0x0`) under the
+Git-ignored `release/test/` directory. Each export includes `BUILD_INFO.txt` and
+`SHA256SUMS.txt`. `make export-candidate` uses the same verified build path but
+fails unless the Git working tree is clean; candidate output goes to
+`release/candidate/`. Both commands reject a binary whose embedded
+`<milestone>+<commit count>` identity differs from the source. The complete image
+contains the ESP32-S3 bootloader, partition table, and application only; it does
+not contain or modify RP2040 firmware.
+
 The Seeed SDK is pinned as a Git submodule at v1.1.0 commit
 `77edb8d2b9a92fc67965c1b2d4a838f0d09a1800`. Optional LoRaWAN radio-stack
 components are excluded because gate A does not use them. Several included
@@ -122,7 +161,15 @@ After a clean build, flash and monitor with the device's ESP32-S3 USB port:
 idf.py -p PORT flash monitor
 ```
 
-On an unconfigured panel, select or manually enter the SSID, enter the password using the on-screen keyboard, close it with the checkmark, and press `CONNECT`. Credentials must never appear in logs and are persisted only after the panel receives an IP address. The connected D1Pro passes this flow and reconnects after reboot; repeat hardware gate A and gate B later on the D1L before claiming both-model validation.
+On an unconfigured panel, select or manually enter the SSID, enter the password
+using the on-screen keyboard, close it with the checkmark, and press `CONNECT`.
+The same screen may expose a temporary `EasyIot-Panel-XXXX` WPA2 network and
+one-time setup code for phone provisioning. That portal is software-complete but
+must not be treated as accepted until its D1Pro phone gate in `TODO.md` passes.
+Credentials must never appear in logs and are persisted only after the panel
+receives an IP address. The connected D1Pro passes the touchscreen flow and
+reconnects after reboot; repeat hardware gate A and gate B later on the D1L before
+claiming both-model validation.
 
 Host-test the platform-independent Wi-Fi policy and EasyIot parser after
 exporting the ESP-IDF 5.1.x environment so `IDF_PATH` is available:

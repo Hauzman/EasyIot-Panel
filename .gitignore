@@ -4,6 +4,7 @@ AGENTS.md
 
 # ESP-IDF local/generated files
 build/
+release/
 managed_components/
 sdkconfig
 sdkconfig.old
@@ -13,6 +14,8 @@ secrets.*
 *.local
 panel.local.mk
 .DS_Store
+__pycache__/
+*.pyc
 *.textClipping
 Pasted *.text
 Pasted *.txt

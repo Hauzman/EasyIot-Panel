@@ -45,10 +45,16 @@ int main()
     require(panel_feature_visual_for(&cover) == PANEL_FEATURE_VISUAL_COVER,
             "cover drivers must use the cover visual");
 
-    auto sensor =
-        feature("CLIMATE", "TEMPERATURE", EASYIOT_FEATURE_SENSOR);
-    require(panel_feature_visual_for(&sensor) == PANEL_FEATURE_VISUAL_SENSOR,
-            "sensor group must use a read-only sensor visual");
+    auto sensor = feature("CLIMATE", "DHT_22", EASYIOT_FEATURE_SENSOR);
+    require(panel_feature_visual_for(&sensor) ==
+                PANEL_FEATURE_VISUAL_CLIMATE_SENSOR,
+            "verified climate sensors must use the temperature visual");
+
+    auto generic_sensor =
+        feature("CUSTOM", "TEMPERATURE", EASYIOT_FEATURE_SENSOR);
+    require(panel_feature_visual_for(&generic_sensor) ==
+                PANEL_FEATURE_VISUAL_SENSOR,
+            "unknown sensors must retain the generic read-only visual");
 
     auto custom =
         feature("CUSTOM", "CUSTOM_DRIVER", EASYIOT_FEATURE_ACTUATOR);

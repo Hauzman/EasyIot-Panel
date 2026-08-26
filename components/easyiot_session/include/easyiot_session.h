@@ -22,6 +22,7 @@ extern "C" {
 #define EASYIOT_SESSION_PASSWORD_MAX 63
 #define EASYIOT_SESSION_HARDWARE_ID_MAX 32
 #define EASYIOT_SESSION_ACTIVE_MAX 8
+#define EASYIOT_SESSION_REFRESH_FAILURE_THRESHOLD 2
 
 typedef enum {
     EASYIOT_SESSION_AUTHENTICATING,
@@ -47,6 +48,7 @@ typedef struct {
     char host[EASYIOT_SESSION_HOST_MAX + 1];
     uint16_t port;
     char advertised_hardware_id[33];
+    char advertised_firmware[24];
     char username[EASYIOT_SESSION_USERNAME_MAX + 1];
     char password[EASYIOT_SESSION_PASSWORD_MAX + 1];
     bool automatic_restore;
@@ -74,12 +76,22 @@ easyiot_session_state_t easyiot_session_state_for_http_status(int status);
 bool easyiot_session_host_valid(const char *host);
 bool easyiot_session_credentials_valid(const char *username,
                                        const char *password);
+bool easyiot_session_endpoint_matches(const char *known_host,
+                                      uint16_t known_port,
+                                      const char *candidate_host,
+                                      uint16_t candidate_port);
+bool easyiot_session_state_needs_discovery(easyiot_session_state_t state);
 bool easyiot_session_control_input_valid(const char *stable_id,
                                          int32_t requested_state);
 easyiot_session_state_t easyiot_session_command_state(
     bool has_fresh_actual_state, int32_t actual_state,
     int32_t requested_state);
 uint32_t easyiot_session_retry_delay_ms(uint8_t attempt, uint32_t random_value);
+uint8_t easyiot_session_retry_attempt_after_stream(bool was_online,
+                                                   uint8_t attempt);
+uint8_t easyiot_session_refresh_failure_count(bool reachable,
+                                              uint8_t previous_count);
+bool easyiot_session_refresh_is_offline(uint8_t failure_count);
 
 #ifdef ESP_PLATFORM
 esp_err_t easyiot_session_init(void);
@@ -88,7 +100,8 @@ esp_err_t easyiot_session_request_config(
 esp_err_t easyiot_session_request_control(const char *hardware_id,
                                           const char *stable_id,
                                           int32_t requested_state);
-esp_err_t easyiot_session_request_cached_config(const char *hardware_id);
+esp_err_t easyiot_session_request_cached_config(const char *hardware_id,
+                                                const char *firmware);
 esp_err_t easyiot_session_release(const char *hardware_id);
 bool easyiot_session_receive(easyiot_session_event_t *event,
                              TickType_t timeout);

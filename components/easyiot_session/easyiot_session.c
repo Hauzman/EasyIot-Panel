@@ -50,7 +50,9 @@ typedef struct {
     uint32_t generation;
     TaskHandle_t sse_task;
     uint8_t index;
+    uint8_t refresh_failures;
     bool active;
+    bool refresh_offline_published;
 } session_slot_t;
 typedef struct {
     easyiot_sse_parser_t parser;
@@ -236,6 +238,8 @@ static int install_session(const easyiot_session_request_t *request,
         secure_zero(&slot->request, sizeof(slot->request));
         slot->request = *request;
         slot->config = *config;
+        slot->refresh_failures = 0;
+        slot->refresh_offline_published = false;
         slot->active = true;
         ++slot->generation;
     }
@@ -674,6 +678,26 @@ static void process_metadata_refresh(const char *id)
     if (state != EASYIOT_SESSION_CONFIG_READY) {
         ESP_LOGW(TAG, "Background metadata refresh skipped: %s",
                  detail ? detail : "unknown error");
+        bool publish_offline = false;
+        if (state == EASYIOT_SESSION_OFFLINE) {
+            xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+            session_slot_t *slot = &s_slots[slot_index];
+            if (slot->active && slot->generation == generation) {
+                slot->refresh_failures =
+                    easyiot_session_refresh_failure_count(
+                        false, slot->refresh_failures);
+                if (easyiot_session_refresh_is_offline(
+                        slot->refresh_failures) &&
+                    !slot->refresh_offline_published) {
+                    slot->refresh_offline_published = true;
+                    publish_offline = true;
+                }
+            }
+            xSemaphoreGive(s_slots_mutex);
+        }
+        if (publish_offline)
+            publish(id, EASYIOT_SESSION_OFFLINE,
+                    "Device failed consecutive local health checks", 0, 0);
         return;
     }
     if (!generation_current(slot_index, generation) ||
@@ -681,9 +705,14 @@ static void process_metadata_refresh(const char *id)
         return;
 
     bool changed = false;
+    bool recovered = false;
     xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
     if (s_slots[slot_index].active &&
         s_slots[slot_index].generation == generation) {
+        recovered = s_slots[slot_index].refresh_offline_published;
+        s_slots[slot_index].refresh_failures =
+            easyiot_session_refresh_failure_count(true, 0);
+        s_slots[slot_index].refresh_offline_published = false;
         changed = memcmp(&s_slots[slot_index].config, &s_parsed_config,
                          sizeof(s_parsed_config)) != 0;
         s_slots[slot_index].config = s_parsed_config;
@@ -691,14 +720,16 @@ static void process_metadata_refresh(const char *id)
         found = false;
     }
     xSemaphoreGive(s_slots_mutex);
-    if (!found || !changed) return;
+    if (!found || (!changed && !recovered)) return;
 
     size_t controls = 0;
     for (size_t feature = 0; feature < s_parsed_config.feature_count; ++feature)
         if (s_parsed_config.features[feature].milestone_binary_control)
             ++controls;
     publish(id, EASYIOT_SESSION_CONFIG_REFRESHED,
-            "Device metadata refreshed", s_parsed_config.feature_count,
+            recovered ? "Device reachable again"
+                      : "Device metadata refreshed",
+            s_parsed_config.feature_count,
             controls);
 }
 
@@ -741,20 +772,20 @@ static void sse_task(void *context)
 {
     uint8_t index = ((session_slot_t *)context)->index;
     uint8_t attempt = 0;
+    bool had_live_stream = false;
     for (;;) {
         easyiot_session_request_t request = {0};
         char id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1] = {0};
         uint32_t generation = 0;
         if (!copy_slot(index, &request, &generation, id, sizeof(id))) {
             attempt = 0;
+            had_live_stream = false;
             (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
             continue;
         }
-        publish(id, attempt == 0 ? EASYIOT_SESSION_LIVE_CONNECTING
-                                 : EASYIOT_SESSION_LIVE_RECONNECTING,
-                attempt == 0 ? "Connecting live updates"
-                             : "Reconnecting live updates; state may be stale",
-                0, 0);
+        if (!had_live_stream && attempt == 0)
+            publish(id, EASYIOT_SESSION_LIVE_CONNECTING,
+                    "Connecting live updates", 0, 0);
         sse_connection_t connection = {
             .generation = generation, .slot_index = index,
         };
@@ -762,12 +793,17 @@ static void sse_task(void *context)
         int status = 0;
         esp_err_t result = perform_sse(&request, &connection, &status);
         secure_zero(&request, sizeof(request));
-        if (!generation_current(index, generation)) { attempt = 0; continue; }
+        if (!generation_current(index, generation)) {
+            attempt = 0;
+            had_live_stream = false;
+            continue;
+        }
         if (status == 401) {
             publish(id, EASYIOT_SESSION_AUTH_FAILED,
                     "Live-update credentials were rejected", 0, 0);
             (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
             attempt = 0;
+            had_live_stream = false;
             continue;
         }
         if (status == 200 && !connection.content_type_valid)
@@ -776,6 +812,17 @@ static void sse_task(void *context)
         else if (connection.parse_failed)
             publish(id, EASYIOT_SESSION_PROTOCOL_ERROR,
                     "Live-update data exceeded protocol limits", 0, 0);
+        else if (connection.online_published) {
+            /* EasyIot sends SSE only when a feature changes and currently has
+             * no heartbeat. ESP-IDF therefore ends an otherwise healthy quiet
+             * stream at SSE_READ_TIMEOUT_MS. Reconnect it immediately without
+             * presenting normal silence as a user-visible failure. A following
+             * connection failure still enters explicit bounded recovery. */
+            had_live_stream = true;
+            attempt = easyiot_session_retry_attempt_after_stream(true,
+                                                                  attempt);
+            continue;
+        }
         else {
             if (result != ESP_OK)
                 ESP_LOGW(TAG, "Live-update connection ended: %s",
@@ -784,8 +831,11 @@ static void sse_task(void *context)
                     "Live updates interrupted; state may be stale", 0, 0);
         }
         uint32_t delay = easyiot_session_retry_delay_ms(attempt, esp_random());
-        if (attempt < UINT8_MAX) ++attempt;
-        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(delay)) > 0) attempt = 0;
+        attempt = easyiot_session_retry_attempt_after_stream(false, attempt);
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(delay)) > 0) {
+            attempt = 0;
+            had_live_stream = false;
+        }
     }
 }
 
@@ -867,11 +917,13 @@ esp_err_t easyiot_session_request_control(const char *hardware_id,
                ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
-esp_err_t easyiot_session_request_cached_config(const char *hardware_id)
+esp_err_t easyiot_session_request_cached_config(const char *hardware_id,
+                                                const char *firmware)
 {
     if (!hardware_id || !hardware_id[0] ||
         strnlen(hardware_id, EASYIOT_SESSION_HARDWARE_ID_MAX + 1) >
-            EASYIOT_SESSION_HARDWARE_ID_MAX)
+            EASYIOT_SESSION_HARDWARE_ID_MAX ||
+        (firmware && strnlen(firmware, 24) >= 24))
         return ESP_ERR_INVALID_ARG;
     if (!s_slots_mutex) return ESP_ERR_INVALID_STATE;
 
@@ -885,6 +937,9 @@ esp_err_t easyiot_session_request_cached_config(const char *hardware_id)
         return ESP_ERR_NOT_FOUND;
     }
     const easyiot_config_t *config = &s_slots[index].config;
+    if (firmware && firmware[0])
+        strlcpy(s_slots[index].request.advertised_firmware, firmware,
+                sizeof(s_slots[index].request.advertised_firmware));
     event.feature_count = config->feature_count;
     for (size_t feature = 0; feature < config->feature_count; ++feature)
         if (config->features[feature].milestone_binary_control)
@@ -915,6 +970,8 @@ esp_err_t easyiot_session_release(const char *hardware_id)
     session_slot_t *slot = &s_slots[index];
     slot->active = false;
     ++slot->generation;
+    slot->refresh_failures = 0;
+    slot->refresh_offline_published = false;
     secure_zero(&slot->request, sizeof(slot->request));
     memset(&slot->config, 0, sizeof(slot->config));
     sse_task = slot->sse_task;

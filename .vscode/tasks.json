@@ -28,6 +28,18 @@
       "problemMatcher": ["$gcc"]
     },
     {
+      "label": "EasyIot Panel: Export test firmware",
+      "type": "shell",
+      "command": "make export-test",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "EasyIot Panel: Export candidate firmware",
+      "type": "shell",
+      "command": "make export-candidate",
+      "problemMatcher": ["$gcc"]
+    },
+    {
       "label": "EasyIot Panel: Flash D1Pro",
       "type": "shell",
       "command": "make flash-d1pro",

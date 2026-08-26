@@ -6,46 +6,55 @@
 enum {
     PAGE_MARGIN = 16,
     PAGE_WIDTH = 448,
+    ROW_HEIGHT = 58,
 };
 
 static lv_obj_t *create_row(lv_obj_t *screen, lv_coord_t y,
                             const char *symbol, const char *title,
-                            const char *detail, lv_event_cb_t callback)
+                            const char *detail, lv_event_cb_t callback,
+                            lv_obj_t **detail_handle)
 {
     lv_obj_t *row = lv_obj_create(screen);
     lv_obj_set_pos(row, PAGE_MARGIN, y);
-    lv_obj_set_size(row, PAGE_WIDTH, 66);
+    lv_obj_set_size(row, PAGE_WIDTH, ROW_HEIGHT);
     panel_theme_style_surface(row, false);
+    lv_obj_set_style_pad_all(row, 0, 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
 
     panel_widget_icon_plate(
         row, symbol, callback ? PANEL_COLOR_BRAND : PANEL_COLOR_MUTED,
-        2, 8, 36);
+        4, 10, 38);
     lv_obj_t *name = panel_widget_label(
         row, title, panel_theme_font_body(), PANEL_COLOR_TEXT);
-    lv_obj_set_pos(name, 52, 7);
+    lv_obj_set_pos(name, 54, 5);
     lv_obj_t *metadata = panel_widget_label(
         row, detail, &lv_font_montserrat_14, PANEL_COLOR_MUTED);
-    lv_obj_set_pos(metadata, 52, 33);
-    lv_obj_set_width(metadata, 330);
+    lv_obj_set_pos(metadata, 54, 30);
+    lv_obj_set_width(metadata, 332);
     lv_label_set_long_mode(metadata, LV_LABEL_LONG_DOT);
+    if (detail_handle) *detail_handle = metadata;
 
     if (callback) {
         lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_bg_color(
-            row, lv_color_hex(PANEL_COLOR_SURFACE_RAISED), LV_STATE_PRESSED);
+            row, panel_theme_color(PANEL_COLOR_SURFACE_RAISED), LV_STATE_PRESSED);
         lv_obj_add_event_cb(row, callback, LV_EVENT_CLICKED, NULL);
         lv_obj_t *arrow = panel_widget_label(
             row, LV_SYMBOL_RIGHT, &lv_font_montserrat_20, PANEL_COLOR_BRAND);
-        lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -4, 0);
+        lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -10, 0);
     }
     return row;
 }
 
 void panel_settings_view_create(bool wifi_online,
+                                panel_color_scheme_t color_scheme,
+                                panel_timezone_t timezone,
                                 lv_event_cb_t back_callback,
                                 lv_event_cb_t devices_callback,
                                 lv_event_cb_t wifi_callback,
+                                lv_event_cb_t appearance_callback,
+                                lv_obj_t **appearance_detail,
+                                lv_event_cb_t time_callback,
                                 lv_event_cb_t diagnostics_callback)
 {
     lv_obj_t *screen = lv_scr_act();
@@ -55,18 +64,23 @@ void panel_settings_view_create(bool wifi_online,
                                     : PANEL_COLOR_WARNING,
                         false, NULL, NULL, NULL);
 
-    panel_widget_section_heading(screen, "CONNECTIVITY", 72);
-    create_row(screen, 104, LV_SYMBOL_DIRECTORY, "Devices",
-               "Discover and connect local EasyIot boards",
-               devices_callback);
-    create_row(screen, 178, LV_SYMBOL_WIFI, "Wi-Fi",
-               "Scan, reconnect, or forget this panel network",
-               wifi_callback);
+    panel_widget_section_heading(screen, "CONNECTIVITY", 60);
+    create_row(screen, 88, LV_SYMBOL_DIRECTORY, "Devices",
+               "Find and manage local EasyIot boards",
+               devices_callback, NULL);
+    create_row(screen, 150, LV_SYMBOL_WIFI, "Wi-Fi",
+               "Network setup, reconnect, and recovery",
+               wifi_callback, NULL);
 
-    panel_widget_section_heading(screen, "PANEL", 262);
-    create_row(screen, 294, LV_SYMBOL_EYE_OPEN, "Appearance",
-               "Dark theme  |  light theme planned", NULL);
-    create_row(screen, 368, LV_SYMBOL_SETTINGS, "Diagnostics",
-               "Version, memory, sessions, and local status",
-               diagnostics_callback);
+    panel_widget_section_heading(screen, "PANEL", 214);
+    create_row(screen, 242, LV_SYMBOL_EYE_OPEN, "Appearance",
+               color_scheme == PANEL_COLOR_SCHEME_LIGHT
+                   ? "Light theme  |  tap for dark"
+                   : "Dark theme  |  tap for light",
+               appearance_callback, appearance_detail);
+    create_row(screen, 304, LV_SYMBOL_REFRESH, "Time",
+               panel_timezone_label(timezone), time_callback, NULL);
+    create_row(screen, 366, LV_SYMBOL_SETTINGS, "Diagnostics",
+               "Version, memory, sessions, local status",
+               diagnostics_callback, NULL);
 }

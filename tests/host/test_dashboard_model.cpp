@@ -48,6 +48,12 @@ int main()
     require(!dashboard_identity_matches("", "switch-1", "board-a",
                                         "switch-1"),
             "empty identity fields must fail closed");
+    require(dashboard_control_should_render(false, true),
+            "panel Wi-Fi loss must retain tiles because LAN absence is unknown");
+    require(!dashboard_control_should_render(true, true),
+            "a confirmed-offline session may be omitted while Wi-Fi is online");
+    require(dashboard_control_should_render(true, false),
+            "non-offline session states must remain visible");
     require(dashboard_health_for_counts(4, 0, 0, 0) ==
                 DASHBOARD_HEALTH_LIVE,
             "all healthy controls must aggregate to live");

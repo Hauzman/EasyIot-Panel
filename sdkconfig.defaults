@@ -23,6 +23,11 @@ CONFIG_ESP32S3_DATA_CACHE_32KB=y
 CONFIG_ESP32S3_DATA_CACHE_LINE_32B=y
 CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
 CONFIG_ESP_IPC_TASK_STACK_SIZE=4096
+# Startup initializes the Seeed BSP, LVGL, Wi-Fi, NVS, optional SNTP, discovery,
+# and session workers before app_main returns. The ESP-IDF 3584-byte default was
+# physically proven insufficient on D1Pro after adding the clock subsystem.
+# This stack is temporary and is released when app_main returns.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
@@ -52,3 +57,4 @@ CONFIG_LV_FONT_MONTSERRAT_16=y
 CONFIG_LV_FONT_MONTSERRAT_20=y
 CONFIG_LV_FONT_MONTSERRAT_28=y
 CONFIG_LWIP_MAX_SOCKETS=16
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048

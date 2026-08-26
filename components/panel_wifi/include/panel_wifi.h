@@ -6,22 +6,15 @@
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "panel_storage.h"
+#include "panel_wifi_state.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 #define PANEL_WIFI_SCAN_RESULT_MAX 12
-
-typedef enum {
-    PANEL_WIFI_UNCONFIGURED,
-    PANEL_WIFI_SCANNING,
-    PANEL_WIFI_CONNECTING,
-    PANEL_WIFI_ONLINE,
-    PANEL_WIFI_RECONNECTING,
-    PANEL_WIFI_AUTH_FAILED,
-    PANEL_WIFI_FAILED,
-} panel_wifi_state_t;
+#define PANEL_WIFI_PORTAL_SSID_MAX 32
+#define PANEL_WIFI_PORTAL_CODE_MAX 10
 
 typedef struct {
     char ssid[PANEL_WIFI_SSID_MAX_LEN + 1];
@@ -31,16 +24,27 @@ typedef struct {
 
 typedef struct {
     panel_wifi_state_t state;
+    uint64_t network_id;
     char detail[48];
+    bool portal_active;
+    char portal_ssid[PANEL_WIFI_PORTAL_SSID_MAX + 1];
+    char portal_code[PANEL_WIFI_PORTAL_CODE_MAX + 1];
     uint8_t access_point_count;
     panel_wifi_access_point_t access_points[PANEL_WIFI_SCAN_RESULT_MAX];
 } panel_wifi_event_t;
+
+typedef struct {
+    panel_wifi_state_t state;
+    uint32_t reconnect_count;
+    panel_wifi_issue_t last_issue;
+} panel_wifi_diagnostics_t;
 
 esp_err_t panel_wifi_init(void);
 esp_err_t panel_wifi_request_scan(void);
 esp_err_t panel_wifi_request_connect(const char *ssid, const char *password);
 esp_err_t panel_wifi_forget(void);
 bool panel_wifi_receive(panel_wifi_event_t *event, TickType_t timeout);
+void panel_wifi_get_diagnostics(panel_wifi_diagnostics_t *diagnostics);
 
 #ifdef __cplusplus
 }

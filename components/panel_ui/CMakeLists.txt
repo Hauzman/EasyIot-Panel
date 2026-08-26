@@ -1,14 +1,21 @@
 idf_component_register(
-    SRCS "panel_ui.c" "panel_ui_widgets.c" "panel_diagnostics_view.c"
+    SRCS "panel_ui.c" "panel_ui_widgets.c" "panel_confirm_dialog.c"
+         "panel_arrange_view.c"
+         "panel_diagnostics_view.c"
          "panel_settings_view.c" "panel_dashboard_view.c"
+         "panel_time_settings_view.c"
+         "panel_wifi_setup_view.c"
+         "panel_navigation_view.c"
          "panel_clock.c"
+         "panel_device_metadata.c"
          "panel_devices_view.c"
          "panel_device_setup_view.c"
          "panel_feature_selector_view.c"
          "panel_feature_visual.c"
-         "panel_theme.c" "panel_ui_policy.c"
+         "panel_theme.c" "panel_theme_palette.c" "panel_ui_policy.c"
          "dashboard_layout.c" "dashboard_model.c"
          "panel_startup.c" "panel_startup_view.c" "onofre_logo.c"
+         "onofre_logo_light.c"
     INCLUDE_DIRS "include"
-    REQUIRES easyiot_discovery easyiot_session lvgl panel_environment
-             panel_storage panel_wifi)
+    REQUIRES easyiot_discovery easyiot_session esp_app_format lvgl panel_environment
+             panel_storage panel_time panel_wifi)

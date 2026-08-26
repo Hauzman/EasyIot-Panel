@@ -2,6 +2,7 @@
 
 #include "esp_err.h"
 #include "esp_app_desc.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -14,6 +15,7 @@
 #include "panel_environment.h"
 #include "dashboard_model.h"
 #include "panel_storage.h"
+#include "panel_time.h"
 #include "panel_ui.h"
 #include "panel_wifi.h"
 #include "easyiot_discovery.h"
@@ -22,14 +24,27 @@
 
 namespace {
 constexpr char kTag[] = "easyiot_panel";
+constexpr int64_t kEndpointRecoveryScanIntervalUs = 30000000;
 static panel_device_registry_t s_device_registry{};
+enum { kDashboardProfileBufferCount = 5 };
+static panel_dashboard_profile_store_t *s_dashboard_profile_buffers;
+static panel_dashboard_profile_store_t *s_dashboard_profiles;
+static panel_dashboard_profile_store_t *s_profile_previous;
+static panel_dashboard_profile_store_t *s_profile_updated;
+static panel_dashboard_profile_store_t *s_profile_claim;
+static panel_dashboard_profile_store_t *s_profile_cache;
 static panel_dashboard_registry_t s_dashboard_registry{};
+static uint64_t s_dashboard_network_id;
 static SemaphoreHandle_t s_device_registry_mutex;
 static QueueHandle_t s_persistence_commands;
+static QueueHandle_t s_appearance_commands;
+static QueueHandle_t s_timezone_commands;
 static int64_t s_startup_minimum_end_us;
 static int64_t s_startup_connection_deadline_us;
 
 struct dashboard_persist_command_t {
+    bool order_only;
+    uint64_t network_id;
     panel_dashboard_registry_t previous;
     panel_dashboard_registry_t updated;
     panel_device_credentials_t device;
@@ -44,6 +59,18 @@ void show_request_error(const char *detail)
     event.state = PANEL_WIFI_FAILED;
     std::strncpy(event.detail, detail, sizeof(event.detail) - 1);
     panel_ui_apply_wifi_event(&event);
+}
+
+bool color_scheme_requested(panel_color_scheme_t scheme, void *)
+{
+    return panel_color_scheme_valid(scheme) && s_appearance_commands &&
+           xQueueSend(s_appearance_commands, &scheme, 0) == pdTRUE;
+}
+
+bool timezone_requested(panel_timezone_t timezone, void *)
+{
+    return panel_timezone_valid(timezone) && s_timezone_commands &&
+           xQueueSend(s_timezone_commands, &timezone, 0) == pdTRUE;
 }
 
 void scan_requested(void *)
@@ -69,8 +96,9 @@ void secure_zero(void *memory, size_t length)
     while (length-- > 0) *bytes++ = 0;
 }
 
-bool request_device_session(const easyiot_discovered_device_t *device,
-                            const char *username, const char *password)
+esp_err_t queue_device_session(const easyiot_discovered_device_t *device,
+                               const char *username, const char *password,
+                               bool automatic_restore)
 {
     easyiot_session_request_t request{};
     if (device) {
@@ -84,13 +112,24 @@ bool request_device_session(const easyiot_discovered_device_t *device,
         request.port = device->port;
         std::strncpy(request.advertised_hardware_id, device->hardware_id,
                      sizeof(request.advertised_hardware_id) - 1);
+        std::strncpy(request.advertised_firmware, device->firmware,
+                     sizeof(request.advertised_firmware) - 1);
     }
+    request.automatic_restore = automatic_restore;
     if (username)
         std::strncpy(request.username, username, sizeof(request.username) - 1);
     if (password)
         std::strncpy(request.password, password, sizeof(request.password) - 1);
     const esp_err_t result = easyiot_session_request_config(&request);
-    secure_zero(request.password, sizeof(request.password));
+    secure_zero(&request, sizeof(request));
+    return result;
+}
+
+bool request_device_session(const easyiot_discovered_device_t *device,
+                            const char *username, const char *password)
+{
+    const esp_err_t result =
+        queue_device_session(device, username, password, false);
     if (result != ESP_OK) {
         ESP_LOGE(kTag, "Device authentication request rejected: %s",
                  esp_err_to_name(result));
@@ -104,16 +143,57 @@ bool request_device_session(const easyiot_discovered_device_t *device,
     return true;
 }
 
+void reconcile_discovered_endpoints(const easyiot_discovery_event_t *event)
+{
+    if (!event || event->state != EASYIOT_DISCOVERY_RESULTS ||
+        !s_device_registry_mutex)
+        return;
+
+    for (size_t found = 0; found < event->list.count; ++found) {
+        const easyiot_discovered_device_t *device =
+            &event->list.devices[found];
+        const char *discovered_host =
+            device->ipv4[0] ? device->ipv4 : device->hostname;
+        if (!device->hardware_id[0] || !discovered_host[0] || !device->port)
+            continue;
+
+        panel_device_credentials_t credentials{};
+        xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
+        for (size_t saved = 0; saved < s_device_registry.count; ++saved) {
+            if (std::strcmp(s_device_registry.devices[saved].hardware_id,
+                            device->hardware_id) == 0) {
+                credentials = s_device_registry.devices[saved];
+                break;
+            }
+        }
+        xSemaphoreGive(s_device_registry_mutex);
+        if (!credentials.hardware_id[0]) continue;
+
+        easyiot_session_request_t active{};
+        const bool active_found = easyiot_session_copy_active_request(
+                                      device->hardware_id, &active) == ESP_OK;
+        const bool endpoint_matches = easyiot_session_endpoint_matches(
+            active_found ? active.host : credentials.host,
+            active_found ? active.port : credentials.port,
+            discovered_host, device->port);
+        secure_zero(&active, sizeof(active));
+        if (!endpoint_matches) {
+            const esp_err_t queued = queue_device_session(
+                device, credentials.username, credentials.password, true);
+            if (queued != ESP_OK)
+                ESP_LOGW(kTag,
+                         "Changed endpoint authentication queue rejected: %s",
+                         esp_err_to_name(queued));
+        }
+        secure_zero(&credentials, sizeof(credentials));
+    }
+}
+
 bool saved_device_login_requested(const easyiot_discovered_device_t *device,
                                   void *)
 {
     if (!device || !device->hardware_id[0] || !s_device_registry_mutex)
         return false;
-    // Selecting an already active board is a local navigation request. Reuse
-    // its authenticated config instead of opening a duplicate HTTP/SSE session
-    // or asking for credentials again.
-    if (easyiot_session_request_cached_config(device->hardware_id) == ESP_OK)
-        return true;
     panel_device_credentials_t credentials{};
     xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
     for (size_t index = 0; index < s_device_registry.count; ++index) {
@@ -125,10 +205,63 @@ bool saved_device_login_requested(const easyiot_discovered_device_t *device,
     }
     xSemaphoreGive(s_device_registry_mutex);
     if (!credentials.hardware_id[0]) return false;
+
+    const char *discovered_host =
+        device->ipv4[0] ? device->ipv4 : device->hostname;
+    easyiot_session_request_t active{};
+    const bool active_found = easyiot_session_copy_active_request(
+                                  device->hardware_id, &active) == ESP_OK;
+    const bool discovered_endpoint_changed =
+        discovered_host[0] &&
+        !easyiot_session_endpoint_matches(
+            active_found ? active.host : credentials.host,
+            active_found ? active.port : credentials.port,
+            discovered_host, device->port);
+    secure_zero(&active, sizeof(active));
+
+    // Cached config belongs to a particular endpoint. When mDNS reports a new
+    // DHCP address, authenticate that address and require /config to confirm
+    // the advertised hardware ID before it replaces the live/saved endpoint.
+    if (!discovered_endpoint_changed &&
+        easyiot_session_request_cached_config(device->hardware_id,
+                                              device->firmware) == ESP_OK) {
+        secure_zero(&credentials, sizeof(credentials));
+        return true;
+    }
     const bool queued = request_device_session(
         device, credentials.username, credentials.password);
     secure_zero(&credentials, sizeof(credentials));
     return queued;
+}
+
+bool dashboard_has_device(const panel_dashboard_registry_t &dashboard,
+                          const char *hardware_id)
+{
+    if (!hardware_id || !hardware_id[0]) return false;
+    for (size_t index = 0; index < dashboard.count; ++index)
+        if (std::strcmp(dashboard.items[index].hardware_id,
+                        hardware_id) == 0)
+            return true;
+    return false;
+}
+
+bool activate_dashboard_profile(uint64_t network_id,
+                                panel_dashboard_registry_t *dashboard)
+{
+    if (!network_id || !dashboard) return false;
+    bool changed = false;
+    xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
+    if (s_dashboard_network_id != network_id) {
+        if (panel_dashboard_profile_get(s_dashboard_profiles, network_id,
+                                        dashboard)) {
+            s_dashboard_network_id = network_id;
+            s_dashboard_registry = *dashboard;
+            changed = true;
+        }
+    }
+    *dashboard = s_dashboard_registry;
+    xSemaphoreGive(s_device_registry_mutex);
+    return changed;
 }
 
 bool device_summary_requested(const char *hardware_id,
@@ -141,7 +274,7 @@ bool device_summary_requested(const char *hardware_id,
         &s_device_registry, &s_dashboard_registry, hardware_id, &stored);
     xSemaphoreGive(s_device_registry_mutex);
     summary->saved = stored.saved;
-    summary->dashboard_configured = stored.dashboard_configured;
+    summary->dashboard_configured = stored.dashboard_control_count > 0;
     summary->dashboard_control_count = stored.dashboard_control_count;
     return saved;
 }
@@ -165,32 +298,34 @@ void restore_saved_dashboard_sessions()
     // that task's 4 KiB stack.
     static panel_device_registry_t devices;
     static panel_dashboard_registry_t dashboard;
+    static panel_dashboard_registry_t unassigned;
     secure_zero(&devices, sizeof(devices));
     std::memset(&dashboard, 0, sizeof(dashboard));
+    std::memset(&unassigned, 0, sizeof(unassigned));
     xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
     devices = s_device_registry;
     dashboard = s_dashboard_registry;
+    unassigned = s_dashboard_profiles->unassigned;
     xSemaphoreGive(s_device_registry_mutex);
     size_t queued_count = 0;
     for (size_t index = 0; index < devices.count &&
                            queued_count < EASYIOT_SESSION_ACTIVE_MAX;
          ++index) {
         const panel_device_credentials_t *saved = &devices.devices[index];
-        if (!saved->dashboard_configured || !saved->host[0] || !saved->port)
+        if (!saved->host[0] || !saved->port)
             continue;
-        bool selected = false;
-        for (size_t item = 0; item < dashboard.count; ++item)
-            if (std::strcmp(dashboard.items[item].hardware_id,
-                            saved->hardware_id) == 0) {
-                selected = true;
-                break;
-            }
+        const bool selected = dashboard_has_device(dashboard,
+                                                   saved->hardware_id) ||
+                              dashboard_has_device(unassigned,
+                                                   saved->hardware_id);
         if (!selected) continue;
         easyiot_session_request_t request{};
         std::strncpy(request.host, saved->host, sizeof(request.host) - 1);
         request.port = saved->port;
         std::strncpy(request.advertised_hardware_id, saved->hardware_id,
                      sizeof(request.advertised_hardware_id) - 1);
+        std::strncpy(request.advertised_firmware, saved->firmware,
+                     sizeof(request.advertised_firmware) - 1);
         std::strncpy(request.username, saved->username,
                      sizeof(request.username) - 1);
         std::strncpy(request.password, saved->password,
@@ -201,6 +336,24 @@ void restore_saved_dashboard_sessions()
     }
     secure_zero(&devices, sizeof(devices));
     secure_zero(&dashboard, sizeof(dashboard));
+    secure_zero(&unassigned, sizeof(unassigned));
+}
+
+void release_saved_sessions()
+{
+    static panel_device_registry_t devices;
+    secure_zero(&devices, sizeof(devices));
+    xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
+    devices = s_device_registry;
+    xSemaphoreGive(s_device_registry_mutex);
+    for (size_t index = 0; index < devices.count; ++index) {
+        const esp_err_t result =
+            easyiot_session_release(devices.devices[index].hardware_id);
+        if (result != ESP_OK && result != ESP_ERR_NOT_FOUND)
+            ESP_LOGW(kTag, "Releasing previous-network session failed: %s",
+                     esp_err_to_name(result));
+    }
+    secure_zero(&devices, sizeof(devices));
 }
 
 void device_login_requested(const easyiot_discovered_device_t *device,
@@ -250,6 +403,7 @@ panel_ui_dashboard_save_request_t dashboard_selection_saved(
     static dashboard_persist_command_t command;
     secure_zero(&command, sizeof(command));
     xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
+    command.network_id = s_dashboard_network_id;
     command.previous = s_dashboard_registry;
     for (size_t index = 0; index < s_device_registry.count; ++index) {
         if (std::strcmp(s_device_registry.devices[index].hardware_id,
@@ -260,6 +414,10 @@ panel_ui_dashboard_save_request_t dashboard_selection_saved(
         }
     }
     xSemaphoreGive(s_device_registry_mutex);
+    if (!command.network_id) {
+        secure_zero(&command, sizeof(command));
+        return PANEL_UI_DASHBOARD_SAVE_INVALID;
+    }
     const panel_dashboard_update_result_t update =
         panel_dashboard_replace_device(&command.previous, hardware_id,
                                        features, feature_count,
@@ -290,30 +448,146 @@ panel_ui_dashboard_save_request_t dashboard_selection_saved(
                   : PANEL_UI_DASHBOARD_SAVE_BUSY;
 }
 
+panel_ui_dashboard_save_request_t dashboard_order_saved(
+    const panel_dashboard_order_item_t *order, size_t order_count, void *)
+{
+    if (!s_persistence_commands || order_count > PANEL_DASHBOARD_SELECTION_MAX ||
+        (order_count > 0 && !order))
+        return PANEL_UI_DASHBOARD_SAVE_INVALID;
+    static dashboard_persist_command_t command;
+    secure_zero(&command, sizeof(command));
+    command.order_only = true;
+    xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
+    command.network_id = s_dashboard_network_id;
+    command.previous = s_dashboard_registry;
+    xSemaphoreGive(s_device_registry_mutex);
+    if (!command.network_id) {
+        secure_zero(&command, sizeof(command));
+        return PANEL_UI_DASHBOARD_SAVE_INVALID;
+    }
+    const panel_dashboard_update_result_t update = panel_dashboard_reorder(
+        &command.previous, order, order_count, &command.updated);
+    if (update != PANEL_DASHBOARD_UPDATE_OK) {
+        secure_zero(&command, sizeof(command));
+        return PANEL_UI_DASHBOARD_SAVE_INVALID;
+    }
+    const bool queued =
+        xQueueSend(s_persistence_commands, &command, 0) == pdTRUE;
+    secure_zero(&command, sizeof(command));
+    return queued ? PANEL_UI_DASHBOARD_SAVE_QUEUED
+                  : PANEL_UI_DASHBOARD_SAVE_BUSY;
+}
+
+bool dashboard_identity_order_equal(
+    const panel_dashboard_registry_t &left,
+    const panel_dashboard_registry_t &right)
+{
+    if (left.count != right.count) return false;
+    for (size_t index = 0; index < left.count; ++index)
+        if (std::strcmp(left.items[index].hardware_id,
+                        right.items[index].hardware_id) != 0 ||
+            std::strcmp(left.items[index].stable_id,
+                        right.items[index].stable_id) != 0 ||
+            left.items[index].slot != right.items[index].slot)
+            return false;
+    return true;
+}
+
 void persistence_task(void *)
 {
     static dashboard_persist_command_t command;
+    static panel_dashboard_registry_t active_at_save;
+    static panel_dashboard_registry_t effective_update;
     for (;;) {
+        panel_color_scheme_t scheme = PANEL_COLOR_SCHEME_DARK;
+        if (xQueueReceive(s_appearance_commands, &scheme, 0) == pdTRUE) {
+            const esp_err_t result =
+                panel_storage_save_color_scheme(scheme);
+            if (result != ESP_OK)
+                ESP_LOGE(kTag, "Saving appearance preference failed: %s",
+                         esp_err_to_name(result));
+            panel_platform_lock();
+            panel_ui_apply_color_scheme_result(
+                scheme, result == ESP_OK,
+                result == ESP_OK ? nullptr : "Theme save failed");
+            panel_platform_unlock();
+            continue;
+        }
+        panel_timezone_t timezone = PANEL_TIMEZONE_UTC;
+        if (xQueueReceive(s_timezone_commands, &timezone, 0) == pdTRUE) {
+            esp_err_t result = panel_storage_save_timezone(timezone);
+            if (result == ESP_OK) result = panel_time_set_timezone(timezone);
+            if (result != ESP_OK)
+                ESP_LOGE(kTag, "Saving time-zone preference failed: %s",
+                         esp_err_to_name(result));
+            panel_platform_lock();
+            panel_ui_apply_timezone_result(
+                timezone, result == ESP_OK,
+                result == ESP_OK ? nullptr : "Time-zone save failed");
+            panel_platform_unlock();
+            continue;
+        }
         if (xQueueReceive(s_persistence_commands, &command,
-                          portMAX_DELAY) != pdTRUE)
+                          pdMS_TO_TICKS(50)) != pdTRUE)
             continue;
         // Serialize the complete NVS read-modify-write transaction with login
         // credential saves. Otherwise two individually valid saves can race and
         // the later writer can unknowingly restore an older device registry.
         xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
-        esp_err_t result = panel_storage_save_dashboard(&command.updated);
-        if (result == ESP_OK)
+        const bool applies_to_active_profile =
+            s_dashboard_network_id == command.network_id;
+        *s_profile_previous = *s_dashboard_profiles;
+        panel_dashboard_update_result_t dashboard_update =
+            panel_dashboard_profile_get(s_profile_previous,
+                                        command.network_id,
+                                        &active_at_save)
+                ? PANEL_DASHBOARD_UPDATE_OK
+                : PANEL_DASHBOARD_UPDATE_INVALID;
+        if (dashboard_update == PANEL_DASHBOARD_UPDATE_OK) {
+            if (command.order_only) {
+                if (dashboard_identity_order_equal(command.previous,
+                                                   active_at_save))
+                    effective_update = command.updated;
+                else
+                    dashboard_update = PANEL_DASHBOARD_UPDATE_INVALID;
+            } else {
+                dashboard_update = panel_dashboard_replace_device(
+                    &active_at_save, command.hardware_id, command.features,
+                    command.feature_count, &effective_update);
+            }
+        }
+        panel_dashboard_update_result_t profile_update = dashboard_update;
+        if (dashboard_update == PANEL_DASHBOARD_UPDATE_OK)
+            profile_update = panel_dashboard_profile_set(
+                s_profile_previous, command.network_id, &effective_update,
+                s_profile_updated);
+        esp_err_t result = profile_update == PANEL_DASHBOARD_UPDATE_OK
+                               ? panel_storage_save_dashboard_profiles(
+                                     s_profile_updated)
+                               : (profile_update ==
+                                          PANEL_DASHBOARD_UPDATE_CAPACITY
+                                      ? ESP_ERR_NO_MEM
+                                      : ESP_ERR_INVALID_STATE);
+        if (result == ESP_OK && !command.order_only)
             result = panel_storage_save_device(&command.device);
         if (result != ESP_OK) {
             // Device and dashboard live in separate NVS namespaces. Restore the
             // previous dashboard registry if the second write failed so reboot
             // never observes a half-applied selection.
-            (void)panel_storage_save_dashboard(&command.previous);
-            ESP_LOGE(kTag, "Saving dashboard selection failed: %s",
+            if (!command.order_only)
+                (void)panel_storage_save_dashboard_profiles(
+                    s_profile_previous);
+            ESP_LOGE(kTag, "Saving dashboard %s failed: %s",
+                     command.order_only ? "order" : "selection",
                      esp_err_to_name(result));
         } else {
-            s_dashboard_registry = command.updated;
-            for (size_t index = 0; index < s_device_registry.count; ++index)
+            command.updated = effective_update;
+            *s_dashboard_profiles = *s_profile_updated;
+            if (applies_to_active_profile)
+                s_dashboard_registry = command.updated;
+            for (size_t index = 0;
+                 !command.order_only && index < s_device_registry.count;
+                 ++index)
                 if (std::strcmp(s_device_registry.devices[index].hardware_id,
                                 command.hardware_id) == 0) {
                     s_device_registry.devices[index].dashboard_configured = true;
@@ -321,7 +595,8 @@ void persistence_task(void *)
                 }
         }
         xSemaphoreGive(s_device_registry_mutex);
-        if (result == ESP_OK && command.feature_count == 0) {
+        if (!command.order_only && result == ESP_OK &&
+            command.feature_count == 0) {
             const esp_err_t released =
                 easyiot_session_release(command.hardware_id);
             if (released != ESP_OK && released != ESP_ERR_NOT_FOUND)
@@ -329,13 +604,23 @@ void persistence_task(void *)
                          esp_err_to_name(released));
         }
         panel_platform_lock();
-        if (result == ESP_OK)
+        if (result == ESP_OK && applies_to_active_profile)
             panel_ui_set_dashboard_available(command.updated.count > 0);
-        panel_ui_apply_dashboard_save_result(
-            command.hardware_id, command.features, command.feature_count,
-            result == ESP_OK,
-            result == ESP_OK ? "Dashboard saved" : "Dashboard save failed");
+        if (command.order_only)
+            panel_ui_apply_dashboard_order_save_result(
+                result == ESP_OK,
+                result == ESP_OK ? "Order saved" : "Order save failed");
+        else
+            panel_ui_apply_dashboard_save_result(
+                command.hardware_id, command.features, command.feature_count,
+                result == ESP_OK,
+                result == ESP_OK ? "Dashboard saved"
+                                 : "Dashboard save failed");
         panel_platform_unlock();
+        secure_zero(s_profile_previous, sizeof(*s_profile_previous));
+        secure_zero(s_profile_updated, sizeof(*s_profile_updated));
+        secure_zero(&active_at_save, sizeof(active_at_save));
+        secure_zero(&effective_update, sizeof(effective_update));
         secure_zero(&command, sizeof(command));
     }
 }
@@ -348,6 +633,11 @@ void diagnostics_requested(panel_ui_diagnostics_t *diagnostics, void *)
         static_cast<uint32_t>(esp_timer_get_time() / 1000000ULL);
     diagnostics->free_heap_bytes = esp_get_free_heap_size();
     diagnostics->active_sessions = easyiot_session_active_count();
+    panel_wifi_diagnostics_t wifi{};
+    panel_wifi_get_diagnostics(&wifi);
+    diagnostics->wifi_state = wifi.state;
+    diagnostics->wifi_reconnect_count = wifi.reconnect_count;
+    diagnostics->wifi_last_issue = wifi.last_issue;
     xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
     diagnostics->saved_devices = s_device_registry.count;
     diagnostics->dashboard_controls = s_dashboard_registry.count;
@@ -358,11 +648,13 @@ void diagnostics_requested(panel_ui_diagnostics_t *diagnostics, void *)
 #endif
 }
 
-void connect_requested(const char *ssid, const char *password, void *)
+bool connect_requested(const char *ssid, const char *password, void *)
 {
     if (panel_wifi_request_connect(ssid, password) != ESP_OK) {
         show_request_error("Connect request was rejected");
+        return false;
     }
+    return true;
 }
 
 void forget_requested(void *)
@@ -375,6 +667,7 @@ void forget_requested(void *)
 void ui_event_task(void *)
 {
     panel_wifi_event_t event{};
+    static panel_dashboard_registry_t active_dashboard;
     bool showing_devices = false;
     bool showing_wifi_setup = false;
     for (;;) {
@@ -413,9 +706,32 @@ void ui_event_task(void *)
             now < s_startup_minimum_end_us)
             vTaskDelay(pdMS_TO_TICKS(
                 (s_startup_minimum_end_us - now + 999) / 1000));
+        bool dashboard_selected = false;
+        bool dashboard_profile_changed = false;
+        std::memset(&active_dashboard, 0, sizeof(active_dashboard));
+        if (event.state == PANEL_WIFI_ONLINE) {
+            dashboard_profile_changed =
+                activate_dashboard_profile(event.network_id,
+                                             &active_dashboard);
+            dashboard_selected = active_dashboard.count > 0;
+        }
         panel_platform_lock();
-        if (event.state == PANEL_WIFI_ONLINE && !showing_devices) {
-            panel_ui_create_device_discovery(nullptr);
+        if (dashboard_profile_changed) {
+            panel_ui_set_dashboard_available(dashboard_selected);
+            (void)panel_ui_restore_dashboard_cache(&active_dashboard);
+        }
+        if (event.state == PANEL_WIFI_ONLINE && dashboard_profile_changed &&
+            showing_devices) {
+            if (dashboard_selected)
+                panel_ui_create_dashboard();
+            else
+                panel_ui_create_device_discovery(nullptr);
+            showing_wifi_setup = false;
+        } else if (event.state == PANEL_WIFI_ONLINE && !showing_devices) {
+            if (dashboard_selected)
+                panel_ui_create_dashboard();
+            else
+                panel_ui_create_device_discovery(nullptr);
             showing_devices = true;
             showing_wifi_setup = false;
         } else if (needs_setup && !showing_wifi_setup) {
@@ -428,6 +744,7 @@ void ui_event_task(void *)
         panel_platform_unlock();
 
         if (event.state == PANEL_WIFI_ONLINE) {
+            if (dashboard_profile_changed) release_saved_sessions();
             device_scan_requested(nullptr);
             restore_saved_dashboard_sessions();
         }
@@ -444,6 +761,10 @@ void discovery_event_task(void *)
         if (!easyiot_discovery_receive(&event, portMAX_DELAY)) {
             continue;
         }
+        // Discovery is also a recovery signal. Re-authenticate a changed
+        // saved endpoint outside LVGL and persist it only after /config proves
+        // the same hardware identity.
+        reconcile_discovered_endpoints(&event);
         panel_platform_lock();
         panel_ui_apply_discovery_event(&event);
         panel_platform_unlock();
@@ -462,8 +783,20 @@ void session_event_task(void *)
     static panel_device_credentials_t credentials;
     static panel_device_registry_t refreshed;
     static panel_dashboard_registry_t dashboard_snapshot;
+    static panel_dashboard_registry_t dashboard_cache_update;
+    static panel_dashboard_registry_t dashboard_active_update;
+    static int64_t last_endpoint_recovery_scan_us;
     for (;;) {
         if (!easyiot_session_receive(&event, portMAX_DELAY)) continue;
+        if (easyiot_session_state_needs_discovery(event.state)) {
+            const int64_t now = esp_timer_get_time();
+            if (last_endpoint_recovery_scan_us == 0 ||
+                now - last_endpoint_recovery_scan_us >=
+                    kEndpointRecoveryScanIntervalUs) {
+                if (easyiot_discovery_request() == ESP_OK)
+                    last_endpoint_recovery_scan_us = now;
+            }
+        }
         std::memset(dashboard_features, 0, sizeof(dashboard_features));
         size_t dashboard_feature_count = 0;
         easyiot_session_event_t rendered_event = event;
@@ -474,6 +807,8 @@ void session_event_task(void *)
         const bool restored = event.state == EASYIOT_SESSION_CONFIG_READY &&
                               event.automatic_restore;
         bool config_loaded = false;
+        bool configured = false;
+        bool dashboard_profile_saved = false;
         if (config_snapshot) {
             if (easyiot_session_copy_config(event.hardware_id, &config) ==
                 ESP_OK) {
@@ -489,6 +824,9 @@ void session_event_task(void *)
                                      sizeof(credentials.display_name) - 1);
                         std::strncpy(credentials.host, active_request.host,
                                      sizeof(credentials.host) - 1);
+                        std::strncpy(credentials.firmware,
+                                     active_request.advertised_firmware,
+                                     sizeof(credentials.firmware) - 1);
                         credentials.port = active_request.port;
                         std::strncpy(credentials.username,
                                      active_request.username,
@@ -538,20 +876,85 @@ void session_event_task(void *)
                              sizeof(rendered_event.detail) - 1);
             }
         }
+        if (config_loaded) {
+            bool profile_changed = false;
+            xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
+            panel_dashboard_profile_store_t *working_profiles =
+                s_dashboard_profiles;
+            if (s_dashboard_network_id) {
+                bool claimed = false;
+                const panel_dashboard_update_result_t claim =
+                    panel_dashboard_profile_claim_device(
+                        s_dashboard_profiles, s_dashboard_network_id,
+                        event.hardware_id, s_profile_claim, &claimed);
+                if (claim == PANEL_DASHBOARD_UPDATE_OK && claimed) {
+                    working_profiles = s_profile_claim;
+                    profile_changed = true;
+                } else if (claim == PANEL_DASHBOARD_UPDATE_CAPACITY) {
+                    ESP_LOGW(kTag,
+                             "Legacy dashboard entries exceed this network profile capacity");
+                } else if (claim != PANEL_DASHBOARD_UPDATE_OK) {
+                    ESP_LOGE(kTag,
+                             "Assigning legacy dashboard entries failed");
+                }
+
+                bool cache_changed = false;
+                if (!panel_dashboard_profile_get(
+                        working_profiles, s_dashboard_network_id,
+                        &dashboard_active_update) ||
+                    !panel_dashboard_refresh_presentations(
+                        &dashboard_active_update, event.hardware_id,
+                        dashboard_features,
+                        dashboard_feature_count, &dashboard_cache_update,
+                        &cache_changed)) {
+                    ESP_LOGE(kTag,
+                             "Refreshing dashboard presentation cache failed");
+                } else if (cache_changed) {
+                    const panel_dashboard_update_result_t cached =
+                        panel_dashboard_profile_set(
+                            working_profiles, s_dashboard_network_id,
+                            &dashboard_cache_update, s_profile_cache);
+                    if (cached == PANEL_DASHBOARD_UPDATE_OK) {
+                        working_profiles = s_profile_cache;
+                        profile_changed = true;
+                    } else {
+                        ESP_LOGE(kTag,
+                                 "Updating dashboard presentation profile failed");
+                    }
+                }
+            }
+            if (profile_changed) {
+                const esp_err_t saved = panel_storage_save_dashboard_profiles(
+                    working_profiles);
+                if (saved == ESP_OK) {
+                    *s_dashboard_profiles = *working_profiles;
+                    (void)panel_dashboard_profile_get(
+                        s_dashboard_profiles, s_dashboard_network_id,
+                        &s_dashboard_registry);
+                    dashboard_profile_saved = true;
+                } else {
+                    ESP_LOGE(kTag,
+                             "Saving dashboard profile update failed: %s",
+                             esp_err_to_name(saved));
+                }
+            }
+            dashboard_snapshot = s_dashboard_registry;
+            configured = dashboard_has_device(dashboard_snapshot,
+                                              event.hardware_id);
+            xSemaphoreGive(s_device_registry_mutex);
+            std::memset(&dashboard_cache_update, 0,
+                        sizeof(dashboard_cache_update));
+            std::memset(&dashboard_active_update, 0,
+                        sizeof(dashboard_active_update));
+            std::memset(s_profile_claim, 0, sizeof(*s_profile_claim));
+            std::memset(s_profile_cache, 0, sizeof(*s_profile_cache));
+        }
         panel_platform_lock();
         panel_ui_apply_session_event(&rendered_event);
         if (config_loaded) {
-            bool configured = false;
-            xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
-            dashboard_snapshot = s_dashboard_registry;
-            for (size_t index = 0; index < s_device_registry.count; ++index)
-                if (std::strcmp(s_device_registry.devices[index].hardware_id,
-                                event.hardware_id) == 0) {
-                    configured = s_device_registry.devices[index]
-                                     .dashboard_configured;
-                    break;
-                }
-            xSemaphoreGive(s_device_registry_mutex);
+            if (dashboard_profile_saved)
+                panel_ui_set_dashboard_available(
+                    dashboard_snapshot.count > 0);
             if (configured) {
                 easyiot_feature_t chosen[PANEL_UI_DASHBOARD_CONTROL_MAX]{};
                 size_t chosen_count = 0;
@@ -617,11 +1020,26 @@ extern "C" void panel_controller_start(void)
 {
     ESP_LOGI(kTag, "Starting local Wi-Fi setup");
     ESP_ERROR_CHECK(panel_platform_init());
+    s_dashboard_profile_buffers =
+        static_cast<panel_dashboard_profile_store_t *>(heap_caps_calloc(
+            kDashboardProfileBufferCount,
+            sizeof(panel_dashboard_profile_store_t),
+            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    ESP_ERROR_CHECK(s_dashboard_profile_buffers ? ESP_OK : ESP_ERR_NO_MEM);
+    s_dashboard_profiles = &s_dashboard_profile_buffers[0];
+    s_profile_previous = &s_dashboard_profile_buffers[1];
+    s_profile_updated = &s_dashboard_profile_buffers[2];
+    s_profile_claim = &s_dashboard_profile_buffers[3];
+    s_profile_cache = &s_dashboard_profile_buffers[4];
     s_device_registry_mutex = xSemaphoreCreateMutex();
     ESP_ERROR_CHECK(s_device_registry_mutex ? ESP_OK : ESP_ERR_NO_MEM);
     s_persistence_commands =
         xQueueCreate(2, sizeof(dashboard_persist_command_t));
     ESP_ERROR_CHECK(s_persistence_commands ? ESP_OK : ESP_ERR_NO_MEM);
+    s_appearance_commands = xQueueCreate(2, sizeof(panel_color_scheme_t));
+    ESP_ERROR_CHECK(s_appearance_commands ? ESP_OK : ESP_ERR_NO_MEM);
+    s_timezone_commands = xQueueCreate(2, sizeof(panel_timezone_t));
+    ESP_ERROR_CHECK(s_timezone_commands ? ESP_OK : ESP_ERR_NO_MEM);
 
     const panel_ui_actions_t actions = {
         .scan_requested = scan_requested,
@@ -633,7 +1051,10 @@ extern "C" void panel_controller_start(void)
         .device_session_release_requested = device_session_release_requested,
         .device_control_requested = device_control_requested,
         .dashboard_selection_saved = dashboard_selection_saved,
+        .dashboard_order_saved = dashboard_order_saved,
         .diagnostics_requested = diagnostics_requested,
+        .color_scheme_requested = color_scheme_requested,
+        .timezone_requested = timezone_requested,
         .connect_requested = connect_requested,
         .forget_requested = forget_requested,
         .context = nullptr,
@@ -647,6 +1068,37 @@ extern "C" void panel_controller_start(void)
     ESP_ERROR_CHECK(panel_environment_init());
 
     ESP_ERROR_CHECK(panel_wifi_init());
+    panel_color_scheme_t color_scheme = PANEL_COLOR_SCHEME_DARK;
+    bool color_scheme_found = false;
+    const esp_err_t color_scheme_loaded = panel_storage_load_color_scheme(
+        &color_scheme, &color_scheme_found);
+    if (color_scheme_loaded != ESP_OK) {
+        ESP_LOGE(kTag, "Loading appearance preference failed: %s",
+                 esp_err_to_name(color_scheme_loaded));
+        color_scheme = PANEL_COLOR_SCHEME_DARK;
+    }
+    panel_platform_lock();
+    panel_ui_set_color_scheme(color_scheme_found
+                                  ? color_scheme
+                                  : PANEL_COLOR_SCHEME_DARK);
+    panel_platform_unlock();
+    panel_timezone_t timezone = PANEL_TIMEZONE_UTC;
+    bool timezone_found = false;
+    const esp_err_t timezone_loaded =
+        panel_storage_load_timezone(&timezone, &timezone_found);
+    if (timezone_loaded != ESP_OK) {
+        ESP_LOGE(kTag, "Loading time-zone preference failed: %s",
+                 esp_err_to_name(timezone_loaded));
+        timezone = PANEL_TIMEZONE_UTC;
+    }
+    if (!timezone_found) timezone = PANEL_TIMEZONE_UTC;
+    const esp_err_t time_initialized = panel_time_init(timezone);
+    if (time_initialized != ESP_OK)
+        ESP_LOGW(kTag, "Optional network clock unavailable: %s",
+                 esp_err_to_name(time_initialized));
+    panel_platform_lock();
+    panel_ui_set_timezone(timezone);
+    panel_platform_unlock();
     const esp_err_t devices_loaded =
         panel_storage_load_devices(&s_device_registry);
     if (devices_loaded != ESP_OK) {
@@ -655,14 +1107,19 @@ extern "C" void panel_controller_start(void)
                  esp_err_to_name(devices_loaded));
     }
     const esp_err_t dashboard_loaded =
-        panel_storage_load_dashboard(&s_dashboard_registry);
+        panel_storage_load_dashboard_profiles(s_dashboard_profiles);
     if (dashboard_loaded != ESP_OK) {
+        std::memset(s_dashboard_profiles, 0,
+                    sizeof(*s_dashboard_profiles));
         std::memset(&s_dashboard_registry, 0, sizeof(s_dashboard_registry));
         ESP_LOGE(kTag, "Loading dashboard selection failed: %s",
                  esp_err_to_name(dashboard_loaded));
     }
     panel_platform_lock();
-    panel_ui_set_dashboard_available(s_dashboard_registry.count > 0);
+    // The active dashboard is selected only after Wi-Fi provides its private
+    // network identity. Never render a mixed legacy registry at startup.
+    panel_ui_set_dashboard_available(false);
+    (void)panel_ui_restore_dashboard_cache(&s_dashboard_registry);
     panel_ui_apply_startup_stage(PANEL_STARTUP_WIFI_READY);
     panel_platform_unlock();
 

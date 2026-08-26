@@ -19,6 +19,9 @@ typedef struct {
     size_t active_sessions;
     size_t saved_devices;
     size_t dashboard_controls;
+    panel_wifi_state_t wifi_state;
+    uint32_t wifi_reconnect_count;
+    panel_wifi_issue_t wifi_last_issue;
     bool verbose_enabled;
 } panel_ui_diagnostics_t;
 
@@ -56,9 +59,15 @@ typedef struct {
     panel_ui_dashboard_save_request_t (*dashboard_selection_saved)(
         const char *hardware_id, const easyiot_feature_t *features,
         size_t feature_count, void *context);
+    panel_ui_dashboard_save_request_t (*dashboard_order_saved)(
+        const panel_dashboard_order_item_t *order, size_t order_count,
+        void *context);
     void (*diagnostics_requested)(panel_ui_diagnostics_t *diagnostics,
                                   void *context);
-    void (*connect_requested)(const char *ssid, const char *password,
+    bool (*color_scheme_requested)(panel_color_scheme_t scheme,
+                                   void *context);
+    bool (*timezone_requested)(panel_timezone_t timezone, void *context);
+    bool (*connect_requested)(const char *ssid, const char *password,
                               void *context);
     void (*forget_requested)(void *context);
     void *context;
@@ -68,6 +77,11 @@ typedef struct {
 
 void panel_ui_set_actions(const panel_ui_actions_t *actions);
 void panel_ui_set_dashboard_available(bool available);
+void panel_ui_set_color_scheme(panel_color_scheme_t scheme);
+void panel_ui_set_timezone(panel_timezone_t timezone);
+size_t panel_ui_restore_dashboard_cache(
+    const panel_dashboard_registry_t *registry);
+void panel_ui_create_dashboard(void);
 void panel_ui_create_wifi_setup(const panel_ui_actions_t *actions);
 void panel_ui_create_device_discovery(const panel_ui_actions_t *actions);
 void panel_ui_create_settings(const panel_ui_actions_t *actions);
@@ -92,6 +106,12 @@ void panel_ui_show_device_features(const char *hardware_id,
 void panel_ui_apply_dashboard_save_result(
     const char *hardware_id, const easyiot_feature_t *features,
     size_t feature_count, bool saved, const char *detail);
+void panel_ui_apply_dashboard_order_save_result(bool saved,
+                                                const char *detail);
+void panel_ui_apply_color_scheme_result(panel_color_scheme_t scheme,
+                                        bool saved, const char *detail);
+void panel_ui_apply_timezone_result(panel_timezone_t timezone,
+                                    bool saved, const char *detail);
 
 #ifdef __cplusplus
 }

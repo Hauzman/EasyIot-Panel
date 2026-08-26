@@ -62,5 +62,112 @@ int main()
     require(std::strcmp(offline.text, "OFFLINE") == 0 &&
                 offline.role == PANEL_STATUS_NEUTRAL,
             "offline must not be displayed as healthy");
+    require(std::strcmp(panel_ui_wifi_state_text(PANEL_WIFI_ONLINE),
+                        "ONLINE") == 0,
+            "online Wi-Fi diagnostics must be explicit");
+    require(std::strcmp(panel_ui_wifi_state_text(PANEL_WIFI_AUTH_FAILED),
+                        "AUTH FAILED") == 0,
+            "Wi-Fi authentication failure must remain categorized");
+    require(std::strcmp(panel_ui_wifi_issue_text(PANEL_WIFI_ISSUE_LINK_LOST),
+                        "LINK LOST") == 0,
+            "link loss must have a credential-safe diagnostic label");
+    require(std::strcmp(
+                panel_ui_wifi_issue_text(PANEL_WIFI_ISSUE_CREDENTIAL_STORAGE),
+                "STORAGE") == 0,
+            "credential persistence failure must not expose credential data");
+    char uptime[24];
+    require(panel_ui_format_uptime(0, uptime, sizeof(uptime)) &&
+                std::strcmp(uptime, "0h 00m") == 0,
+            "zero uptime must use the compact hours/minutes format");
+    require(panel_ui_format_uptime(3U * 3600U + 7U * 60U + 59U,
+                                   uptime, sizeof(uptime)) &&
+                std::strcmp(uptime, "3h 07m") == 0,
+            "uptime must discard seconds and zero-pad minutes");
+    char uptime_too_small[4] = "bad";
+    require(!panel_ui_format_uptime(3600, uptime_too_small,
+                                    sizeof(uptime_too_small)) &&
+                uptime_too_small[0] == '\0',
+            "uptime formatting must fail closed for small buffers");
+    require(panel_ui_device_row_visible(true, true, false),
+            "Add board must show a newly discovered board");
+    require(!panel_ui_device_row_visible(true, true, true),
+            "Add board must not repeat an already saved board");
+    require(!panel_ui_device_row_visible(true, false, true),
+            "Add board must not show a saved board missing from discovery");
+    require(panel_ui_device_row_visible(false, false, true),
+            "Dashboard boards must retain an undiscovered saved board");
+    require(!panel_ui_device_row_visible(false, true, false),
+            "Dashboard boards must not show an unsaved discovery");
+    require(panel_ui_saved_board_visible(true, true, false,
+                                         PANEL_STATUS_NEUTRAL, false),
+            "a discovered saved board must be visible by default");
+    require(panel_ui_saved_board_visible(true, false, true,
+                                         PANEL_STATUS_HEALTHY, false),
+            "an authenticated saved board must be visible without mDNS");
+    require(!panel_ui_saved_board_visible(true, false, true,
+                                          PANEL_STATUS_WARNING, false),
+            "a reconnecting saved board must be hidden by default");
+    require(panel_ui_saved_board_visible(true, false, false,
+                                         PANEL_STATUS_NEUTRAL, true),
+            "the management override must expose offline saved boards");
+    require(!panel_ui_saved_board_visible(false, true, true,
+                                          PANEL_STATUS_HEALTHY, true),
+            "the saved-board view must never include unsaved discoveries");
+
+    require(!panel_ui_wifi_connect_enabled(PANEL_WIFI_CONNECTING),
+            "an explicit connection attempt must reject duplicate submits");
+    require(panel_ui_wifi_connect_enabled(PANEL_WIFI_RECONNECTING),
+            "automatic reconnect must allow replacement credentials");
+    require(panel_ui_wifi_connect_enabled(PANEL_WIFI_AUTH_FAILED),
+            "authentication failure must allow a corrected password");
+    require(panel_ui_wifi_keyboard_hidden(PANEL_WIFI_SETUP_PROGRESS,
+                                          PANEL_WIFI_RECONNECTING),
+            "progress reconnect must leave the change-network action visible");
+    require(!panel_ui_wifi_keyboard_hidden(PANEL_WIFI_SETUP_CREDENTIALS,
+                                           PANEL_WIFI_RECONNECTING),
+            "background reconnect must not dismiss active credential entry");
+    require(!panel_ui_wifi_keyboard_hidden(PANEL_WIFI_SETUP_CREDENTIALS,
+                                           PANEL_WIFI_AUTH_FAILED),
+            "authentication failure must expose password correction");
+    require(!panel_ui_wifi_keyboard_hidden(PANEL_WIFI_SETUP_CREDENTIALS,
+                                           PANEL_WIFI_ONLINE),
+            "background recovery must not dismiss replacement credentials");
+    require(panel_ui_wifi_keyboard_hidden(PANEL_WIFI_SETUP_PROGRESS,
+                                          PANEL_WIFI_ONLINE),
+            "confirmed progress may dismiss credential input");
+    require(!panel_ui_wifi_scan_select_enabled(0),
+            "an empty scan must not leave a stale selection enabled");
+    require(panel_ui_wifi_scan_select_enabled(1),
+            "a non-empty scan must allow selection");
+    require(panel_ui_wifi_methods_need_refresh(PANEL_WIFI_SETUP_METHODS,
+                                               false, true),
+            "starting the phone portal must refresh visible setup methods");
+    require(panel_ui_wifi_methods_need_refresh(PANEL_WIFI_SETUP_METHODS,
+                                               true, false),
+            "stopping the phone portal must hide stale setup credentials");
+    require(!panel_ui_wifi_methods_need_refresh(PANEL_WIFI_SETUP_SCAN,
+                                                false, true),
+            "portal start must not discard an active touchscreen scan page");
+    require(!panel_ui_wifi_methods_need_refresh(PANEL_WIFI_SETUP_METHODS,
+                                                true, true),
+            "unchanged portal state must not rebuild setup methods");
+    require(panel_ui_wifi_page_after_state(PANEL_WIFI_SETUP_METHODS,
+                                           PANEL_WIFI_RECONNECTING) ==
+                PANEL_WIFI_SETUP_PROGRESS,
+            "startup reconnect must show interruptible progress");
+    require(panel_ui_wifi_page_after_state(PANEL_WIFI_SETUP_PROGRESS,
+                                           PANEL_WIFI_AUTH_FAILED) ==
+                PANEL_WIFI_SETUP_CREDENTIALS,
+            "authentication failure must return to credential correction");
+    require(panel_ui_wifi_page_after_state(PANEL_WIFI_SETUP_SCAN,
+                                           PANEL_WIFI_FAILED) ==
+                PANEL_WIFI_SETUP_SCAN,
+            "scan failure must remain on the scan page for rescan");
+    require(panel_ui_wifi_page_after_state(PANEL_WIFI_SETUP_PROGRESS,
+                                           PANEL_WIFI_UNCONFIGURED) ==
+                PANEL_WIFI_SETUP_METHODS,
+            "forgotten credentials must return to setup methods");
+    require(panel_ui_wifi_change_network_page() == PANEL_WIFI_SETUP_SCAN,
+            "change network must open scan instead of manual credentials");
     return 0;
 }

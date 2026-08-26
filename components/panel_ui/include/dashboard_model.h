@@ -17,6 +17,8 @@ bool dashboard_identity_matches(const char *left_hardware_id,
                                 const char *left_stable_id,
                                 const char *right_hardware_id,
                                 const char *right_stable_id);
+bool dashboard_control_should_render(bool wifi_online,
+                                     bool session_confirmed_offline);
 
 typedef enum {
     DASHBOARD_HEALTH_LIVE,

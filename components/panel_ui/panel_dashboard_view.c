@@ -9,10 +9,27 @@
 #include "panel_ui_widgets.h"
 
 enum {
-    ENVIRONMENT_Y = 360,
+    ENVIRONMENT_Y = 354,
     ENVIRONMENT_HEIGHT = 108,
     ENVIRONMENT_VALUE_COUNT = 4,
+    HEADER_HEALTH_X = 201,
+    HEADER_HEALTH_WIDTH = 80,
+    HEADER_WIFI_X = 288,
+    HEADER_WIFI_WIDTH = 44,
+    HEADER_THEME_X = 338,
+    HEADER_THEME_WIDTH = 44,
+    HEADER_CLOCK_X = 390,
+    HEADER_CLOCK_WIDTH = 74,
 };
+
+_Static_assert(HEADER_HEALTH_X + HEADER_HEALTH_WIDTH < HEADER_WIFI_X,
+               "dashboard health and Wi-Fi header zones must not overlap");
+_Static_assert(HEADER_WIFI_X + HEADER_WIFI_WIDTH < HEADER_THEME_X,
+               "dashboard Wi-Fi and theme header zones must not overlap");
+_Static_assert(HEADER_THEME_X + HEADER_THEME_WIDTH < HEADER_CLOCK_X,
+               "dashboard theme and clock header zones must not overlap");
+_Static_assert(HEADER_CLOCK_X + HEADER_CLOCK_WIDTH <= 480,
+               "dashboard clock must fit the display");
 
 static const char *const s_environment_names[ENVIRONMENT_VALUE_COUNT] = {
     "TEMP", "HUMIDITY", "CO2", "TVOC",
@@ -45,12 +62,120 @@ static void create_header_clock(lv_obj_t *header)
     panel_clock_format(time(NULL), text);
     lv_obj_t *clock = panel_widget_label(
         header, text, panel_theme_font_body(), PANEL_COLOR_TEXT);
-    lv_obj_set_pos(clock, 399, 19);
-    lv_obj_set_width(clock, 65);
+    lv_obj_set_pos(clock, HEADER_CLOCK_X, 1);
+    lv_obj_set_width(clock, HEADER_CLOCK_WIDTH);
     lv_obj_set_style_text_align(clock, LV_TEXT_ALIGN_CENTER, 0);
 
     lv_timer_t *timer = lv_timer_create(refresh_clock, 1000, clock);
     lv_obj_add_event_cb(clock, delete_clock_timer, LV_EVENT_DELETE, timer);
+}
+
+static lv_obj_t *theme_shape(lv_obj_t *parent, lv_coord_t x, lv_coord_t y,
+                             lv_coord_t width, lv_coord_t height,
+                             lv_coord_t radius, panel_color_t color)
+{
+    lv_obj_t *shape = lv_obj_create(parent);
+    lv_obj_set_pos(shape, x, y);
+    lv_obj_set_size(shape, width, height);
+    lv_obj_set_style_radius(shape, radius, 0);
+    lv_obj_set_style_bg_color(shape, panel_theme_color(color), 0);
+    lv_obj_set_style_bg_opa(shape, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(shape, 0, 0);
+    lv_obj_set_style_pad_all(shape, 0, 0);
+    lv_obj_clear_flag(shape,
+                      LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    return shape;
+}
+
+static lv_obj_t *create_theme_button(lv_obj_t *header,
+                                     panel_color_scheme_t color_scheme,
+                                     lv_event_cb_t callback)
+{
+    lv_obj_t *button = lv_btn_create(header);
+    lv_obj_set_pos(button, HEADER_THEME_X, 0);
+    lv_obj_set_size(button, HEADER_THEME_WIDTH, 46);
+    lv_obj_set_style_pad_all(button, 0, 0);
+    lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(button, 0, 0);
+    lv_obj_set_style_shadow_width(button, 0, 0);
+    lv_obj_set_style_radius(button, 8, 0);
+    lv_obj_set_style_bg_color(
+        button, panel_theme_color(PANEL_COLOR_SURFACE_RAISED),
+        LV_STATE_PRESSED);
+    if (callback) lv_obj_add_event_cb(button, callback, LV_EVENT_CLICKED, NULL);
+
+    if (color_scheme == PANEL_COLOR_SCHEME_DARK) {
+        // A compact code-native sun matching the WebUI's "switch to Light"
+        // semantics. Keeping it as LVGL primitives avoids an unlicensed asset.
+        theme_shape(button, 16, 7, 12, 12, LV_RADIUS_CIRCLE,
+                    PANEL_COLOR_BRAND);
+        theme_shape(button, 21, -2, 2, 6, 1, PANEL_COLOR_BRAND);
+        theme_shape(button, 21, 22, 2, 6, 1, PANEL_COLOR_BRAND);
+        theme_shape(button, 7, 12, 6, 2, 1, PANEL_COLOR_BRAND);
+        theme_shape(button, 31, 12, 6, 2, 1, PANEL_COLOR_BRAND);
+        theme_shape(button, 10, 1, 4, 4, 1, PANEL_COLOR_BRAND);
+        theme_shape(button, 30, 1, 4, 4, 1, PANEL_COLOR_BRAND);
+        theme_shape(button, 10, 21, 4, 4, 1, PANEL_COLOR_BRAND);
+        theme_shape(button, 30, 21, 4, 4, 1, PANEL_COLOR_BRAND);
+    } else {
+        // A crescent moon indicates the destination theme while Light is active.
+        theme_shape(button, 11, 2, 22, 22, LV_RADIUS_CIRCLE,
+                    PANEL_COLOR_BRAND);
+        theme_shape(button, 20, -2, 20, 20, LV_RADIUS_CIRCLE,
+                    PANEL_COLOR_SURFACE);
+    }
+    return button;
+}
+
+void panel_dashboard_view_style_wifi(lv_obj_t *badge, bool online)
+{
+    if (!badge) return;
+    static const lv_point_t outer_points[] = {
+        {0, 7}, {5, 3}, {10, 1}, {14, 0}, {18, 1}, {23, 3}, {28, 7},
+    };
+    static const lv_point_t inner_points[] = {
+        {0, 5}, {4, 2}, {8, 0}, {12, 2}, {16, 5},
+    };
+    const lv_color_t color = panel_theme_color(
+        online ? PANEL_COLOR_HEALTHY : PANEL_COLOR_WARNING);
+
+    // The bundled Wi-Fi font glyph has a low baseline at 28 px and appeared to
+    // sit on the header divider on real hardware. Draw a bounded native mark so
+    // its visual geometry is independent of font metrics.
+    lv_label_set_text(badge, "");
+    lv_obj_set_style_bg_opa(badge, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(badge, 0, 0);
+    lv_obj_set_style_pad_all(badge, 0, 0);
+    lv_obj_set_size(badge, HEADER_WIFI_WIDTH, 38);
+    lv_obj_set_pos(badge, HEADER_WIFI_X, -9);
+    lv_obj_clear_flag(badge, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+
+    if (lv_obj_get_child_cnt(badge) == 0) {
+        lv_obj_t *outer = lv_line_create(badge);
+        lv_line_set_points(outer, outer_points,
+                           sizeof(outer_points) / sizeof(outer_points[0]));
+        lv_obj_set_pos(outer, 8, 3);
+        lv_obj_set_style_line_width(outer, 3, 0);
+        lv_obj_set_style_line_rounded(outer, true, 0);
+
+        lv_obj_t *inner = lv_line_create(badge);
+        lv_line_set_points(inner, inner_points,
+                           sizeof(inner_points) / sizeof(inner_points[0]));
+        lv_obj_set_pos(inner, 14, 15);
+        lv_obj_set_style_line_width(inner, 3, 0);
+        lv_obj_set_style_line_rounded(inner, true, 0);
+
+        theme_shape(badge, 19, 27, 6, 6, LV_RADIUS_CIRCLE,
+                    online ? PANEL_COLOR_HEALTHY : PANEL_COLOR_WARNING);
+    }
+
+    for (uint32_t index = 0; index < lv_obj_get_child_cnt(badge); ++index) {
+        lv_obj_t *child = lv_obj_get_child(badge, index);
+        if (lv_obj_check_type(child, &lv_line_class))
+            lv_obj_set_style_line_color(child, color, 0);
+        else
+            lv_obj_set_style_bg_color(child, color, 0);
+    }
 }
 
 static const char *visual_symbol(panel_feature_visual_t visual)
@@ -59,14 +184,31 @@ static const char *visual_symbol(panel_feature_visual_t visual)
     case PANEL_FEATURE_VISUAL_LIGHT: return LV_SYMBOL_CHARGE;
     case PANEL_FEATURE_VISUAL_GARDEN_VALVE: return LV_SYMBOL_TINT;
     case PANEL_FEATURE_VISUAL_COVER: return LV_SYMBOL_UP;
+    case PANEL_FEATURE_VISUAL_CLIMATE_SENSOR: return "";
     case PANEL_FEATURE_VISUAL_SENSOR: return LV_SYMBOL_EYE_OPEN;
     case PANEL_FEATURE_VISUAL_SWITCH:
     default: return LV_SYMBOL_POWER;
     }
 }
 
+static lv_obj_t *create_feature_icon(lv_obj_t *parent,
+                                     panel_feature_visual_t visual,
+                                     panel_color_t color)
+{
+    lv_obj_t *plate = panel_widget_icon_plate(
+        parent, visual_symbol(visual), color, 0, 0, 26);
+    if (visual != PANEL_FEATURE_VISUAL_CLIMATE_SENSOR) return plate;
+
+    // Code-native thermometer: a narrow reservoir joins a circular bulb.
+    // It avoids relying on a glyph that is absent from the pinned LVGL font.
+    theme_shape(plate, 11, 4, 4, 14, 2, color);
+    theme_shape(plate, 8, 14, 10, 10, LV_RADIUS_CIRCLE, color);
+    return plate;
+}
+
 void panel_dashboard_view_set_health(lv_obj_t *badge,
-                                     dashboard_health_t health)
+                                     dashboard_health_t health,
+                                     bool has_hidden_offline)
 {
     if (!badge) return;
     panel_color_t color = PANEL_COLOR_MUTED;
@@ -77,16 +219,22 @@ void panel_dashboard_view_set_health(lv_obj_t *badge,
     // The affected tile carries a compact refresh icon and the management
     // screens retain the exact session state. Reserve this badge for a real
     // panel-wide failure so a transient SSE recovery cannot dominate the UI.
-    if (health == DASHBOARD_HEALTH_LIVE ||
-        health == DASHBOARD_HEALTH_PARTIAL) {
+    if (!has_hidden_offline &&
+        (health == DASHBOARD_HEALTH_LIVE ||
+         health == DASHBOARD_HEALTH_PARTIAL)) {
         lv_obj_add_flag(badge, LV_OBJ_FLAG_HIDDEN);
         return;
     }
     lv_obj_clear_flag(badge, LV_OBJ_FLAG_HIDDEN);
-    lv_label_set_text(badge, health == DASHBOARD_HEALTH_ERROR
-                                 ? "ERROR"
-                                 : "OFFLINE");
+    lv_label_set_text(badge,
+                      health == DASHBOARD_HEALTH_ERROR ? "ERROR" : "OFFLINE");
+    if (health != DASHBOARD_HEALTH_ERROR && has_hidden_offline)
+        color = PANEL_COLOR_MUTED;
     panel_theme_style_badge(badge, color);
+    // The shared badge padding is intentionally generous, but this compact
+    // header zone must also fit the seven-character OFFLINE state. Keep the
+    // status on one line without changing badges elsewhere in the UI.
+    lv_obj_set_style_pad_hor(badge, 4, 0);
 }
 
 void panel_dashboard_view_set_tile_enabled(
@@ -106,21 +254,27 @@ void panel_dashboard_view_update_tile(
     if (!handles) return;
     if (handles->state) {
         lv_label_set_text(handles->state, action);
-        lv_obj_set_style_text_color(handles->state, lv_color_hex(color), 0);
+        lv_obj_set_style_text_color(handles->state, panel_theme_color(color), 0);
     }
     if (handles->icon)
-        lv_obj_set_style_text_color(handles->icon, lv_color_hex(color), 0);
+        lv_obj_set_style_text_color(
+            handles->icon,
+            panel_theme_color(is_on && !exceptional
+                                  ? PANEL_COLOR_ON_ACCENT
+                                  : color), 0);
     if (handles->card) {
         lv_obj_set_style_bg_color(
             handles->card,
-            lv_color_hex(is_on ? PANEL_COLOR_ON_SURFACE
+            panel_theme_color(is_on ? PANEL_COLOR_ON_SURFACE
                                : PANEL_COLOR_SURFACE), 0);
         lv_obj_set_style_border_color(
             handles->card,
-            lv_color_hex(exceptional
+            panel_theme_color(exceptional
                              ? color
-                             : (is_on ? PANEL_COLOR_BRAND
+                             : (is_on ? PANEL_COLOR_ON_ACCENT
                                       : PANEL_COLOR_DIVIDER)), 0);
+        lv_obj_set_style_border_width(handles->card,
+                                      is_on && !exceptional ? 2 : 1, 0);
     }
 }
 
@@ -163,16 +317,16 @@ void panel_dashboard_view_update_climate(
                     fallback && fallback[0] ? fallback : "Waiting for data");
     if (handles->state) {
         lv_label_set_text(handles->state, text);
-        lv_obj_set_style_text_color(handles->state, lv_color_hex(color), 0);
+        lv_obj_set_style_text_color(handles->state, panel_theme_color(color), 0);
     }
     if (handles->icon)
-        lv_obj_set_style_text_color(handles->icon, lv_color_hex(color), 0);
+        lv_obj_set_style_text_color(handles->icon, panel_theme_color(color), 0);
     if (handles->card) {
         lv_obj_set_style_bg_color(handles->card,
-                                  lv_color_hex(PANEL_COLOR_SURFACE), 0);
+                                  panel_theme_color(PANEL_COLOR_SURFACE), 0);
         lv_obj_set_style_border_color(
             handles->card,
-            lv_color_hex(exceptional ? color : PANEL_COLOR_DIVIDER), 0);
+            panel_theme_color(exceptional ? color : PANEL_COLOR_DIVIDER), 0);
     }
 }
 
@@ -200,7 +354,7 @@ void panel_dashboard_view_set_environment(
                           any_stale ? "STALE" : "LOCAL");
         lv_obj_set_style_text_color(
             handles->status,
-            lv_color_hex(any_stale ? PANEL_COLOR_WARNING
+            panel_theme_color(any_stale ? PANEL_COLOR_WARNING
                                    : PANEL_COLOR_HEALTHY), 0);
     }
     for (size_t index = 0; index < ENVIRONMENT_VALUE_COUNT; ++index) {
@@ -214,7 +368,7 @@ void panel_dashboard_view_set_environment(
         lv_label_set_text(handles->values[index], text);
         lv_obj_set_style_text_color(
             handles->values[index],
-            lv_color_hex(environment->stale[index]
+            panel_theme_color(environment->stale[index]
                              ? PANEL_COLOR_MUTED
                              : s_environment_colors[index]), 0);
     }
@@ -222,12 +376,14 @@ void panel_dashboard_view_set_environment(
 
 void panel_dashboard_view_create(
     bool wifi_online, const panel_dashboard_tile_t *tiles, size_t tile_count,
-    lv_event_cb_t settings_callback, lv_event_cb_t tile_callback,
+    panel_color_scheme_t color_scheme,
+    lv_event_cb_t settings_callback, lv_event_cb_t theme_callback,
+    lv_event_cb_t tile_callback, lv_event_cb_t tile_long_press_callback,
     panel_dashboard_tile_handles_t *handles, lv_obj_t **wifi_badge,
-    lv_obj_t **health_badge,
+    lv_obj_t **health_badge, lv_obj_t **theme_button,
     panel_dashboard_environment_handles_t *environment_handles)
 {
-    const dashboard_layout_t layout = dashboard_layout_for_count(tile_count);
+    const dashboard_layout_t layout = dashboard_layout_for_count(9);
     lv_obj_t *screen = lv_scr_act();
     panel_theme_apply_screen(screen);
     lv_obj_t *header = panel_widget_header(
@@ -236,23 +392,32 @@ void panel_dashboard_view_create(
         true, LV_SYMBOL_LIST, settings_callback, wifi_badge);
 
     create_header_clock(header);
+    if (theme_button)
+        *theme_button = create_theme_button(header, color_scheme,
+                                            theme_callback);
 
-    if (wifi_badge && *wifi_badge)
-        lv_obj_align(*wifi_badge, LV_ALIGN_RIGHT_MID, -88, 0);
+    if (wifi_badge && *wifi_badge) {
+        panel_dashboard_view_style_wifi(*wifi_badge, wifi_online);
+    }
 
     *health_badge = panel_widget_label(header, "LIVE",
                                        panel_theme_font_caption(),
                                        PANEL_COLOR_HEALTHY);
     panel_theme_style_badge(*health_badge, PANEL_COLOR_HEALTHY);
-    lv_obj_set_pos(*health_badge, 211, 14);
-    lv_obj_set_width(*health_badge, 84);
+    lv_obj_set_pos(*health_badge, HEADER_HEALTH_X, -4);
+    lv_obj_set_width(*health_badge, HEADER_HEALTH_WIDTH);
+    lv_label_set_long_mode(*health_badge, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_pad_hor(*health_badge, 4, 0);
+    lv_obj_set_style_text_align(*health_badge, LV_TEXT_ALIGN_CENTER, 0);
 
     for (size_t index = 0; index < tile_count; ++index) {
+        if (tiles[index].slot == 0 || tiles[index].slot > 9) continue;
         const bool is_on = tiles[index].is_on;
         const uint32_t state_color =
             is_on ? PANEL_COLOR_BRAND : PANEL_COLOR_MUTED;
-        const uint8_t column = index % layout.columns;
-        const uint8_t row = index / layout.columns;
+        const size_t position = tiles[index].slot - 1;
+        const uint8_t column = position % layout.columns;
+        const uint8_t row = position / layout.columns;
         panel_dashboard_tile_handles_t *tile_handles = &handles[index];
 
         tile_handles->card = lv_obj_create(screen);
@@ -267,21 +432,27 @@ void panel_dashboard_view_create(
         panel_theme_style_surface(tile_handles->card, false);
         lv_obj_set_style_pad_all(tile_handles->card, 8, 0);
         lv_obj_clear_flag(tile_handles->card, LV_OBJ_FLAG_SCROLLABLE);
-        if (tiles[index].interactive) {
+        if (tiles[index].interactive || tile_long_press_callback) {
             lv_obj_add_flag(tile_handles->card, LV_OBJ_FLAG_CLICKABLE);
+        }
+        if (tiles[index].interactive) {
             lv_obj_set_style_bg_color(tile_handles->card,
-                                      lv_color_hex(PANEL_COLOR_SURFACE_RAISED),
+                                      panel_theme_color(PANEL_COLOR_SURFACE_RAISED),
                                       LV_STATE_PRESSED);
             lv_obj_add_event_cb(tile_handles->card, tile_callback,
                                 LV_EVENT_CLICKED,
                                 tiles[index].event_user_data);
-        } else {
+        } else if (!tile_long_press_callback) {
             lv_obj_clear_flag(tile_handles->card, LV_OBJ_FLAG_CLICKABLE);
         }
+        if (tile_long_press_callback)
+            lv_obj_add_event_cb(tile_handles->card, tile_long_press_callback,
+                                LV_EVENT_LONG_PRESSED,
+                                tiles[index].event_user_data);
 
-        tile_handles->icon = panel_widget_icon_plate(
-            tile_handles->card, visual_symbol(tiles[index].visual),
-            state_color, 0, 0, 26);
+        tile_handles->icon = create_feature_icon(
+            tile_handles->card, tiles[index].visual,
+            (panel_color_t)state_color);
 
         tile_handles->reconnect_icon = panel_widget_label(
             tile_handles->card, LV_SYMBOL_REFRESH,

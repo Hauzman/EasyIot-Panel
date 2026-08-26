@@ -16,6 +16,54 @@ set_target_properties(wifi_policy_test PROPERTIES
 
 add_test(NAME wifi_policy COMMAND wifi_policy_test)
 
+add_executable(panel_portal_form_test
+    test_panel_portal_form.cpp
+    ../../components/panel_portal/panel_portal_form.c)
+target_include_directories(panel_portal_form_test PRIVATE
+    ../../components/panel_portal/include)
+target_compile_options(panel_portal_form_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_portal_form_test PROPERTIES
+    C_STANDARD 11
+    CXX_STANDARD 17)
+add_test(NAME panel_portal_form COMMAND panel_portal_form_test)
+
+add_executable(panel_portal_html_test
+    test_panel_portal_html.cpp
+    ../../components/panel_portal/panel_portal_html.c)
+target_include_directories(panel_portal_html_test PRIVATE
+    ../../components/panel_portal/include)
+target_compile_options(panel_portal_html_test PRIVATE
+    -Wall -Wextra -Werror)
+set_target_properties(panel_portal_html_test PROPERTIES
+    C_STANDARD 11
+    CXX_STANDARD 17)
+add_test(NAME panel_portal_html COMMAND panel_portal_html_test)
+
+add_executable(panel_portal_dns_test
+    test_panel_portal_dns.cpp
+    ../../components/panel_portal/panel_portal_dns.c)
+target_include_directories(panel_portal_dns_test PRIVATE
+    ../../components/panel_portal/include)
+target_compile_options(panel_portal_dns_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_portal_dns_test PROPERTIES
+    C_STANDARD 11
+    CXX_STANDARD 17)
+add_test(NAME panel_portal_dns COMMAND panel_portal_dns_test)
+
+add_executable(panel_portal_access_test
+    test_panel_portal_access.cpp
+    ../../components/panel_portal/panel_portal_access.c)
+target_include_directories(panel_portal_access_test PRIVATE
+    ../../components/panel_portal/include)
+target_compile_options(panel_portal_access_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_portal_access_test PROPERTIES
+    C_STANDARD 11
+    CXX_STANDARD 17)
+add_test(NAME panel_portal_access COMMAND panel_portal_access_test)
+
 set(IDF_PATH "$ENV{IDF_PATH}" CACHE PATH "ESP-IDF source directory")
 if(NOT EXISTS "${IDF_PATH}/components/json/cJSON/cJSON.c")
     message(FATAL_ERROR "Set IDF_PATH to the ESP-IDF 5.1.x source directory")
@@ -23,6 +71,7 @@ endif()
 add_executable(easyiot_protocol_test
     test_easyiot_protocol.cpp
     ../../components/easyiot_protocol/easyiot_protocol.c
+    ../../components/easyiot_protocol/easyiot_feature.c
     ${IDF_PATH}/components/json/cJSON/cJSON.c)
 target_include_directories(easyiot_protocol_test PRIVATE
     ../../components/easyiot_protocol/include
@@ -80,6 +129,7 @@ add_executable(dashboard_model_test
     test_dashboard_model.cpp
     ../../components/panel_ui/dashboard_model.c
     ../../components/easyiot_protocol/easyiot_protocol.c
+    ../../components/easyiot_protocol/easyiot_feature.c
     ${IDF_PATH}/components/json/cJSON/cJSON.c)
 target_include_directories(dashboard_model_test PRIVATE
     ../../components/panel_ui/include
@@ -92,7 +142,8 @@ add_test(NAME dashboard_model COMMAND dashboard_model_test)
 
 add_executable(panel_feature_visual_test
     test_panel_feature_visual.cpp
-    ../../components/panel_ui/panel_feature_visual.c)
+    ../../components/panel_ui/panel_feature_visual.c
+    ../../components/easyiot_protocol/easyiot_feature.c)
 target_include_directories(panel_feature_visual_test PRIVATE
     ../../components/panel_ui/include
     ../../components/easyiot_protocol/include)
@@ -123,22 +174,74 @@ set_target_properties(panel_clock_test PROPERTIES
     C_STANDARD 11 CXX_STANDARD 17)
 add_test(NAME panel_clock COMMAND panel_clock_test)
 
+add_executable(panel_timezone_test
+    test_panel_timezone.cpp
+    ../../components/panel_time/panel_timezone.c)
+target_include_directories(panel_timezone_test PRIVATE
+    ../../components/panel_time/include)
+target_compile_options(panel_timezone_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_timezone_test PROPERTIES
+    C_STANDARD 11 CXX_STANDARD 17)
+add_test(NAME panel_timezone COMMAND panel_timezone_test)
+
 add_executable(panel_ui_policy_test
     test_panel_ui_policy.cpp
     ../../components/panel_ui/panel_ui_policy.c)
 target_include_directories(panel_ui_policy_test PRIVATE
     ../../components/panel_ui/include
-    ../../components/easyiot_session/include)
+    ../../components/easyiot_session/include
+    ../../components/panel_wifi/include)
 target_compile_options(panel_ui_policy_test PRIVATE
     -Wall -Wextra -Werror -Wpedantic)
 set_target_properties(panel_ui_policy_test PROPERTIES C_STANDARD 11 CXX_STANDARD 17)
 add_test(NAME panel_ui_policy COMMAND panel_ui_policy_test)
 
+add_executable(panel_device_metadata_test
+    test_panel_device_metadata.cpp
+    ../../components/panel_ui/panel_device_metadata.c)
+target_include_directories(panel_device_metadata_test PRIVATE
+    ../../components/panel_ui/include)
+target_compile_options(panel_device_metadata_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_device_metadata_test PROPERTIES
+    C_STANDARD 11 CXX_STANDARD 17)
+add_test(NAME panel_device_metadata COMMAND panel_device_metadata_test)
+
+add_executable(panel_theme_palette_test
+    test_panel_theme_palette.cpp
+    ../../components/panel_ui/panel_theme_palette.c)
+target_include_directories(panel_theme_palette_test PRIVATE
+    ../../components/panel_ui/include
+    ../../components/panel_storage/include
+    ../../components/panel_time/include)
+target_compile_options(panel_theme_palette_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_theme_palette_test PROPERTIES
+    C_STANDARD 11 CXX_STANDARD 17)
+add_test(NAME panel_theme_palette COMMAND panel_theme_palette_test)
+
+add_executable(device_registry_migration_test
+    test_device_registry_migration.cpp
+    ../../components/panel_storage/device_registry_migration.c)
+target_include_directories(device_registry_migration_test PRIVATE
+    ../../components/panel_storage
+    ../../components/panel_storage/include
+    ../../components/panel_time/include
+    ../../components/easyiot_protocol/include)
+target_compile_options(device_registry_migration_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(device_registry_migration_test PROPERTIES
+    C_STANDARD 11 CXX_STANDARD 17)
+add_test(NAME device_registry_migration COMMAND device_registry_migration_test)
+
 add_executable(dashboard_registry_test
     test_dashboard_registry.cpp
-    ../../components/panel_storage/dashboard_registry.c)
+    ../../components/panel_storage/dashboard_registry.c
+    ../../components/easyiot_protocol/easyiot_feature.c)
 target_include_directories(dashboard_registry_test PRIVATE
     ../../components/panel_storage/include
+    ../../components/panel_time/include
     ../../components/easyiot_protocol/include
     ../../components/easyiot_session/include)
 target_compile_options(dashboard_registry_test PRIVATE

@@ -1,8 +1,36 @@
 #include "panel_theme.h"
 
+static panel_color_scheme_t s_scheme = PANEL_COLOR_SCHEME_DARK;
+
+void panel_theme_set_color_scheme(panel_color_scheme_t scheme)
+{
+    if (panel_color_scheme_valid(scheme)) s_scheme = scheme;
+}
+
+panel_color_scheme_t panel_theme_color_scheme(void)
+{
+    return s_scheme;
+}
+
+uint32_t panel_theme_color_hex(uint32_t dark_color)
+{
+    return panel_theme_palette_color(s_scheme, dark_color);
+}
+
+lv_color_t panel_theme_color(uint32_t dark_color)
+{
+    return lv_color_hex(panel_theme_color_hex(dark_color));
+}
+
+lv_color_t panel_theme_color_for_scheme(panel_color_scheme_t scheme,
+                                        uint32_t dark_color)
+{
+    return lv_color_hex(panel_theme_palette_color(scheme, dark_color));
+}
+
 static lv_color_t color(panel_color_t value)
 {
-    return lv_color_hex((uint32_t)value);
+    return panel_theme_color((uint32_t)value);
 }
 
 void panel_theme_apply_screen(lv_obj_t *screen)
