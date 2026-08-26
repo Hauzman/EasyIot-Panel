@@ -103,6 +103,10 @@ VS Code exposes the same actions through **Terminal → Run Task**, with
 paths live in the Git-ignored `panel.local.mk`; use `panel.local.mk.example` when
 setting up another Mac. Flash and monitor targets reject `/dev/cu.usbmodem*`
 because those are the SenseCAP RP2040 interfaces, not the panel ESP32-S3.
+The workspace deliberately disables generic CMake Tools configuration: invoking
+CMake directly does not load the pinned ESP-IDF environment and fails at
+`$ENV{IDF_PATH}/tools/cmake/project.cmake`. Use `Cmd+Shift+B` or the named tasks
+instead. A panel does not need to be connected for Build, Test, or Check.
 
 The equivalent raw ESP-IDF commands remain:
 
