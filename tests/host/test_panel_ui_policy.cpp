@@ -144,6 +144,42 @@ int main()
     require(!panel_ui_saved_board_visible(false, true, true,
                                           PANEL_STATUS_HEALTHY, true),
             "the saved-board view must never include unsaved discoveries");
+    require(panel_ui_login_event_matches("board-a", "board-a",
+                                         EASYIOT_SESSION_CONFIG_READY, false),
+            "the selected board's foreground event must update login");
+    require(!panel_ui_login_event_matches("board-a", "board-b",
+                                          EASYIOT_SESSION_CONFIG_READY, false),
+            "another board must not update the selected login view");
+    require(!panel_ui_login_event_matches("board-a", "",
+                                          EASYIOT_SESSION_AUTHENTICATING, false),
+            "an unidentified event must not impersonate a selected board");
+    require(panel_ui_login_event_matches("", "verified-board",
+                                         EASYIOT_SESSION_CONFIG_READY, false),
+            "manual endpoint login must accept its foreground verified identity");
+    require(panel_ui_login_event_matches("", "",
+                                         EASYIOT_SESSION_AUTHENTICATING, false),
+            "manual endpoint login must accept unidentified foreground progress");
+    require(!panel_ui_login_event_matches("", "another-board",
+                                          EASYIOT_SESSION_LIVE_RECONNECTING,
+                                          false),
+            "an identified live session must not alter manual endpoint login");
+    require(!panel_ui_login_event_matches("", "restored-board",
+                                          EASYIOT_SESSION_CONFIG_READY, true),
+            "automatic restore must not impersonate a manual endpoint login");
+    require(!panel_ui_login_event_matches(nullptr, "board-a",
+                                          EASYIOT_SESSION_CONFIG_READY, false) &&
+                !panel_ui_login_event_matches("board-a", nullptr,
+                                              EASYIOT_SESSION_CONFIG_READY,
+                                              false),
+            "missing login identity inputs must fail closed");
+    require(panel_ui_config_opens_feature_selection(false, false, 1),
+            "foreground config must open dashboard feature selection");
+    require(!panel_ui_config_opens_feature_selection(false, true, 1),
+            "automatic restore must never open feature selection");
+    require(!panel_ui_config_opens_feature_selection(true, false, 1),
+            "metadata refresh must never open feature selection");
+    require(!panel_ui_config_opens_feature_selection(false, false, 0),
+            "a board without supported features cannot open selection");
 
     require(!panel_ui_wifi_connect_enabled(PANEL_WIFI_CONNECTING),
             "an explicit connection attempt must reject duplicate submits");

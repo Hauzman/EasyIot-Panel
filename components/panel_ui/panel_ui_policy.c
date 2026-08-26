@@ -1,6 +1,7 @@
 #include "panel_ui_policy.h"
 
 #include <stdio.h>
+#include <string.h>
 
 bool panel_ui_parse_port(const char *text, uint16_t *port)
 {
@@ -143,6 +144,32 @@ bool panel_ui_saved_board_visible(bool saved, bool discovered,
     if (show_offline_saved) return true;
     return discovered ||
            (session_known && session_role == PANEL_STATUS_HEALTHY);
+}
+
+bool panel_ui_login_event_matches(const char *selected_hardware_id,
+                                  const char *event_hardware_id,
+                                  easyiot_session_state_t state,
+                                  bool automatic_restore)
+{
+    if (!selected_hardware_id || !event_hardware_id) return false;
+
+    /* A discovered/saved board has a stable identity before login, so only its
+     * events may alter that login view. A manual endpoint has no verified
+     * identity until /config returns; accept only the foreground request and
+     * never let an automatic dashboard restore impersonate it. */
+    if (selected_hardware_id[0])
+        return event_hardware_id[0] &&
+               strcmp(selected_hardware_id, event_hardware_id) == 0;
+    return !automatic_restore &&
+           (!event_hardware_id[0] || state == EASYIOT_SESSION_CONFIG_READY);
+}
+
+bool panel_ui_config_opens_feature_selection(bool metadata_refresh,
+                                             bool automatic_restore,
+                                             size_t dashboard_feature_count)
+{
+    return !metadata_refresh && !automatic_restore &&
+           dashboard_feature_count > 0;
 }
 
 bool panel_ui_wifi_connect_enabled(panel_wifi_state_t state)

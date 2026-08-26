@@ -1363,7 +1363,12 @@ void panel_ui_show_device_features(const char *hardware_id,
                                    bool selection_configured,
                                    size_t selection_limit)
 {
-    if (!hardware_id || !hardware_id[0] || !features) return;
+    if (!hardware_id || !hardware_id[0] || !features ||
+        s_view != VIEW_DEVICE_LOGIN ||
+        !panel_ui_login_event_matches(s_selected_device.hardware_id,
+                                      hardware_id,
+                                      EASYIOT_SESSION_CONFIG_READY, false))
+        return;
     (void)selection_configured;
     strlcpy(s_feature_device_id, hardware_id, sizeof(s_feature_device_id));
     s_feature_option_count = dashboard_collect_supported_features(
@@ -2108,7 +2113,12 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
         refresh_actuator_interactivity();
         return;
     }
-    if (s_view != VIEW_DEVICE_LOGIN || !s_status_detail) return;
+    if (s_view != VIEW_DEVICE_LOGIN || !s_status_detail ||
+        !panel_ui_login_event_matches(s_selected_device.hardware_id,
+                                      event->hardware_id,
+                                      event->state,
+                                      event->automatic_restore))
+        return;
     uint32_t color = COLOR_ERROR;
     const char *badge = "ERROR";
     if (event->state == EASYIOT_SESSION_AUTHENTICATING) {

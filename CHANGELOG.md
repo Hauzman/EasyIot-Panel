@@ -8,6 +8,15 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Prevented background session restoration from changing or dismissing an
+  unrelated board-login flow. Login status now accepts only events for the
+  selected authenticated hardware ID; a manual endpoint accepts only foreground
+  results until `/config` establishes its identity. Automatic restores and
+  metadata refreshes update the cached dashboard in place without navigating,
+  while a foreground login still opens that board's feature selector. Pure
+  policy tests cover matching, mismatched, unidentified, manual, restored, and
+  metadata-refresh cases.
+
 - Fixed a D1Pro `LoadProhibited` panic when touching Host or Port on the manual
   Add board screen. Serial backtrace proved the shared input callback attempted
   to update a null header badge because that view did not register its created

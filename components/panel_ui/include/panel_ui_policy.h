@@ -43,6 +43,13 @@ bool panel_ui_saved_board_visible(bool saved, bool discovered,
                                   bool session_known,
                                   panel_status_role_t session_role,
                                   bool show_offline_saved);
+bool panel_ui_login_event_matches(const char *selected_hardware_id,
+                                  const char *event_hardware_id,
+                                  easyiot_session_state_t state,
+                                  bool automatic_restore);
+bool panel_ui_config_opens_feature_selection(bool metadata_refresh,
+                                             bool automatic_restore,
+                                             size_t dashboard_feature_count);
 bool panel_ui_wifi_connect_enabled(panel_wifi_state_t state);
 bool panel_ui_wifi_keyboard_hidden(panel_wifi_setup_page_t page,
                                    panel_wifi_state_t state);

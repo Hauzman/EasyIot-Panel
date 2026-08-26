@@ -57,7 +57,9 @@
    when Host/Port first received focus; the view now registers its badge and the
    shared input callback fails safely when no badge exists. Repeat Host/Port entry,
    Continue, and a real-device connection on hardware before closing the complete
-   manual-route acceptance gate.
+   manual-route acceptance gate. Background restored sessions are now prevented
+   from impersonating or dismissing this foreground login; exercise that overlap
+   with at least one saved dashboard board active during the manual test.
 7. [ ] Add a deliberate way to return to Wi-Fi setup without accidental credential
    deletion. Settings already provides the deliberate Wi-Fi route, and forgetting
    the network now requires an explicit warning/confirmation; keep open until the

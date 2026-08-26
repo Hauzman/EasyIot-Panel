@@ -151,6 +151,20 @@ static void publish(const char *id, easyiot_session_state_t state,
     publish_event(&event);
 }
 
+static void publish_config(const easyiot_session_request_t *request,
+                           const char *id, easyiot_session_state_t state,
+                           const char *detail)
+{
+    easyiot_session_event_t event = {
+        .state = state,
+        .automatic_restore = request && request->automatic_restore,
+    };
+    set_hardware_id(&event, id);
+    if (detail) strlcpy(event.detail, detail, sizeof(event.detail));
+    record_diagnostics(state);
+    publish_event(&event);
+}
+
 static size_t dashboard_feature_count(const easyiot_config_t *config)
 {
     size_t count = 0;
@@ -561,21 +575,21 @@ static easyiot_session_state_t fetch_config(
 
 static void process_config(easyiot_session_request_t *request)
 {
-    publish(request->advertised_hardware_id, EASYIOT_SESSION_AUTHENTICATING,
-            "Authenticating", 0, 0);
+    publish_config(request, request->advertised_hardware_id,
+                   EASYIOT_SESSION_AUTHENTICATING, "Authenticating");
     const char *detail = NULL;
     easyiot_session_state_t state =
         fetch_config(request, &s_parsed_config, &detail);
     if (state != EASYIOT_SESSION_CONFIG_READY) {
-        publish(request->advertised_hardware_id, state, detail, 0, 0);
+        publish_config(request, request->advertised_hardware_id, state, detail);
         return;
     }
     size_t controls = 0;
     for (size_t i = 0; i < s_parsed_config.feature_count; ++i)
         if (s_parsed_config.features[i].milestone_binary_control) ++controls;
     if (install_session(request, &s_parsed_config) < 0) {
-        publish(s_parsed_config.chip_id, EASYIOT_SESSION_BUSY,
-                "Eight active-device limit reached", 0, 0);
+        publish_config(request, s_parsed_config.chip_id, EASYIOT_SESSION_BUSY,
+                       "Eight active-device limit reached");
         return;
     }
     easyiot_session_event_t event = {

@@ -17,6 +17,7 @@
 #include "panel_storage.h"
 #include "panel_time.h"
 #include "panel_ui.h"
+#include "panel_ui_policy.h"
 #include "panel_wifi.h"
 #include "easyiot_discovery.h"
 #include "easyiot_session.h"
@@ -956,6 +957,9 @@ void session_event_task(void *)
         panel_platform_lock();
         panel_ui_apply_session_event(&rendered_event);
         if (config_loaded) {
+            const bool foreground_feature_selection =
+                panel_ui_config_opens_feature_selection(
+                    metadata_refresh, restored, dashboard_feature_count);
             if (dashboard_profile_saved)
                 panel_ui_set_dashboard_available(
                     dashboard_snapshot.count > 0);
@@ -977,15 +981,18 @@ void session_event_task(void *)
                             chosen[chosen_count++] =
                                 dashboard_features[feature];
                 }
-                if (metadata_refresh)
+                // Restored/background sessions may refresh the dashboard model,
+                // but must not pull the user out of an active setup or settings
+                // screen. Only an explicit foreground login may navigate.
+                if (metadata_refresh || restored ||
+                    foreground_feature_selection)
                     panel_ui_refresh_dashboard(event.hardware_id, chosen,
                                                chosen_count);
                 else
                     panel_ui_merge_dashboard(event.hardware_id, chosen,
                                              chosen_count);
             }
-            if (!metadata_refresh && !restored &&
-                dashboard_feature_count > 0) {
+            if (foreground_feature_selection) {
                 size_t other_controls = 0;
                 for (size_t item = 0; item < dashboard_snapshot.count;
                      ++item)
