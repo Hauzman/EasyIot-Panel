@@ -47,6 +47,19 @@ class ExportPanelFirmwareTests(unittest.TestCase):
         self.assertEqual(merged[0x10000:0x10000 + 512],
                          outputs[0].read_bytes())
 
+    def test_normal_firmware_export_has_no_test_label(self) -> None:
+        destination = self.root / "release" / "firmware"
+        outputs = publish(root=self.root, build_dir=self.build,
+                          destination=destination, channel="firmware",
+                          version=self.version, source_state="modified",
+                          build_date="2026-08-26")
+        self.assertEqual(len(outputs), 1)
+        self.assertEqual(outputs[0].name,
+                         "ONOFRE_EASYIOT_PANEL_1.2.3+7_2026-08-26.bin")
+        info, entries = verify(destination)
+        self.assertEqual(info["Channel"], "firmware")
+        self.assertEqual(set(entries), {outputs[0].name})
+
     def test_candidate_rejects_modified_source(self) -> None:
         with self.assertRaisesRegex(ValueError, "clean Git working tree"):
             publish(root=self.root, build_dir=self.build,

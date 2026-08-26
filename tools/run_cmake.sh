@@ -72,12 +72,53 @@ fi
 # retaining all compiler warnings and fatal configuration errors. Append an
 # empty desktop build type so a variant cached by CMake Tools cannot override
 # the ESP-IDF sdkconfig. Version/capability probes and build commands must pass
-# through byte-for-byte.
+# through byte-for-byte. A successful canonical `--build ... --target all`
+# invocation also refreshes the Git-ignored firmware export so VS Code's normal
+# CMake Build button produces the same packaged artifacts as `make build`.
 case " ${*} " in
     *" -S "*)
         exec "$native_cmake" -Wno-dev "$@" -DCMAKE_BUILD_TYPE:STRING=
         ;;
-    *)
-        exec "$native_cmake" "$@"
-        ;;
 esac
+
+is_build=false
+build_dir=
+target=all
+expect_build_dir=false
+expect_target=false
+for argument in "$@"; do
+    if [ "$expect_build_dir" = true ]; then
+        build_dir=$argument
+        expect_build_dir=false
+        continue
+    fi
+    if [ "$expect_target" = true ]; then
+        target=$argument
+        expect_target=false
+        continue
+    fi
+    case "$argument" in
+        --build)
+            is_build=true
+            expect_build_dir=true
+            ;;
+        --target)
+            expect_target=true
+            ;;
+        --target=*)
+            target=${argument#--target=}
+            ;;
+    esac
+done
+
+"$native_cmake" "$@"
+
+if [ "$is_build" = true ] && [ "$target" = all ] && [ -n "$build_dir" ] &&
+   [ -d "$build_dir" ]; then
+    canonical_build=$(CDPATH= cd -- "$build_dir" && pwd)
+    if [ "$canonical_build" = "$project_dir/build" ]; then
+        "$host_python" "$project_dir/tools/export_panel_firmware.py" publish \
+            --channel firmware --root "$project_dir" \
+            --build-dir "$canonical_build"
+    fi
+fi

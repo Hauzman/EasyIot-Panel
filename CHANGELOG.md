@@ -8,6 +8,14 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Normal Makefile and VS Code CMake builds now automatically refresh the
+  Git-ignored, versioned/date-stamped `release/firmware/` package after a
+  successful canonical full build. The normal package contains one complete image
+  named `ONOFRE_EASYIOT_PANEL_<version>_<date>.bin`, without test or `_full`
+  labels.
+  Configure probes, partial or failed builds, and alternate build directories
+  cannot replace the export.
+
 - Prevented background session restoration from changing or dismissing an
   unrelated board-login flow. Login status now accepts only events for the
   selected authenticated hardware ID; a manual endpoint accepts only foreground

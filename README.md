@@ -139,7 +139,14 @@ On a new Apple Silicon setup, configure `IDF_PATH` and `IDF_PYTHON_ENV_PATH` in
 `panel.local.mk`, then run `make setup-python` once. This creates a separate native
 environment without replacing an Intel environment used by another project.
 
-Local firmware exports are separate from the normal `build/` directory:
+Every successful normal `make build` or VS Code CMake **Build** refreshes the
+versioned, dated artifacts in the separate Git-ignored `release/firmware/`
+directory. Configure probes, partial targets, failed builds, and alternate build
+directories do not replace those artifacts. Normal output names intentionally
+follow the EasyIot convention—`ONOFRE_EASYIOT_PANEL_<version>_<date>.bin` for the
+single complete image—and have no `TEST` or `_full` label. To run the complete
+metadata and host test gate and create an explicitly labelled technical test
+export, use:
 
 ```sh
 make export-test

@@ -12,7 +12,7 @@ IDF_PYTHON_ENV_PATH ?=
 STATUS := tools/panel_terminal.sh
 IDF_RUN := tools/run_idf.sh
 
-.PHONY: help setup setup-python configure reconfigure build test metadata check size menuconfig \
+.PHONY: help setup setup-python configure reconfigure build build-firmware test metadata check size menuconfig \
 	flash-d1pro flash-d1l monitor-d1pro monitor-d1l \
 	flash-monitor-d1pro flash-monitor-d1l export-test export-candidate \
 	verify-test-export verify-candidate-export
@@ -22,7 +22,7 @@ help:
 	@echo "  make setup                 Initialize pinned Git submodules"
 	@echo "  make setup-python          Install the native ESP-IDF Python environment"
 	@echo "  make configure             Select the ESP32-S3 target"
-	@echo "  make build                 Build firmware with ESP-IDF"
+	@echo "  make build                 Build firmware and refresh test export"
 	@echo "  make test                  Run all host tests"
 	@echo "  make metadata              Validate milestone version consistency"
 	@echo "  make check                 Validate metadata, test, then build"
@@ -66,7 +66,11 @@ reconfigure: check-idf
 		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) reconfigure
 	@$(STATUS) success "Build files refreshed"
 
-build: check-idf
+build: build-firmware
+	@$(STATUS) begin EXPORT "Refresh versioned normal firmware images"
+	@"$(HOST_PYTHON)" tools/export_panel_firmware.py publish --channel firmware
+
+build-firmware: check-idf
 	@$(STATUS) begin BUILD "D1L / D1Pro application image"
 	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
 		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) build
@@ -88,7 +92,7 @@ metadata:
 	@"$(HOST_PYTHON)" tools/generate_light_logo.py --check
 	@$(STATUS) success "Project metadata is consistent"
 
-check: metadata test build
+check: metadata test build-firmware
 
 export-test: check
 	@$(STATUS) begin EXPORT "Versioned test firmware images"

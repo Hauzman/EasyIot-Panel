@@ -66,8 +66,8 @@ def validate_destination(destination: Path) -> None:
 
 def publish(*, root: Path, build_dir: Path, destination: Path, channel: str,
             version: str, source_state: str, build_date: str) -> list[Path]:
-    if channel not in {"test", "candidate"}:
-        raise ValueError("channel must be test or candidate")
+    if channel not in {"firmware", "test", "candidate"}:
+        raise ValueError("channel must be firmware, test, or candidate")
     if channel == "candidate" and source_state != "clean":
         raise ValueError("candidate export requires a clean Git working tree")
     if len(build_date) != 10 or build_date[4] != "-" or build_date[7] != "-":
@@ -94,18 +94,32 @@ def publish(*, root: Path, build_dir: Path, destination: Path, channel: str,
     validate_destination(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
 
-    token = f"EasyIot_Panel_{channel.upper()}_v{version}_{build_date}"
+    if channel == "firmware":
+        token = f"ONOFRE_EASYIOT_PANEL_{version}_{build_date}"
+        app_name = None
+        full_name = f"{token}.bin"
+    else:
+        token = f"EasyIot_Panel_{channel.upper()}_v{version}_{build_date}"
+        app_name = f"{token}_app.bin"
+        full_name = f"{token}_full.bin"
     staging = Path(tempfile.mkdtemp(prefix=f".{destination.name}.new-",
                                     dir=destination.parent))
     backup = destination.parent / f".{destination.name}.old"
     try:
-        app_output = staging / f"{token}_app.bin"
-        full_output = staging / f"{token}_full.bin"
-        shutil.copy2(app, app_output)
+        full_output = staging / full_name
         merge_flash_image(bootloader, partition, app, full_output)
-        outputs = [app_output, full_output]
+        outputs = [full_output]
+        app_output = None
+        if app_name is not None:
+            app_output = staging / app_name
+            shutil.copy2(app, app_output)
+            outputs.insert(0, app_output)
         sums = "".join(f"{sha256(path)}  {path.name}\n" for path in outputs)
         (staging / "SHA256SUMS.txt").write_text(sums, encoding="ascii")
+        image_lines = []
+        if app_output is not None:
+            image_lines.append(f"Application image: {app_output.name}")
+        image_lines.append(f"Full flash image: {full_output.name}")
         (staging / "BUILD_INFO.txt").write_text(
             "\n".join((
                 "EASYIOT PANEL FIRMWARE EXPORT",
@@ -119,8 +133,7 @@ def publish(*, root: Path, build_dir: Path, destination: Path, channel: str,
                 "Full image offset: 0x0",
                 "RP2040 firmware: unchanged and not included",
                 "",
-                f"Application image: {app_output.name}",
-                f"Full flash image: {full_output.name}",
+                *image_lines,
                 "",
             )), encoding="ascii")
         (staging / MARKER).write_text(
@@ -142,8 +155,7 @@ def publish(*, root: Path, build_dir: Path, destination: Path, channel: str,
         if staging.exists():
             shutil.rmtree(staging)
 
-    return [destination / f"{token}_app.bin",
-            destination / f"{token}_full.bin"]
+    return [destination / path.name for path in outputs]
 
 
 def verify(destination: Path) -> tuple[dict[str, str], dict[str, str]]:
@@ -160,10 +172,14 @@ def verify(destination: Path) -> tuple[dict[str, str], dict[str, str]]:
             key, value = line.split(": ", 1)
             info[key] = value
     required = {"Version", "Channel", "Source", "Build date",
-                "Application image", "Full flash image"}
+                "Full flash image"}
+    if info.get("Channel") != "firmware":
+        required.add("Application image")
     if not required.issubset(info):
         raise ValueError("export build information is incomplete")
-    expected_names = {info["Application image"], info["Full flash image"]}
+    expected_names = {info["Full flash image"]}
+    if "Application image" in info:
+        expected_names.add(info["Application image"])
     entries: dict[str, str] = {}
     for line in sums_path.read_text(encoding="ascii").splitlines():
         digest, separator, name = line.partition("  ")
@@ -200,6 +216,8 @@ def print_verified(destination: Path, info: dict[str, str],
     print(f"  Source: {info['Source']}")
     print(f"  Build date: {info['Build date']}")
     for label in ("Application image", "Full flash image"):
+        if label not in info:
+            continue
         name = info[label]
         print(f"  {label}: {destination.resolve() / name}")
         print(f"    SHA-256: {entries[name]}")
@@ -209,7 +227,8 @@ def print_verified(destination: Path, info: dict[str, str],
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=("publish", "verify"))
-    parser.add_argument("--channel", required=True, choices=("test", "candidate"))
+    parser.add_argument("--channel", required=True,
+                        choices=("firmware", "test", "candidate"))
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--build-dir", type=Path, default=Path("build"))
     parser.add_argument("--out-dir", type=Path)
