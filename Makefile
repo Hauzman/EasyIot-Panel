@@ -12,7 +12,7 @@ IDF_PYTHON_ENV_PATH ?=
 STATUS := tools/panel_terminal.sh
 IDF_RUN := tools/run_idf.sh
 
-.PHONY: help setup setup-python configure reconfigure build build-firmware test metadata check size menuconfig \
+.PHONY: help setup setup-python configure reconfigure build build-firmware test source-check metadata check size menuconfig \
 	flash-d1pro flash-d1l monitor-d1pro monitor-d1l \
 	flash-monitor-d1pro flash-monitor-d1l export-test export-candidate \
 	verify-test-export verify-candidate-export
@@ -22,8 +22,9 @@ help:
 	@echo "  make setup                 Initialize pinned Git submodules"
 	@echo "  make setup-python          Install the native ESP-IDF Python environment"
 	@echo "  make configure             Select the ESP32-S3 target"
-	@echo "  make build                 Build firmware and refresh test export"
+	@echo "  make build                 Build and refresh normal firmware export"
 	@echo "  make test                  Run all host tests"
+	@echo "  make source-check          Run fast source/security checks"
 	@echo "  make metadata              Validate milestone version consistency"
 	@echo "  make check                 Validate metadata, test, then build"
 	@echo "  make export-test           Build and export local test images"
@@ -83,10 +84,15 @@ test: check-idf
 		-DCMAKE_MAKE_PROGRAM="$(HOST_NINJA)"
 	@"$(HOST_CMAKE)" --build "$(HOST_BUILD_DIR)"
 	@"$(HOST_CMAKE)" --build "$(HOST_BUILD_DIR)" --target test
-	@"$(HOST_PYTHON)" -m unittest tools/test_export_panel_firmware.py
+	@"$(HOST_PYTHON)" -m unittest discover -s tools -p 'test_*.py'
 	@$(STATUS) success "All host tests passed"
 
-metadata:
+source-check:
+	@$(STATUS) begin CHECK "Source hygiene and credential-safe logging"
+	@"$(HOST_PYTHON)" tools/check_project.py
+	@$(STATUS) success "Source checks passed"
+
+metadata: source-check
 	@$(STATUS) begin METADATA "Milestone version consistency"
 	@"$(HOST_CMAKE)" -P tools/check_project_metadata.cmake
 	@"$(HOST_PYTHON)" tools/generate_light_logo.py --check

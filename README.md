@@ -139,6 +139,22 @@ On a new Apple Silicon setup, configure `IDF_PATH` and `IDF_PYTHON_ENV_PATH` in
 `panel.local.mk`, then run `make setup-python` once. This creates a separate native
 environment without replacing an Intel environment used by another project.
 
+`make source-check` runs the fast repository guard used by `make metadata`: it
+checks Python syntax, unresolved merge markers, whitespace, local-only agent
+memory isolation, the default-off verbose setting, and firmware log arguments
+that could expose credentials or private network/device identity. VS Code also
+provides Menuconfig and combined Flash + Monitor tasks for both panel models.
+
+Optional serial actuator tracing is part of the normal firmware, not a separate
+debug environment. Open `make menuconfig` (or the VS Code Menuconfig task), then
+select **EasyIot-Panel → Enable verbose redacted diagnostics**. It remains off by
+default. When enabled, the serial monitor reports only confirmed dashboard
+actuator name/state/family and whether confirmation came from SSE or a fresh
+`/config`. The current local API does not include the actor that caused an SSE
+change, so the firmware explicitly reports origin as unavailable instead of
+guessing Alexa, app, WebUI, or panel. Build and export summaries record whether
+verbose tracing was enabled.
+
 Every successful normal `make build` or VS Code CMake **Build** refreshes the
 versioned, dated artifacts in the separate Git-ignored `release/firmware/`
 directory. Configure probes, partial targets, failed builds, and alternate build

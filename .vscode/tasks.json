@@ -64,6 +64,26 @@
       "command": "make monitor-d1l",
       "isBackground": true,
       "problemMatcher": []
+    },
+    {
+      "label": "EasyIot Panel: Flash + Monitor D1Pro",
+      "type": "shell",
+      "command": "make flash-monitor-d1pro",
+      "isBackground": true,
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "EasyIot Panel: Flash + Monitor D1L",
+      "type": "shell",
+      "command": "make flash-monitor-d1l",
+      "isBackground": true,
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "EasyIot Panel: Menuconfig",
+      "type": "shell",
+      "command": "make menuconfig",
+      "problemMatcher": []
     }
   ]
 }

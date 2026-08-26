@@ -5,6 +5,12 @@ set -eu
 project_version=$(sed -n '1{s/^[[:space:]]*//;s/[[:space:]]*$//;p;}' version.txt)
 build_number=$(git rev-list --count HEAD 2>/dev/null || printf '0')
 firmware_version="${project_version}+${build_number}"
+if [ -f sdkconfig ] &&
+   grep -q '^CONFIG_EASYIOT_PANEL_VERBOSE_DIAGNOSTICS=y$' sdkconfig; then
+    diagnostics_mode='verbose redacted tracing'
+else
+    diagnostics_mode='safe (verbose off)'
+fi
 if git diff --quiet --ignore-submodules -- 2>/dev/null &&
    git diff --cached --quiet --ignore-submodules -- 2>/dev/null &&
    [ -z "$(git ls-files --others --exclude-standard 2>/dev/null)" ]; then
@@ -49,6 +55,7 @@ begin()
     printf 'Provision   Touchscreen · temporary WPA2 phone portal\n'
     printf 'Clock       Optional NTP · persisted timezone\n'
     printf 'Sensors     EasyIot climate SSE · D1Pro RP2040/COBS\n'
+    printf 'Diagnostics %s\n' "$diagnostics_mode"
     printf 'Disabled    Cloud · OTA · RP2040 firmware changes\n'
     printf 'Operation   %s\n' "$detail"
     rule

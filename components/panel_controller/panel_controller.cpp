@@ -22,6 +22,7 @@
 #include "easyiot_discovery.h"
 #include "easyiot_session.h"
 #include "panel_controller.h"
+#include "panel_debug_trace.h"
 
 namespace {
 constexpr char kTag[] = "easyiot_panel";
@@ -96,6 +97,54 @@ void secure_zero(void *memory, size_t length)
         static_cast<volatile unsigned char *>(memory);
     while (length-- > 0) *bytes++ = 0;
 }
+
+#ifdef CONFIG_EASYIOT_PANEL_VERBOSE_DIAGNOSTICS
+bool dashboard_trace_selection(const easyiot_session_event_t &event,
+                               panel_dashboard_selection_t *selection)
+{
+    if (!selection || !s_device_registry_mutex || !event.hardware_id[0] ||
+        !event.stable_id[0])
+        return false;
+    bool found = false;
+    xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
+    for (size_t index = 0; index < s_dashboard_registry.count; ++index) {
+        const panel_dashboard_selection_t &candidate =
+            s_dashboard_registry.items[index];
+        if (std::strcmp(candidate.hardware_id, event.hardware_id) == 0 &&
+            std::strcmp(candidate.stable_id, event.stable_id) == 0) {
+            *selection = candidate;
+            found = true;
+            break;
+        }
+    }
+    xSemaphoreGive(s_device_registry_mutex);
+    return found;
+}
+
+void trace_confirmed_actuator(const easyiot_session_event_t &event)
+{
+    panel_debug_trace_source_t source = PANEL_DEBUG_TRACE_NONE;
+    if (!panel_debug_trace_classify(event.state, event.has_actual_state,
+                                    &source))
+        return;
+    panel_dashboard_selection_t selection{};
+    if (!dashboard_trace_selection(event, &selection) ||
+        !selection.milestone_binary_control)
+        return;
+    const char *family = selection.presentation_verified && selection.family[0]
+                             ? selection.family
+                             : "UNVERIFIED";
+    ESP_LOGI(kTag, "----------------------------------------------");
+    ESP_LOGI(kTag, "[ACTUATOR] Name:     %s", selection.display_name);
+    ESP_LOGI(kTag, "[ACTUATOR] State:    %s (%ld)",
+             panel_debug_trace_state_label(event.actual_state),
+             static_cast<long>(event.actual_state));
+    ESP_LOGI(kTag, "[ACTUATOR] Family:   %s", family);
+    ESP_LOGI(kTag, "[ACTUATOR] Evidence: %s",
+             panel_debug_trace_source_label(source));
+    ESP_LOGI(kTag, "[ACTUATOR] Origin:   unavailable (API omits actor)");
+}
+#endif
 
 esp_err_t queue_device_session(const easyiot_discovered_device_t *device,
                                const char *username, const char *password,
@@ -793,6 +842,9 @@ void session_event_task(void *)
     static int64_t last_endpoint_recovery_scan_us;
     for (;;) {
         if (!easyiot_session_receive(&event, portMAX_DELAY)) continue;
+#ifdef CONFIG_EASYIOT_PANEL_VERBOSE_DIAGNOSTICS
+        trace_confirmed_actuator(event);
+#endif
         if (easyiot_session_state_needs_discovery(event.state)) {
             const int64_t now = esp_timer_get_time();
             if (last_endpoint_recovery_scan_us == 0 ||
@@ -1029,6 +1081,16 @@ void environment_event_task(void *)
 
 extern "C" void panel_controller_start(void)
 {
+    const esp_app_desc_t *app = esp_app_get_description();
+    ESP_LOGI(kTag,
+             "Firmware v%s | ESP32-S3 | SenseCAP D1L/D1Pro | diagnostics %s",
+             app->version,
+#ifdef CONFIG_EASYIOT_PANEL_VERBOSE_DIAGNOSTICS
+             "VERBOSE (redacted)"
+#else
+             "SAFE"
+#endif
+    );
     ESP_LOGI(kTag, "Starting local Wi-Fi setup");
     ESP_ERROR_CHECK(panel_platform_init());
     s_dashboard_profile_buffers =

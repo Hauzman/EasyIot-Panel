@@ -115,6 +115,18 @@ target_compile_options(session_policy_test PRIVATE
 set_target_properties(session_policy_test PROPERTIES C_STANDARD 11 CXX_STANDARD 17)
 add_test(NAME session_policy COMMAND session_policy_test)
 
+add_executable(panel_debug_trace_test
+    test_panel_debug_trace.cpp
+    ../../components/panel_controller/panel_debug_trace.c)
+target_include_directories(panel_debug_trace_test PRIVATE
+    ../../components/panel_controller/include
+    ../../components/easyiot_session/include)
+target_compile_options(panel_debug_trace_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_debug_trace_test PROPERTIES
+    C_STANDARD 11 CXX_STANDARD 17)
+add_test(NAME panel_debug_trace COMMAND panel_debug_trace_test)
+
 add_executable(dashboard_layout_test
     test_dashboard_layout.cpp
     ../../components/panel_ui/dashboard_layout.c)

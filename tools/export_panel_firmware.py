@@ -120,6 +120,11 @@ def publish(*, root: Path, build_dir: Path, destination: Path, channel: str,
         if app_output is not None:
             image_lines.append(f"Application image: {app_output.name}")
         image_lines.append(f"Full flash image: {full_output.name}")
+        sdkconfig = root / "sdkconfig"
+        verbose_diagnostics = sdkconfig.is_file() and any(
+            line.strip() == "CONFIG_EASYIOT_PANEL_VERBOSE_DIAGNOSTICS=y"
+            for line in sdkconfig.read_text(encoding="utf-8").splitlines()
+        )
         (staging / "BUILD_INFO.txt").write_text(
             "\n".join((
                 "EASYIOT PANEL FIRMWARE EXPORT",
@@ -132,6 +137,8 @@ def publish(*, root: Path, build_dir: Path, destination: Path, channel: str,
                 f"Application offset: 0x{APP_OFFSET:X}",
                 "Full image offset: 0x0",
                 "RP2040 firmware: unchanged and not included",
+                "Verbose diagnostics: " +
+                ("enabled (redacted)" if verbose_diagnostics else "disabled"),
                 "",
                 *image_lines,
                 "",

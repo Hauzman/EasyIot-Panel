@@ -402,7 +402,14 @@
    the safe display name, confirmed state, verified feature family, and a readable
    command-origin label. Verify EasyIot's source enum before translating raw values
    such as `From: 5`; never guess their meaning, and never log credentials or HTTP
-   authentication data. Keep this quiet in the normal user-facing UI.
+   authentication data. Keep this quiet in the normal user-facing UI. The
+   default-off Kconfig path, redacted serial trace, boot identity, source/evidence
+   labels, and host policy tests are implemented. EasyIot source verifies that
+   `From: 5` is its internal `WEBPANEL` origin, but its SSE payload omits origin;
+   the panel therefore reports `Origin: unavailable` and only the proven SSE or
+   fresh-`/config` evidence. Keep open until D1Pro hardware confirms enablement,
+   boot-mode output, external SSE change, panel-command confirmation, and absence
+   of credential/network identity data; then disable it and repeat a smoke test.
 2. [ ] Add panel display power management. Use the official top user-button BSP
    callback for manual screen wake/off, keep networking and truthful state updates
    alive while the LCD is off, and add persisted idle timers for dim then off.
@@ -439,7 +446,11 @@
 10. [x] Add an automated milestone-version consistency check for CMake, TODO, and
    the latest released changelog heading. A complete release checklist remains
    future work.
-11. [x] Make startup Wi-Fi-aware instead of extending the splash with a fake fixed
+11. [x] Add fast normal-workflow source checks for Python syntax, unresolved
+    conflict markers, whitespace, local-only agent-memory isolation, default-off
+    verbose diagnostics, and credential/private-identity firmware log arguments.
+    Run them through `make source-check` and automatically through metadata/check.
+12. [x] Make startup Wi-Fi-aware instead of extending the splash with a fake fixed
    delay. When saved credentials exist, begin reconnecting behind the truthful
    initialization splash and go directly to Dashboard/Devices after `GOT_IP`.
    Missing/rejected credentials or a bounded connection timeout must leave the
@@ -447,7 +458,7 @@
    minimum logo hold, but never label a network wait as completed progress. The
    implementation holds the completed splash for at least 900 ms and exposes Wi-Fi
    settings after a 15-second connection bound; hardware timing remains to verify.
-12. [ ] Add an optional first-boot/recovery captive portal alongside touchscreen
+13. [ ] Add an optional first-boot/recovery captive portal alongside touchscreen
    Wi-Fi setup. Follow the verified EasyIot behavior pattern—temporary SoftAP,
    wildcard DNS, AP-only HTTP handler, bounded asynchronous scan, masked password,
    and explicit connection result—but do not copy board-template fields or the
@@ -472,7 +483,7 @@
    The forget-network transition now also refreshes the visible Methods page as
    soon as the phone portal starts, so its new SSID and setup code should appear
    without navigating away; D1Pro physical confirmation remains required.
-13. [x] Add a deliberate firmware-export command separate from normal `build/`
+14. [x] Add a deliberate firmware-export command separate from normal `build/`
    output. Export versioned, dated `.bin` images and SHA-256 metadata into distinct
    `release/candidate/` and `release/test/` folders, following the proven EasyIot
    and Wire Cutter workflow without inventing a Debug/Release build distinction.

@@ -8,7 +8,25 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
-No changes yet.
+- Added default-off, redacted developer serial tracing for confirmed dashboard
+  actuator changes. Traces show the safe display name, confirmed state, verified
+  feature family, and whether evidence came from SSE or a fresh `/config` read.
+  The EasyIot board's internal origin enum was verified, but the SSE API does not
+  transmit it, so the panel truthfully reports actor origin as unavailable rather
+  than guessing Alexa, app, WebUI, or panel. Boot output now identifies firmware,
+  hardware target, and safe/verbose diagnostics mode.
+
+- Fixed the verbose diagnostics Kconfig definition location. The earlier
+  repository-root file was not loaded by ESP-IDF 5.1.1; it now belongs to the
+  `panel_controller` component and has been compile-tested both disabled and
+  enabled while remaining disabled by default.
+
+- Added a fast source/security checker, integrated into metadata and normal
+  validation. It checks Python syntax, merge markers, whitespace, local agent
+  memory isolation, default-off diagnostics, and firmware log arguments that
+  could expose credentials or private network/device identity. VS Code now also
+  exposes Menuconfig and combined Flash + Monitor tasks for D1Pro and D1L, while
+  normal build/export output records the active diagnostics mode.
 
 ## [0.3.1] - 2026-08-26
 
