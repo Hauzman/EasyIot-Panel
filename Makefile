@@ -11,8 +11,11 @@ NATIVE_PATH ?= /opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
 IDF_PYTHON_ENV_PATH ?=
 STATUS := tools/panel_terminal.sh
 IDF_RUN := tools/run_idf.sh
+PORT_SELECT := tools/select_panel_port.py
+SELECTED_FLASH_BAUD ?= 115200
 
 .PHONY: help setup setup-python configure reconfigure build build-firmware test source-check metadata check size menuconfig \
+	flash-panel monitor-panel flash-monitor-panel \
 	flash-d1pro flash-d1l monitor-d1pro monitor-d1l \
 	flash-monitor-d1pro flash-monitor-d1l export-test export-candidate \
 	verify-test-export verify-candidate-export
@@ -33,6 +36,9 @@ help:
 	@echo "  make verify-candidate-export Verify candidate image checksums"
 	@echo "  make size                  Show firmware size"
 	@echo "  make menuconfig            Open ESP-IDF configuration"
+	@echo "  make flash-panel           Select a connected ESP32-S3 port and flash"
+	@echo "  make monitor-panel         Select a connected ESP32-S3 port and monitor"
+	@echo "  make flash-monitor-panel   Select once, flash, then monitor"
 	@echo "  make flash-d1pro           Build and flash D1Pro ESP32-S3"
 	@echo "  make flash-d1l             Build and flash D1L ESP32-S3"
 	@echo "  make monitor-d1pro         Monitor D1Pro at 115200 baud"
@@ -123,6 +129,36 @@ size: check-idf
 menuconfig: check-idf
 	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
 		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) menuconfig
+
+flash-panel: build
+	@set -e; \
+	port="$$("$(HOST_PYTHON)" "$(PORT_SELECT)")"; \
+		$(STATUS) device FLASH "Selected panel" "$$port"; \
+		IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$$port" \
+		-b "$(SELECTED_FLASH_BAUD)" flash; \
+		$(STATUS) success "Selected panel ESP32-S3 flash verified"
+
+monitor-panel: check-idf
+	@set -e; \
+	port="$$("$(HOST_PYTHON)" "$(PORT_SELECT)")"; \
+		$(STATUS) device MONITOR "Selected panel" "$$port"; \
+		IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$$port" \
+		monitor --no-reset
+
+flash-monitor-panel: build
+	@set -e; \
+	port="$$("$(HOST_PYTHON)" "$(PORT_SELECT)")"; \
+		$(STATUS) device FLASH "Selected panel" "$$port"; \
+		IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$$port" \
+		-b "$(SELECTED_FLASH_BAUD)" flash; \
+		$(STATUS) success "Selected panel ESP32-S3 flash verified"; \
+		$(STATUS) device MONITOR "Selected panel" "$$port"; \
+		IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
+		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$$port" \
+		monitor --no-reset
 
 flash-d1pro: build check-d1pro-port
 	@$(STATUS) device FLASH D1Pro "$(D1PRO_PORT)"

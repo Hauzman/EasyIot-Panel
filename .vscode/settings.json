@@ -21,5 +21,23 @@
   "idf.enableStatusBar": true,
   "idf.flashType": "UART",
   "idf.flashBaudRate": "460800",
-  "idf.notificationMode": "Output"
+  "idf.notificationMode": "Output",
+  "VsCodeTaskButtons.showCounter": false,
+  "VsCodeTaskButtons.tasks": [
+    {
+      "label": "$(zap) Flash Panel",
+      "task": "EasyIot Panel: Flash connected panel (select port)",
+      "tooltip": "Build, select the connected ESP32-S3 port, and flash safely"
+    },
+    {
+      "label": "$(terminal) Flash + Monitor",
+      "task": "EasyIot Panel: Flash + Monitor connected panel (select port)",
+      "tooltip": "Build, flash the selected ESP32-S3 port, then open its serial monitor"
+    },
+    {
+      "label": "$(radio-tower) Monitor",
+      "task": "EasyIot Panel: Monitor connected panel (select port)",
+      "tooltip": "Select the connected ESP32-S3 port and open its serial monitor"
+    }
+  ]
 }

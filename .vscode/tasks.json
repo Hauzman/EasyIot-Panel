@@ -40,6 +40,26 @@
       "problemMatcher": ["$gcc"]
     },
     {
+      "label": "EasyIot Panel: Flash connected panel (select port)",
+      "type": "shell",
+      "command": "make flash-panel",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "EasyIot Panel: Flash + Monitor connected panel (select port)",
+      "type": "shell",
+      "command": "make flash-monitor-panel",
+      "isBackground": true,
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "EasyIot Panel: Monitor connected panel (select port)",
+      "type": "shell",
+      "command": "make monitor-panel",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
       "label": "EasyIot Panel: Flash D1Pro",
       "type": "shell",
       "command": "make flash-d1pro",

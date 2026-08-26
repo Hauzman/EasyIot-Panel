@@ -8,6 +8,13 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Added guarded selectable-port flash and monitor commands for changing macOS
+  USB and hub paths. A sole ESP32-S3 `usbserial` port is selected automatically;
+  multiple ports use a numbered terminal selector. RP2040 `usbmodem` interfaces
+  are never offered, and the generic flash path uses conservative 115200 baud.
+  Existing named D1L/D1Pro tasks remain available for fixed bench setups. The
+  same guarded operations are exposed as one-click VS Code status-bar controls.
+
 - Added default-off, redacted developer serial tracing for confirmed dashboard
   actuator changes. Traces show the safe display name, confirmed state, verified
   feature family, and whether evidence came from SSE or a fresh `/config` read.
