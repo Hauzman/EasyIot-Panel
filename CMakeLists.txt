@@ -7,6 +7,11 @@ string(STRIP "${PANEL_VERSION_CONTENT}" PANEL_VERSION_BASE)
 if(NOT PANEL_VERSION_BASE MATCHES "^[0-9]+\.[0-9]+\.[0-9]+$")
     message(FATAL_ERROR "version.txt must contain one semantic version")
 endif()
+# `file(READ)` does not make this metadata input a generator dependency on all
+# supported CMake versions. Track it explicitly so a version bump cannot leave
+# an incrementally built binary with the previous embedded identity.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/version.txt")
 execute_process(
     COMMAND git rev-list --count HEAD
     WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"

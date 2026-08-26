@@ -8,6 +8,10 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+No changes yet.
+
+## [0.3.1] - 2026-08-26
+
 - Normal Makefile and VS Code CMake builds now automatically refresh the
   Git-ignored, versioned/date-stamped `release/firmware/` package after a
   successful canonical full build. The normal package contains one complete image
