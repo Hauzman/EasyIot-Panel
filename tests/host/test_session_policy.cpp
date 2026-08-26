@@ -1,5 +1,6 @@
 #include <cstdio>
 #include <cstdlib>
+#include <cerrno>
 
 #include "easyiot_session.h"
 
@@ -73,6 +74,43 @@ int main()
     require(!easyiot_session_state_needs_discovery(
                 EASYIOT_SESSION_LIVE_ONLINE),
             "a healthy live session must not cause discovery churn");
+    require(easyiot_session_state_for_transport(true, false, 0) ==
+                EASYIOT_SESSION_NAME_RESOLUTION_FAILED,
+            "a proven resolver failure must remain distinct");
+    require(easyiot_session_state_for_transport(false, true, 0) ==
+                EASYIOT_SESSION_TIMEOUT,
+            "a proven transport timeout must remain distinct");
+    require(easyiot_session_state_for_transport(false, false, ETIMEDOUT) ==
+                EASYIOT_SESSION_TIMEOUT,
+            "socket timeout must remain distinct");
+    require(easyiot_session_state_for_transport(false, false, EAGAIN) ==
+                EASYIOT_SESSION_TIMEOUT,
+            "socket retry timeout must remain distinct");
+    require(easyiot_session_state_for_transport(false, false, ECONNREFUSED) ==
+                EASYIOT_SESSION_CONNECTION_REFUSED,
+            "connection refusal must remain distinct");
+    require(easyiot_session_state_for_transport(false, false, 0) ==
+                EASYIOT_SESSION_OFFLINE,
+            "an unclassified network failure must fail closed as offline");
+    require(easyiot_session_state_for_transport(true, true, ECONNREFUSED) ==
+                EASYIOT_SESSION_NAME_RESOLUTION_FAILED,
+            "specific resolver evidence must take precedence");
+    require(easyiot_session_state_is_unreachable(EASYIOT_SESSION_OFFLINE) &&
+                easyiot_session_state_is_unreachable(EASYIOT_SESSION_TIMEOUT) &&
+                easyiot_session_state_is_unreachable(
+                    EASYIOT_SESSION_NAME_RESOLUTION_FAILED) &&
+                easyiot_session_state_is_unreachable(
+                    EASYIOT_SESSION_CONNECTION_REFUSED),
+            "all transport failures must participate in offline recovery");
+    require(easyiot_session_state_needs_discovery(EASYIOT_SESSION_TIMEOUT) &&
+                easyiot_session_state_needs_discovery(
+                    EASYIOT_SESSION_NAME_RESOLUTION_FAILED) &&
+                easyiot_session_state_needs_discovery(
+                    EASYIOT_SESSION_CONNECTION_REFUSED),
+            "all transport failures should request endpoint rediscovery");
+    require(!easyiot_session_state_is_unreachable(
+                EASYIOT_SESSION_AUTH_FAILED),
+            "authentication failure is not network reachability evidence");
     require(easyiot_session_control_input_valid("stable-switch-id", 0),
             "binary off command should be valid");
     require(easyiot_session_control_input_valid("stable-switch-id", 100),

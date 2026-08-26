@@ -870,7 +870,7 @@ void session_event_task(void *)
                 }
             }
             if (!metadata_refresh && dashboard_feature_count == 0) {
-                rendered_event.state = EASYIOT_SESSION_PROTOCOL_ERROR;
+                rendered_event.state = EASYIOT_SESSION_UNSUPPORTED_FEATURES;
                 std::strncpy(rendered_event.detail,
                              "No supported dashboard feature returned",
                              sizeof(rendered_event.detail) - 1);

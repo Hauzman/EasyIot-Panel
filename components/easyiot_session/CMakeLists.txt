@@ -1,4 +1,4 @@
 idf_component_register(
     SRCS "easyiot_session.c" "session_policy.c"
     INCLUDE_DIRS "include"
-    REQUIRES easyiot_protocol esp_http_client esp_system freertos heap json)
+    REQUIRES easyiot_protocol esp_http_client esp-tls esp_system freertos heap json)

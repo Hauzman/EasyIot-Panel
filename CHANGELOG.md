@@ -8,7 +8,19 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
-No changes yet.
+- Distinguished local EasyIot transport failures using evidence exposed by the
+  pinned ESP-IDF 5.1.1 stack. Resolver failure, request timeout, and refused TCP
+  connection now report `NAME ERROR`, `TIMEOUT`, and `REFUSED`; unknown transport
+  failures still fail closed as `OFFLINE`. HTTP 401/409, oversized responses,
+  malformed configuration, unsupported dashboard data, and identity mismatch
+  remain independent categories; a valid board with no supported dashboard
+  features now has an explicit `UNSUPPORTED` status rather than reusing generic
+  protocol error. Command transport failures remain explicitly
+  unconfirmed and never change the displayed actuator state. All unreachable
+  transport categories participate in endpoint rediscovery, consecutive health
+  checks, disabled controls, and offline filtering. Host policy tests cover
+  classification precedence and UI roles without relying on target-only numeric
+  ESP-IDF error values.
 
 ## [0.3.0] - 2026-08-26
 

@@ -220,7 +220,8 @@ static bool dashboard_control_visible(const dashboard_control_t *control)
 {
     return control && dashboard_control_should_render(
                           s_dashboard_wifi_online,
-                          control->session_state == EASYIOT_SESSION_OFFLINE);
+                          easyiot_session_state_is_unreachable(
+                              control->session_state));
 }
 
 static size_t dashboard_visible_control_count(void)
@@ -320,6 +321,24 @@ static void refresh_actuator_interactivity(void)
     }
 }
 
+static const char *unreachable_tile_text(easyiot_session_state_t state)
+{
+    switch (state) {
+    case EASYIOT_SESSION_TIMEOUT: return "Timed out";
+    case EASYIOT_SESSION_NAME_RESOLUTION_FAILED: return "Name not found";
+    case EASYIOT_SESSION_CONNECTION_REFUSED: return "Connection refused";
+    case EASYIOT_SESSION_OFFLINE:
+    default: return "Offline";
+    }
+}
+
+static uint32_t unreachable_tile_color(easyiot_session_state_t state)
+{
+    if (state == EASYIOT_SESSION_TIMEOUT) return COLOR_WARNING;
+    if (state == EASYIOT_SESSION_OFFLINE) return COLOR_MUTED;
+    return COLOR_ERROR;
+}
+
 static void render_dashboard_control_state(dashboard_control_t *control)
 {
     if (!control || !control->tile.card) return;
@@ -328,7 +347,8 @@ static void render_dashboard_control_state(dashboard_control_t *control)
         state == EASYIOT_SESSION_COMMAND_UNCONFIRMED ||
         state == EASYIOT_SESSION_AUTH_FAILED ||
         state == EASYIOT_SESSION_BUSY ||
-        state == EASYIOT_SESSION_OFFLINE ||
+        easyiot_session_state_is_unreachable(state) ||
+        state == EASYIOT_SESSION_UNSUPPORTED_FEATURES ||
         state == EASYIOT_SESSION_PROTOCOL_ERROR;
     const bool reconnecting =
         state == EASYIOT_SESSION_LIVE_CONNECTING ||
@@ -348,9 +368,13 @@ static void render_dashboard_control_state(dashboard_control_t *control)
             status = "Busy";
             color = COLOR_WARNING;
             show_values = false;
-        } else if (state == EASYIOT_SESSION_OFFLINE) {
-            status = "Offline";
-            color = COLOR_MUTED;
+        } else if (easyiot_session_state_is_unreachable(state)) {
+            status = unreachable_tile_text(state);
+            color = unreachable_tile_color(state);
+            show_values = false;
+        } else if (state == EASYIOT_SESSION_UNSUPPORTED_FEATURES) {
+            status = "Unsupported";
+            color = COLOR_WARNING;
             show_values = false;
         } else if (state == EASYIOT_SESSION_PROTOCOL_ERROR) {
             status = "Stream error";
@@ -374,9 +398,12 @@ static void render_dashboard_control_state(dashboard_control_t *control)
         } else if (state == EASYIOT_SESSION_BUSY) {
             color = COLOR_WARNING;
             action = "Busy";
-        } else if (state == EASYIOT_SESSION_OFFLINE) {
-            color = COLOR_MUTED;
-            action = "Offline";
+        } else if (easyiot_session_state_is_unreachable(state)) {
+            color = unreachable_tile_color(state);
+            action = unreachable_tile_text(state);
+        } else if (state == EASYIOT_SESSION_UNSUPPORTED_FEATURES) {
+            color = COLOR_WARNING;
+            action = "Unsupported";
         } else if (state == EASYIOT_SESSION_PROTOCOL_ERROR) {
             color = COLOR_ERROR;
             action = "Stream error";
@@ -1773,8 +1800,8 @@ static void create_arrange_view(bool capture_original)
         tiles[index].name = s_dashboard_controls[index].feature.name;
         tiles[index].slot = s_dashboard_controls[index].slot;
         tiles[index].offline =
-            s_dashboard_controls[index].session_state ==
-            EASYIOT_SESSION_OFFLINE;
+            easyiot_session_state_is_unreachable(
+                s_dashboard_controls[index].session_state);
         tiles[index].event_user_data = (void *)(uintptr_t)index;
     }
     panel_arrange_view_create(
@@ -2012,7 +2039,8 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
 
         const bool block_device =
             event->state == EASYIOT_SESSION_AUTH_FAILED ||
-            event->state == EASYIOT_SESSION_OFFLINE ||
+            easyiot_session_state_is_unreachable(event->state) ||
+            event->state == EASYIOT_SESSION_UNSUPPORTED_FEATURES ||
             event->state == EASYIOT_SESSION_PROTOCOL_ERROR;
         const bool unblock_device =
             event->state == EASYIOT_SESSION_CONFIG_READY ||
@@ -2038,7 +2066,8 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
         } else if (event->state == EASYIOT_SESSION_LIVE_RECONNECTING) {
         } else if (event->state == EASYIOT_SESSION_AUTH_FAILED) {
         } else if (event->state == EASYIOT_SESSION_BUSY) {
-        } else if (event->state == EASYIOT_SESSION_OFFLINE) {
+        } else if (easyiot_session_state_is_unreachable(event->state)) {
+        } else if (event->state == EASYIOT_SESSION_UNSUPPORTED_FEATURES) {
         } else if (event->state == EASYIOT_SESSION_PROTOCOL_ERROR) {
         } else if (event->state != EASYIOT_SESSION_LIVE_CONNECTING) {
             return;
@@ -2088,9 +2117,16 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
     } else if (event->state == EASYIOT_SESSION_BUSY) {
         color = COLOR_WARNING;
         badge = "BUSY";
-    } else if (event->state == EASYIOT_SESSION_OFFLINE) {
-        color = COLOR_MUTED;
-        badge = "OFFLINE";
+    } else if (event->state == EASYIOT_SESSION_UNSUPPORTED_FEATURES) {
+        color = COLOR_WARNING;
+        badge = "UNSUPPORTED";
+    } else if (easyiot_session_state_is_unreachable(event->state)) {
+        const panel_session_status_t status =
+            panel_ui_session_status(event->state);
+        badge = status.text;
+        color = status.role == PANEL_STATUS_WARNING ? COLOR_WARNING
+              : status.role == PANEL_STATUS_ERROR ? COLOR_ERROR
+                                                   : COLOR_MUTED;
     }
     if (s_status_badge) {
         lv_label_set_text(s_status_badge, badge);

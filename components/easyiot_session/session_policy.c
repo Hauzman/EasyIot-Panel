@@ -1,6 +1,7 @@
 #include "easyiot_session.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <string.h>
 
 easyiot_session_state_t easyiot_session_state_for_http_status(int status)
@@ -54,8 +55,28 @@ bool easyiot_session_endpoint_matches(const char *known_host,
 
 bool easyiot_session_state_needs_discovery(easyiot_session_state_t state)
 {
-    return state == EASYIOT_SESSION_OFFLINE ||
+    return easyiot_session_state_is_unreachable(state) ||
            state == EASYIOT_SESSION_LIVE_RECONNECTING;
+}
+
+easyiot_session_state_t easyiot_session_state_for_transport(
+    bool name_resolution_failed, bool timed_out, int socket_errno)
+{
+    if (name_resolution_failed)
+        return EASYIOT_SESSION_NAME_RESOLUTION_FAILED;
+    if (timed_out || socket_errno == ETIMEDOUT || socket_errno == EAGAIN)
+        return EASYIOT_SESSION_TIMEOUT;
+    if (socket_errno == ECONNREFUSED)
+        return EASYIOT_SESSION_CONNECTION_REFUSED;
+    return EASYIOT_SESSION_OFFLINE;
+}
+
+bool easyiot_session_state_is_unreachable(easyiot_session_state_t state)
+{
+    return state == EASYIOT_SESSION_OFFLINE ||
+           state == EASYIOT_SESSION_TIMEOUT ||
+           state == EASYIOT_SESSION_NAME_RESOLUTION_FAILED ||
+           state == EASYIOT_SESSION_CONNECTION_REFUSED;
 }
 
 bool easyiot_session_control_input_valid(const char *stable_id,

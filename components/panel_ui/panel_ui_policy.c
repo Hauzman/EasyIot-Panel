@@ -36,6 +36,12 @@ panel_session_status_t panel_ui_session_status(easyiot_session_state_t state)
         return (panel_session_status_t){"BUSY", PANEL_STATUS_WARNING};
     case EASYIOT_SESSION_OFFLINE:
         return (panel_session_status_t){"OFFLINE", PANEL_STATUS_NEUTRAL};
+    case EASYIOT_SESSION_TIMEOUT:
+        return (panel_session_status_t){"TIMEOUT", PANEL_STATUS_WARNING};
+    case EASYIOT_SESSION_NAME_RESOLUTION_FAILED:
+        return (panel_session_status_t){"NAME ERROR", PANEL_STATUS_ERROR};
+    case EASYIOT_SESSION_CONNECTION_REFUSED:
+        return (panel_session_status_t){"REFUSED", PANEL_STATUS_ERROR};
     case EASYIOT_SESSION_AUTH_FAILED:
         return (panel_session_status_t){"AUTH FAILED", PANEL_STATUS_ERROR};
     case EASYIOT_SESSION_COMMAND_UNCONFIRMED:
@@ -46,6 +52,8 @@ panel_session_status_t panel_ui_session_status(easyiot_session_state_t state)
         return (panel_session_status_t){"RESPONSE ERROR", PANEL_STATUS_ERROR};
     case EASYIOT_SESSION_IDENTITY_MISMATCH:
         return (panel_session_status_t){"WRONG DEVICE", PANEL_STATUS_ERROR};
+    case EASYIOT_SESSION_UNSUPPORTED_FEATURES:
+        return (panel_session_status_t){"UNSUPPORTED", PANEL_STATUS_WARNING};
     case EASYIOT_SESSION_PROTOCOL_ERROR:
     default:
         return (panel_session_status_t){"STREAM ERROR", PANEL_STATUS_ERROR};

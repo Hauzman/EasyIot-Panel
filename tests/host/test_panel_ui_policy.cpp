@@ -62,6 +62,26 @@ int main()
     require(std::strcmp(offline.text, "OFFLINE") == 0 &&
                 offline.role == PANEL_STATUS_NEUTRAL,
             "offline must not be displayed as healthy");
+    const panel_session_status_t timeout =
+        panel_ui_session_status(EASYIOT_SESSION_TIMEOUT);
+    require(std::strcmp(timeout.text, "TIMEOUT") == 0 &&
+                timeout.role == PANEL_STATUS_WARNING,
+            "transport timeout must remain distinct and retryable");
+    const panel_session_status_t name_error =
+        panel_ui_session_status(EASYIOT_SESSION_NAME_RESOLUTION_FAILED);
+    require(std::strcmp(name_error.text, "NAME ERROR") == 0 &&
+                name_error.role == PANEL_STATUS_ERROR,
+            "name resolution failure must remain explicit");
+    const panel_session_status_t refused =
+        panel_ui_session_status(EASYIOT_SESSION_CONNECTION_REFUSED);
+    require(std::strcmp(refused.text, "REFUSED") == 0 &&
+                refused.role == PANEL_STATUS_ERROR,
+            "connection refusal must remain explicit");
+    const panel_session_status_t unsupported =
+        panel_ui_session_status(EASYIOT_SESSION_UNSUPPORTED_FEATURES);
+    require(std::strcmp(unsupported.text, "UNSUPPORTED") == 0 &&
+                unsupported.role == PANEL_STATUS_WARNING,
+            "valid boards without supported features need their own status");
     require(std::strcmp(panel_ui_wifi_state_text(PANEL_WIFI_ONLINE),
                         "ONLINE") == 0,
             "online Wi-Fi diagnostics must be explicit");

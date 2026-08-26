@@ -77,7 +77,16 @@
 3. [x] Fetch authenticated `GET /config` outside the LVGL thread with strict response
    size and timeout limits.
 4. [ ] Distinguish 401 authentication failure, 409 busy, timeout, DNS failure,
-   connection refusal, malformed JSON, and unsupported feature data.
+   connection refusal, malformed JSON, and unsupported feature data. The software
+   path now categorizes all of these independently using ESP-IDF TLS resolver,
+   HTTP/socket timeout, and `ECONNREFUSED` evidence; an unclassified transport
+   error remains truthfully `OFFLINE`. Commands remain `UNCONFIRMED` on every
+   transport failure. A valid board with no supported dashboard feature now uses
+   an explicit `UNSUPPORTED` state rather than generic protocol error. Host tests
+   and the ESP-IDF build pass. Keep open until
+   D1Pro hardware confirms `NAME ERROR`, `TIMEOUT`, and `REFUSED` through manual
+   endpoints without saving a bogus board, then repeat representative failure
+   behavior on D1L.
 5. [x] Validate mDNS identity against authenticated `chipId`/`hardwareId` before
    trusting or persisting the endpoint.
 

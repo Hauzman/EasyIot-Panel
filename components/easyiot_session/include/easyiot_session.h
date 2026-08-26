@@ -31,9 +31,13 @@ typedef enum {
     EASYIOT_SESSION_AUTH_FAILED,
     EASYIOT_SESSION_BUSY,
     EASYIOT_SESSION_OFFLINE,
+    EASYIOT_SESSION_TIMEOUT,
+    EASYIOT_SESSION_NAME_RESOLUTION_FAILED,
+    EASYIOT_SESSION_CONNECTION_REFUSED,
     EASYIOT_SESSION_HTTP_ERROR,
     EASYIOT_SESSION_RESPONSE_TOO_LARGE,
     EASYIOT_SESSION_PROTOCOL_ERROR,
+    EASYIOT_SESSION_UNSUPPORTED_FEATURES,
     EASYIOT_SESSION_IDENTITY_MISMATCH,
     EASYIOT_SESSION_COMMAND_PENDING,
     EASYIOT_SESSION_COMMAND_CONFIRMED,
@@ -81,6 +85,9 @@ bool easyiot_session_endpoint_matches(const char *known_host,
                                       const char *candidate_host,
                                       uint16_t candidate_port);
 bool easyiot_session_state_needs_discovery(easyiot_session_state_t state);
+easyiot_session_state_t easyiot_session_state_for_transport(
+    bool name_resolution_failed, bool timed_out, int socket_errno);
+bool easyiot_session_state_is_unreachable(easyiot_session_state_t state);
 bool easyiot_session_control_input_valid(const char *stable_id,
                                          int32_t requested_state);
 easyiot_session_state_t easyiot_session_command_state(

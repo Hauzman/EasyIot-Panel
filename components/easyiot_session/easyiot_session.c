@@ -10,6 +10,8 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "esp_tls.h"
+#include "esp_tls_errors.h"
 #include "freertos/idf_additions.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
@@ -43,7 +45,16 @@ typedef struct {
         char refresh_hardware_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
     } data;
 } session_command_t;
-typedef struct { char *data; size_t used; bool too_large; } response_buffer_t;
+typedef struct {
+    char *data;
+    size_t used;
+    bool too_large;
+    esp_tls_error_handle_t transport_error;
+} response_buffer_t;
+typedef struct {
+    esp_err_t tls_error;
+    int socket_errno;
+} transport_failure_info_t;
 typedef struct {
     easyiot_session_request_t request;
     easyiot_config_t config;
@@ -302,6 +313,10 @@ static void apply_sse_event(const easyiot_sse_event_t *event, void *context)
 static esp_err_t http_event(esp_http_client_event_t *event)
 {
     response_buffer_t *response = event->user_data;
+    if (event->event_id == HTTP_EVENT_ERROR) {
+        response->transport_error = event->data;
+        return ESP_OK;
+    }
     if (event->event_id == HTTP_EVENT_ON_FINISH &&
         esp_http_client_get_status_code(event->client) == 401) {
         response->used = 0;
@@ -399,11 +414,13 @@ static esp_err_t perform_sse(const easyiot_session_request_t *session,
 static esp_err_t perform_authenticated(
     const easyiot_session_request_t *session, const char *path,
     esp_http_client_method_t method, const char *body,
-    response_buffer_t *response, int *status)
+    response_buffer_t *response, int *status,
+    transport_failure_info_t *failure)
 {
     memset(s_response_data, 0, EASYIOT_CONFIG_MAX_BYTES + 1);
     *response = (response_buffer_t){.data = s_response_data};
     *status = 0;
+    *failure = (transport_failure_info_t){0};
     char url[128];
     int written = snprintf(url, sizeof(url), "http://%s:%u%s", session->host,
                            (unsigned)session->port, path);
@@ -428,8 +445,44 @@ static esp_err_t perform_authenticated(
     }
     if (result == ESP_OK) result = esp_http_client_perform(client);
     *status = esp_http_client_get_status_code(client);
+    failure->socket_errno = esp_http_client_get_errno(client);
+    if (response->transport_error)
+        failure->tls_error = esp_tls_get_and_clear_last_error(
+            response->transport_error, NULL, NULL);
     esp_http_client_cleanup(client);
     return result;
+}
+
+static easyiot_session_state_t transport_state(
+    esp_err_t performed, const transport_failure_info_t *failure)
+{
+    const bool name_resolution_failed =
+        failure->tls_error == ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME;
+    const bool timed_out =
+        performed == ESP_ERR_TIMEOUT || performed == ESP_ERR_HTTP_EAGAIN ||
+        failure->tls_error == ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT;
+    return easyiot_session_state_for_transport(
+        name_resolution_failed, timed_out, failure->socket_errno);
+}
+
+static const char *transport_detail(easyiot_session_state_t state,
+                                    bool command)
+{
+    switch (state) {
+    case EASYIOT_SESSION_TIMEOUT:
+        return command ? "Request timed out; state unchanged"
+                       : "Device request timed out";
+    case EASYIOT_SESSION_NAME_RESOLUTION_FAILED:
+        return command ? "Device name was not found; state unchanged"
+                       : "Device name could not be resolved";
+    case EASYIOT_SESSION_CONNECTION_REFUSED:
+        return command ? "Device refused connection; state unchanged"
+                       : "Device refused the local connection";
+    case EASYIOT_SESSION_OFFLINE:
+    default:
+        return command ? "Device is not reachable; state unchanged"
+                       : "Device is not reachable";
+    }
 }
 
 static const char *http_detail(easyiot_session_state_t state)
@@ -447,12 +500,14 @@ static easyiot_session_state_t fetch_config(
 {
     response_buffer_t response;
     int status;
+    transport_failure_info_t failure;
     esp_err_t result = perform_authenticated(session, "/config", HTTP_METHOD_GET,
-                                             NULL, &response, &status);
+                                             NULL, &response, &status, &failure);
     if (result != ESP_OK) {
         ESP_LOGW(TAG, "Local config request failed: %s", esp_err_to_name(result));
-        *detail = "Device is not reachable";
-        return EASYIOT_SESSION_OFFLINE;
+        const easyiot_session_state_t state = transport_state(result, &failure);
+        *detail = transport_detail(state, false);
+        return state;
     }
     if (response.too_large) {
         *detail = "Device response is too large";
@@ -587,14 +642,17 @@ static void process_control(const char *id, const char *stable_id,
     }
     response_buffer_t response;
     int status;
+    transport_failure_info_t failure;
     esp_err_t performed = perform_authenticated(
         &request, "/actuators/control", HTTP_METHOD_POST, body, &response,
-        &status);
+        &status, &failure);
     cJSON_free(body);
     if (performed != ESP_OK || response.too_large) {
+        const easyiot_session_state_t transport =
+            transport_state(performed, &failure);
         publish_control(id, EASYIOT_SESSION_COMMAND_UNCONFIRMED,
                         performed != ESP_OK
-                            ? "Device is not reachable; state unchanged"
+                            ? transport_detail(transport, true)
                             : "Device response is too large",
                         stable_id, requested, false, 0);
         secure_zero(&request, sizeof(request));
@@ -679,7 +737,7 @@ static void process_metadata_refresh(const char *id)
         ESP_LOGW(TAG, "Background metadata refresh skipped: %s",
                  detail ? detail : "unknown error");
         bool publish_offline = false;
-        if (state == EASYIOT_SESSION_OFFLINE) {
+        if (easyiot_session_state_is_unreachable(state)) {
             xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
             session_slot_t *slot = &s_slots[slot_index];
             if (slot->active && slot->generation == generation) {
