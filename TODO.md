@@ -53,8 +53,11 @@
 5. [x] Make one discovered-device row selectable using hardware ID plus hostname/port;
    never use the displayed device name as identity.
 6. [x] Add bounded manual hostname/IP and port entry for networks where mDNS fails.
-   The software flow and firmware build pass; real-device connection through this
-   route still requires hardware validation.
+   A D1Pro serial backtrace exposed and localized a null header-badge dereference
+   when Host/Port first received focus; the view now registers its badge and the
+   shared input callback fails safely when no badge exists. Repeat Host/Port entry,
+   Continue, and a real-device connection on hardware before closing the complete
+   manual-route acceptance gate.
 7. [ ] Add a deliberate way to return to Wi-Fi setup without accidental credential
    deletion. Settings already provides the deliberate Wi-Fi route, and forgetting
    the network now requires an explicit warning/confirmation; keep open until the

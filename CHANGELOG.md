@@ -8,6 +8,12 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Fixed a D1Pro `LoadProhibited` panic when touching Host or Port on the manual
+  Add board screen. Serial backtrace proved the shared input callback attempted
+  to update a null header badge because that view did not register its created
+  badge with the UI controller. The view now registers the handle, and the shared
+  callback also tolerates input screens that intentionally omit a badge.
+
 - Extended the redacted Diagnostics screen with an aggregate local-SSE reconnect
   count and the last categorized EasyIot session issue. The bounded diagnostic
   model distinguishes authentication, busy, offline, timeout, name resolution,

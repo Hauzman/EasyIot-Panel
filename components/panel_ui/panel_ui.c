@@ -452,9 +452,13 @@ static void input_event(lv_event_t *event)
                         : input == s_host_input ? "HOST"
                         : input == s_port_input ? "PORT"
                                                     : "SSID";
-    lv_label_set_text(s_status_badge, field);
-    lv_obj_set_style_text_color(s_status_badge, panel_theme_color(COLOR_INFO), 0);
-    lv_obj_set_style_border_color(s_status_badge, panel_theme_color(COLOR_INFO), 0);
+    if (s_status_badge) {
+        lv_label_set_text(s_status_badge, field);
+        lv_obj_set_style_text_color(
+            s_status_badge, panel_theme_color(COLOR_INFO), 0);
+        lv_obj_set_style_border_color(
+            s_status_badge, panel_theme_color(COLOR_INFO), 0);
+    }
 }
 
 static void dropdown_event(lv_event_t *event)
@@ -1234,6 +1238,7 @@ static void create_manual_endpoint(void)
     panel_device_setup_view_create_manual(
         manual_back_event, manual_continue_event, input_event, keyboard_event,
         &handles);
+    s_status_badge = handles.status_badge;
     s_host_input = handles.host;
     s_port_input = handles.port;
     s_status_detail = handles.status;
