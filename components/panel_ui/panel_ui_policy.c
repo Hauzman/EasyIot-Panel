@@ -89,6 +89,27 @@ const char *panel_ui_wifi_issue_text(panel_wifi_issue_t issue)
     }
 }
 
+const char *panel_ui_session_issue_text(easyiot_session_issue_t issue)
+{
+    switch (issue) {
+    case EASYIOT_SESSION_ISSUE_NONE: return "NONE";
+    case EASYIOT_SESSION_ISSUE_AUTHENTICATION: return "AUTHENTICATION";
+    case EASYIOT_SESSION_ISSUE_BUSY: return "DEVICE BUSY";
+    case EASYIOT_SESSION_ISSUE_OFFLINE: return "OFFLINE";
+    case EASYIOT_SESSION_ISSUE_TIMEOUT: return "TIMEOUT";
+    case EASYIOT_SESSION_ISSUE_NAME_RESOLUTION: return "NAME ERROR";
+    case EASYIOT_SESSION_ISSUE_CONNECTION_REFUSED: return "REFUSED";
+    case EASYIOT_SESSION_ISSUE_HTTP: return "HTTP ERROR";
+    case EASYIOT_SESSION_ISSUE_RESPONSE: return "RESPONSE ERROR";
+    case EASYIOT_SESSION_ISSUE_PROTOCOL: return "PROTOCOL ERROR";
+    case EASYIOT_SESSION_ISSUE_UNSUPPORTED: return "UNSUPPORTED";
+    case EASYIOT_SESSION_ISSUE_IDENTITY: return "WRONG DEVICE";
+    case EASYIOT_SESSION_ISSUE_COMMAND_UNCONFIRMED: return "UNCONFIRMED";
+    case EASYIOT_SESSION_ISSUE_LIVE_UPDATE: return "LIVE UPDATE";
+    default: return "UNKNOWN";
+    }
+}
+
 bool panel_ui_format_uptime(uint32_t total_seconds, char *output,
                             size_t output_size)
 {

@@ -421,10 +421,11 @@
    credentials, authorization data, or full SSIDs in either mode.
 6. [ ] Add truthful reconnect count, categorized last error, and RP2040 link health
    after those data sources are explicitly modeled. Do not display placeholders or
-   infer RP2040 health on D1L. Wi-Fi reconnect count and bounded error categories
-   are now implemented and host-tested without exposing network identity or raw
-   reason codes. Keep this open for physical Diagnostics-layout validation and a
-   separately evidenced RP2040 link-health source on D1Pro only.
+   infer RP2040 health on D1L. Wi-Fi and aggregate local-SSE reconnect counts plus
+   bounded Wi-Fi/EasyIot error categories are now implemented and host-tested
+   without exposing network identity, device identity, credentials, or raw reason
+   codes. Keep this open for physical Diagnostics-layout validation and a separately
+   evidenced RP2040 link-health source on D1Pro only.
 7. [ ] Decide the physical credential threat model before choosing NVS or flash
    encryption for production.
 8. [ ] Add panel OTA with integrity checking, failure recovery, and explicit user

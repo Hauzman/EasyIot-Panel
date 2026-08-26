@@ -48,6 +48,28 @@ typedef enum {
     EASYIOT_SESSION_LIVE_RECONNECTING,
 } easyiot_session_state_t;
 
+typedef enum {
+    EASYIOT_SESSION_ISSUE_NONE,
+    EASYIOT_SESSION_ISSUE_AUTHENTICATION,
+    EASYIOT_SESSION_ISSUE_BUSY,
+    EASYIOT_SESSION_ISSUE_OFFLINE,
+    EASYIOT_SESSION_ISSUE_TIMEOUT,
+    EASYIOT_SESSION_ISSUE_NAME_RESOLUTION,
+    EASYIOT_SESSION_ISSUE_CONNECTION_REFUSED,
+    EASYIOT_SESSION_ISSUE_HTTP,
+    EASYIOT_SESSION_ISSUE_RESPONSE,
+    EASYIOT_SESSION_ISSUE_PROTOCOL,
+    EASYIOT_SESSION_ISSUE_UNSUPPORTED,
+    EASYIOT_SESSION_ISSUE_IDENTITY,
+    EASYIOT_SESSION_ISSUE_COMMAND_UNCONFIRMED,
+    EASYIOT_SESSION_ISSUE_LIVE_UPDATE,
+} easyiot_session_issue_t;
+
+typedef struct {
+    uint32_t reconnect_count;
+    easyiot_session_issue_t last_issue;
+} easyiot_session_diagnostics_t;
+
 typedef struct {
     char host[EASYIOT_SESSION_HOST_MAX + 1];
     uint16_t port;
@@ -99,6 +121,10 @@ uint8_t easyiot_session_retry_attempt_after_stream(bool was_online,
 uint8_t easyiot_session_refresh_failure_count(bool reachable,
                                               uint8_t previous_count);
 bool easyiot_session_refresh_is_offline(uint8_t failure_count);
+easyiot_session_issue_t easyiot_session_issue_for_state(
+    easyiot_session_state_t state);
+easyiot_session_diagnostics_t easyiot_session_diagnostics_after_state(
+    easyiot_session_diagnostics_t previous, easyiot_session_state_t state);
 
 #ifdef ESP_PLATFORM
 esp_err_t easyiot_session_init(void);
@@ -117,6 +143,8 @@ esp_err_t easyiot_session_copy_config(const char *hardware_id,
 esp_err_t easyiot_session_copy_active_request(
     const char *hardware_id, easyiot_session_request_t *output);
 size_t easyiot_session_active_count(void);
+void easyiot_session_get_diagnostics(
+    easyiot_session_diagnostics_t *diagnostics);
 #endif
 
 #ifdef __cplusplus

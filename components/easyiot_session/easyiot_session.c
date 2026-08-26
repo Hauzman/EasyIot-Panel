@@ -80,6 +80,8 @@ static SemaphoreHandle_t s_slots_mutex;
 static session_slot_t *s_slots;
 static char *s_response_data;
 static easyiot_config_t s_parsed_config;
+static portMUX_TYPE s_diagnostics_mux = portMUX_INITIALIZER_UNLOCKED;
+static easyiot_session_diagnostics_t s_diagnostics;
 
 static void log_memory(const char *stage)
 {
@@ -119,6 +121,14 @@ static void set_hardware_id(easyiot_session_event_t *event, const char *id)
     if (id) strlcpy(event->hardware_id, id, sizeof(event->hardware_id));
 }
 
+static void record_diagnostics(easyiot_session_state_t state)
+{
+    portENTER_CRITICAL(&s_diagnostics_mux);
+    s_diagnostics =
+        easyiot_session_diagnostics_after_state(s_diagnostics, state);
+    portEXIT_CRITICAL(&s_diagnostics_mux);
+}
+
 static void publish_event(const easyiot_session_event_t *event)
 {
     if (xQueueSend(s_events, event, 0) == pdTRUE) return;
@@ -137,6 +147,7 @@ static void publish(const char *id, easyiot_session_state_t state,
     };
     set_hardware_id(&event, id);
     if (detail) strlcpy(event.detail, detail, sizeof(event.detail));
+    record_diagnostics(state);
     publish_event(&event);
 }
 
@@ -162,6 +173,7 @@ static void publish_control(const char *id, easyiot_session_state_t state,
     set_hardware_id(&event, id);
     if (detail) strlcpy(event.detail, detail, sizeof(event.detail));
     if (stable_id) strlcpy(event.stable_id, stable_id, sizeof(event.stable_id));
+    record_diagnostics(state);
     publish_event(&event);
 }
 
@@ -655,6 +667,9 @@ static void process_control(const char *id, const char *stable_id,
                             ? transport_detail(transport, true)
                             : "Device response is too large",
                         stable_id, requested, false, 0);
+        record_diagnostics(performed != ESP_OK
+                               ? transport
+                               : EASYIOT_SESSION_RESPONSE_TOO_LARGE);
         secure_zero(&request, sizeof(request));
         return;
     }
@@ -676,6 +691,9 @@ static void process_control(const char *id, const char *stable_id,
                             ? "Device identity changed during confirmation"
                             : detail,
                         stable_id, requested, false, 0);
+        record_diagnostics(refresh == EASYIOT_SESSION_CONFIG_READY
+                               ? EASYIOT_SESSION_IDENTITY_MISMATCH
+                               : refresh);
         return;
     }
     if (!generation_current(slot_index, generation)) {
@@ -736,6 +754,7 @@ static void process_metadata_refresh(const char *id)
     if (state != EASYIOT_SESSION_CONFIG_READY) {
         ESP_LOGW(TAG, "Background metadata refresh skipped: %s",
                  detail ? detail : "unknown error");
+        record_diagnostics(state);
         bool publish_offline = false;
         if (easyiot_session_state_is_unreachable(state)) {
             xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
@@ -1078,4 +1097,13 @@ size_t easyiot_session_active_count(void)
         if (s_slots[i].active) ++count;
     xSemaphoreGive(s_slots_mutex);
     return count;
+}
+
+void easyiot_session_get_diagnostics(
+    easyiot_session_diagnostics_t *diagnostics)
+{
+    if (!diagnostics) return;
+    portENTER_CRITICAL(&s_diagnostics_mux);
+    *diagnostics = s_diagnostics;
+    portEXIT_CRITICAL(&s_diagnostics_mux);
 }

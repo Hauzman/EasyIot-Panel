@@ -8,6 +8,16 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Extended the redacted Diagnostics screen with an aggregate local-SSE reconnect
+  count and the last categorized EasyIot session issue. The bounded diagnostic
+  model distinguishes authentication, busy, offline, timeout, name resolution,
+  refusal, HTTP, oversized response, protocol, unsupported feature, identity,
+  unconfirmed command, and live-update failures without retaining device names,
+  endpoints, credentials, authorization data, or raw socket reason codes. Normal
+  success retains historical last-issue evidence, counters saturate, and normal
+  quiet-stream renewal is not counted as a reconnect. Diagnostic rows were moved
+  upward to prevent the final values from touching their card boundaries.
+
 - Distinguished local EasyIot transport failures using evidence exposed by the
   pinned ESP-IDF 5.1.1 stack. Resolver failure, request timeout, and refused TCP
   connection now report `NAME ERROR`, `TIMEOUT`, and `REFUSED`; unknown transport

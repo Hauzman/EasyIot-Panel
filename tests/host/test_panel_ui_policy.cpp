@@ -95,6 +95,17 @@ int main()
                 panel_ui_wifi_issue_text(PANEL_WIFI_ISSUE_CREDENTIAL_STORAGE),
                 "STORAGE") == 0,
             "credential persistence failure must not expose credential data");
+    require(std::strcmp(panel_ui_session_issue_text(
+                            EASYIOT_SESSION_ISSUE_NAME_RESOLUTION),
+                        "NAME ERROR") == 0 &&
+                std::strcmp(panel_ui_session_issue_text(
+                                EASYIOT_SESSION_ISSUE_CONNECTION_REFUSED),
+                            "REFUSED") == 0,
+            "local diagnostics must expose safe categorized failures");
+    require(std::strcmp(panel_ui_session_issue_text(
+                            EASYIOT_SESSION_ISSUE_NONE),
+                        "NONE") == 0,
+            "an error-free local session history must remain explicit");
     char uptime[24];
     require(panel_ui_format_uptime(0, uptime, sizeof(uptime)) &&
                 std::strcmp(uptime, "0h 00m") == 0,

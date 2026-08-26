@@ -34,6 +34,7 @@ bool panel_ui_parse_port(const char *text, uint16_t *port);
 panel_session_status_t panel_ui_session_status(easyiot_session_state_t state);
 const char *panel_ui_wifi_state_text(panel_wifi_state_t state);
 const char *panel_ui_wifi_issue_text(panel_wifi_issue_t issue);
+const char *panel_ui_session_issue_text(easyiot_session_issue_t issue);
 bool panel_ui_format_uptime(uint32_t total_seconds, char *output,
                             size_t output_size);
 bool panel_ui_device_row_visible(bool discover_view, bool discovered,

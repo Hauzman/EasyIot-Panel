@@ -638,6 +638,10 @@ void diagnostics_requested(panel_ui_diagnostics_t *diagnostics, void *)
     diagnostics->wifi_state = wifi.state;
     diagnostics->wifi_reconnect_count = wifi.reconnect_count;
     diagnostics->wifi_last_issue = wifi.last_issue;
+    easyiot_session_diagnostics_t local{};
+    easyiot_session_get_diagnostics(&local);
+    diagnostics->local_reconnect_count = local.reconnect_count;
+    diagnostics->local_last_issue = local.last_issue;
     xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
     diagnostics->saved_devices = s_device_registry.count;
     diagnostics->dashboard_controls = s_dashboard_registry.count;

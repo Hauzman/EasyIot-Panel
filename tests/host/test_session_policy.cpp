@@ -158,5 +158,34 @@ int main()
     require(easyiot_session_refresh_failure_count(false, UINT8_MAX) ==
                 UINT8_MAX,
             "metadata failure count must saturate instead of wrapping");
+
+    require(easyiot_session_issue_for_state(EASYIOT_SESSION_TIMEOUT) ==
+                EASYIOT_SESSION_ISSUE_TIMEOUT &&
+                easyiot_session_issue_for_state(
+                    EASYIOT_SESSION_NAME_RESOLUTION_FAILED) ==
+                    EASYIOT_SESSION_ISSUE_NAME_RESOLUTION &&
+                easyiot_session_issue_for_state(
+                    EASYIOT_SESSION_CONNECTION_REFUSED) ==
+                    EASYIOT_SESSION_ISSUE_CONNECTION_REFUSED,
+            "transport diagnostics must preserve the proven failure category");
+    require(easyiot_session_issue_for_state(
+                EASYIOT_SESSION_CONFIG_READY) == EASYIOT_SESSION_ISSUE_NONE,
+            "normal session progress must not erase the last issue");
+    easyiot_session_diagnostics_t diagnostics{};
+    diagnostics = easyiot_session_diagnostics_after_state(
+        diagnostics, EASYIOT_SESSION_LIVE_RECONNECTING);
+    require(diagnostics.reconnect_count == 1 &&
+                diagnostics.last_issue == EASYIOT_SESSION_ISSUE_LIVE_UPDATE,
+            "a visible live interruption must increment its diagnostic count");
+    diagnostics = easyiot_session_diagnostics_after_state(
+        diagnostics, EASYIOT_SESSION_LIVE_ONLINE);
+    require(diagnostics.reconnect_count == 1 &&
+                diagnostics.last_issue == EASYIOT_SESSION_ISSUE_LIVE_UPDATE,
+            "recovery must retain historical last-issue evidence");
+    diagnostics.reconnect_count = UINT32_MAX;
+    diagnostics = easyiot_session_diagnostics_after_state(
+        diagnostics, EASYIOT_SESSION_LIVE_RECONNECTING);
+    require(diagnostics.reconnect_count == UINT32_MAX,
+            "the live reconnect counter must saturate instead of wrapping");
     return 0;
 }

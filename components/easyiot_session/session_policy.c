@@ -126,3 +126,50 @@ bool easyiot_session_refresh_is_offline(uint8_t failure_count)
 {
     return failure_count >= EASYIOT_SESSION_REFRESH_FAILURE_THRESHOLD;
 }
+
+easyiot_session_issue_t easyiot_session_issue_for_state(
+    easyiot_session_state_t state)
+{
+    switch (state) {
+    case EASYIOT_SESSION_AUTH_FAILED:
+        return EASYIOT_SESSION_ISSUE_AUTHENTICATION;
+    case EASYIOT_SESSION_BUSY:
+        return EASYIOT_SESSION_ISSUE_BUSY;
+    case EASYIOT_SESSION_OFFLINE:
+        return EASYIOT_SESSION_ISSUE_OFFLINE;
+    case EASYIOT_SESSION_TIMEOUT:
+        return EASYIOT_SESSION_ISSUE_TIMEOUT;
+    case EASYIOT_SESSION_NAME_RESOLUTION_FAILED:
+        return EASYIOT_SESSION_ISSUE_NAME_RESOLUTION;
+    case EASYIOT_SESSION_CONNECTION_REFUSED:
+        return EASYIOT_SESSION_ISSUE_CONNECTION_REFUSED;
+    case EASYIOT_SESSION_HTTP_ERROR:
+        return EASYIOT_SESSION_ISSUE_HTTP;
+    case EASYIOT_SESSION_RESPONSE_TOO_LARGE:
+        return EASYIOT_SESSION_ISSUE_RESPONSE;
+    case EASYIOT_SESSION_PROTOCOL_ERROR:
+        return EASYIOT_SESSION_ISSUE_PROTOCOL;
+    case EASYIOT_SESSION_UNSUPPORTED_FEATURES:
+        return EASYIOT_SESSION_ISSUE_UNSUPPORTED;
+    case EASYIOT_SESSION_IDENTITY_MISMATCH:
+        return EASYIOT_SESSION_ISSUE_IDENTITY;
+    case EASYIOT_SESSION_COMMAND_UNCONFIRMED:
+        return EASYIOT_SESSION_ISSUE_COMMAND_UNCONFIRMED;
+    case EASYIOT_SESSION_LIVE_RECONNECTING:
+        return EASYIOT_SESSION_ISSUE_LIVE_UPDATE;
+    default:
+        return EASYIOT_SESSION_ISSUE_NONE;
+    }
+}
+
+easyiot_session_diagnostics_t easyiot_session_diagnostics_after_state(
+    easyiot_session_diagnostics_t previous, easyiot_session_state_t state)
+{
+    const easyiot_session_issue_t issue =
+        easyiot_session_issue_for_state(state);
+    if (issue != EASYIOT_SESSION_ISSUE_NONE) previous.last_issue = issue;
+    if (state == EASYIOT_SESSION_LIVE_RECONNECTING &&
+        previous.reconnect_count < UINT32_MAX)
+        ++previous.reconnect_count;
+    return previous;
+}
