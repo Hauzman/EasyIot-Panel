@@ -108,6 +108,11 @@ The recommended Task Buttons extension also adds **Flash Panel**,
 **Flash + Monitor**, and **Monitor** controls to the VS Code status bar. These
 buttons call the guarded project tasks and do not store a USB path. If they do
 not appear immediately after installation, run `Developer: Reload Window` once.
+`Flash Panel` and `Flash + Monitor` safely stop a previous EasyIot-Panel
+monitor that owns the selected port before flashing. They never terminate an
+unrelated serial program; an unrelated owner produces an explicit busy-port
+error instead. The standalone `Monitor` action reports an already-running
+project monitor rather than replacing it.
 `make flash-panel`, `make monitor-panel`, and `make flash-monitor-panel` avoid
 stale macOS port names: they use the only connected `/dev/cu.usbserial-*` port
 automatically or show a numbered selector when a hub exposes several. The

@@ -14,6 +14,8 @@ validated until the relevant acceptance gate is recorded.
   are never offered, and the generic flash path uses conservative 115200 baud.
   Existing named D1L/D1Pro tasks remain available for fixed bench setups. The
   same guarded operations are exposed as one-click VS Code status-bar controls.
+  Flash actions now release a previous monitor only when its process command
+  proves it belongs to this project, while unrelated serial owners fail safely.
 
 - Added default-off, redacted developer serial tracing for confirmed dashboard
   actuator changes. Traces show the safe display name, confirmed state, verified

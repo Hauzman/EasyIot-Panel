@@ -1,7 +1,7 @@
 # EasyIot-Panel To Do
 
 - Owner: Alexandru Hauzman
-- Updated: 2026-08-26
+- Updated: 2026-08-27
 - Current checkpoint: v0.3.1
 
 ## Working rules
@@ -258,8 +258,10 @@
    changing the limit. The schema-6 candidate now provides four SSID-identity
    profiles with nine independent positions each and authenticated legacy
    assignment in a dedicated 64 KiB dashboard NVS partition. Keep this item open
-   until home migration/capacity, office return,
-   reboot persistence, and false-OFFLINE hardware gates pass.
+   until home migration/capacity, reboot persistence, and false-OFFLINE hardware
+   gates pass. Office return is now physically accepted: starting the D1Pro on
+   the office Wi-Fi restored the saved office boards automatically without
+   replacing the home profile.
 4. [ ] Add category filters, rooms/groups, ordering, and favourite editing.
    Ordering must use an explicit `Arrange controls` mode available from the side
    menu, with long-pressing a dashboard tile as a shortcut into the same mode.

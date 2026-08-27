@@ -12,6 +12,7 @@ IDF_PYTHON_ENV_PATH ?=
 STATUS := tools/panel_terminal.sh
 IDF_RUN := tools/run_idf.sh
 PORT_SELECT := tools/select_panel_port.py
+PORT_GUARD := tools/panel_port_guard.py
 SELECTED_FLASH_BAUD ?= 115200
 
 .PHONY: help setup setup-python configure reconfigure build build-firmware test source-check metadata check size menuconfig \
@@ -133,6 +134,7 @@ menuconfig: check-idf
 flash-panel: build
 	@set -e; \
 	port="$$("$(HOST_PYTHON)" "$(PORT_SELECT)")"; \
+		"$(HOST_PYTHON)" "$(PORT_GUARD)" "$$port" --release-owned-monitor; \
 		$(STATUS) device FLASH "Selected panel" "$$port"; \
 		IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
 		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$$port" \
@@ -142,6 +144,7 @@ flash-panel: build
 monitor-panel: check-idf
 	@set -e; \
 	port="$$("$(HOST_PYTHON)" "$(PORT_SELECT)")"; \
+		"$(HOST_PYTHON)" "$(PORT_GUARD)" "$$port"; \
 		$(STATUS) device MONITOR "Selected panel" "$$port"; \
 		IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
 		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$$port" \
@@ -150,6 +153,7 @@ monitor-panel: check-idf
 flash-monitor-panel: build
 	@set -e; \
 	port="$$("$(HOST_PYTHON)" "$(PORT_SELECT)")"; \
+		"$(HOST_PYTHON)" "$(PORT_GUARD)" "$$port" --release-owned-monitor; \
 		$(STATUS) device FLASH "Selected panel" "$$port"; \
 		IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
 		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$$port" \
