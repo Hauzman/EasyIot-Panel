@@ -21,6 +21,11 @@ typedef enum {
     EASYIOT_CONFIG_PAYLOAD_JSON_OBJECT,
     EASYIOT_CONFIG_PAYLOAD_OTHER,
 } easyiot_config_payload_kind_t;
+typedef enum {
+    EASYIOT_CONFIG_NORMALIZE_UNCHANGED,
+    EASYIOT_CONFIG_NORMALIZE_REMOVED_SEPARATOR_NUL,
+    EASYIOT_CONFIG_NORMALIZE_REJECTED_NUL,
+} easyiot_config_normalize_result_t;
 typedef enum { EASYIOT_FEATURE_UNKNOWN, EASYIOT_FEATURE_ACTUATOR,
     EASYIOT_FEATURE_SENSOR } easyiot_feature_kind_t;
 typedef enum { EASYIOT_STATE_NONE, EASYIOT_STATE_NUMBER,
@@ -77,6 +82,8 @@ bool easyiot_feature_is_climate_sensor(const easyiot_feature_t *feature);
 bool easyiot_parse_climate_state(const char *payload, size_t length,
                                  easyiot_climate_reading_t *reading);
 easyiot_config_payload_kind_t easyiot_config_payload_kind(const char *, size_t);
+easyiot_config_normalize_result_t easyiot_config_normalize(char *payload,
+                                                           size_t *length);
 const char *easyiot_parse_result_text(easyiot_parse_result_t);
 void easyiot_sse_parser_init(easyiot_sse_parser_t *parser);
 easyiot_sse_result_t easyiot_sse_feed(easyiot_sse_parser_t *parser,

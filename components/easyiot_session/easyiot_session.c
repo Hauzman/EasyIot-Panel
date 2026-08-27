@@ -1,5 +1,6 @@
 #include "easyiot_session.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -24,7 +25,10 @@ enum {
     SSE_TASK_STACK = 6144,
     METADATA_TASK_STACK = 3072,
     HTTP_TIMEOUT_MS = 5000,
-    SSE_READ_TIMEOUT_MS = 60000,
+    SSE_READ_TIMEOUT_MS = 300000,
+    SSE_KEEPALIVE_IDLE_SECONDS = 20,
+    SSE_KEEPALIVE_INTERVAL_SECONDS = 10,
+    SSE_KEEPALIVE_PROBE_COUNT = 3,
     METADATA_REFRESH_INTERVAL_MS = 15000,
 };
 
@@ -48,7 +52,16 @@ typedef struct {
 typedef struct {
     char *data;
     size_t used;
+    size_t data_event_ends[4];
+    size_t data_event_lengths[4];
+    uint8_t data_event_count;
+    size_t incoming_nul_count;
+    uint8_t data_events_with_nul;
+    int64_t declared_length;
     bool too_large;
+    bool chunked;
+    bool content_type_seen;
+    bool content_type_json;
     esp_tls_error_handle_t transport_error;
 } response_buffer_t;
 typedef struct {
@@ -61,9 +74,8 @@ typedef struct {
     uint32_t generation;
     TaskHandle_t sse_task;
     uint8_t index;
-    uint8_t refresh_failures;
+    easyiot_session_refresh_health_t refresh_health;
     bool active;
-    bool refresh_offline_published;
 } session_slot_t;
 typedef struct {
     easyiot_sse_parser_t parser;
@@ -275,8 +287,7 @@ static int install_session(const easyiot_session_request_t *request,
         secure_zero(&slot->request, sizeof(slot->request));
         slot->request = *request;
         slot->config = *config;
-        slot->refresh_failures = 0;
-        slot->refresh_offline_published = false;
+        memset(&slot->refresh_health, 0, sizeof(slot->refresh_health));
         slot->active = true;
         ++slot->generation;
     }
@@ -343,9 +354,24 @@ static esp_err_t http_event(esp_http_client_event_t *event)
         response->transport_error = event->data;
         return ESP_OK;
     }
+    if (event->event_id == HTTP_EVENT_ON_HEADER && event->header_key &&
+        event->header_value &&
+        strcasecmp(event->header_key, "Content-Type") == 0) {
+        response->content_type_seen = true;
+        response->content_type_json =
+            strncasecmp(event->header_value, "application/json", 16) == 0;
+        return ESP_OK;
+    }
     if (event->event_id == HTTP_EVENT_ON_FINISH &&
         esp_http_client_get_status_code(event->client) == 401) {
         response->used = 0;
+        response->data_event_count = 0;
+        memset(response->data_event_ends, 0,
+               sizeof(response->data_event_ends));
+        memset(response->data_event_lengths, 0,
+               sizeof(response->data_event_lengths));
+        response->incoming_nul_count = 0;
+        response->data_events_with_nul = 0;
         response->too_large = false;
         response->data[0] = '\0';
         return ESP_OK;
@@ -353,6 +379,12 @@ static esp_err_t http_event(esp_http_client_event_t *event)
     if (event->event_id != HTTP_EVENT_ON_DATA || event->data_len <= 0)
         return ESP_OK;
     const size_t incoming = (size_t)event->data_len;
+    size_t incoming_nuls = 0;
+    for (size_t index = 0; index < incoming; ++index)
+        if (((const char *)event->data)[index] == '\0') ++incoming_nuls;
+    response->incoming_nul_count += incoming_nuls;
+    if (incoming_nuls && response->data_events_with_nul < UINT8_MAX)
+        ++response->data_events_with_nul;
     if (response->used > EASYIOT_CONFIG_MAX_BYTES ||
         incoming > EASYIOT_CONFIG_MAX_BYTES - response->used) {
         response->too_large = true;
@@ -360,24 +392,38 @@ static esp_err_t http_event(esp_http_client_event_t *event)
     }
     memcpy(response->data + response->used, event->data, incoming);
     response->used += incoming;
+    if (response->data_event_count <
+        sizeof(response->data_event_ends) / sizeof(response->data_event_ends[0])) {
+        response->data_event_ends[response->data_event_count] = response->used;
+        response->data_event_lengths[response->data_event_count] = incoming;
+    }
+    if (response->data_event_count < UINT8_MAX)
+        ++response->data_event_count;
     response->data[response->used] = '\0';
     return ESP_OK;
 }
 
 static void announce_sse_online(sse_connection_t *connection)
 {
-    if (connection->online_published ||
-        !generation_current(connection->slot_index, connection->generation))
-        return;
-    easyiot_session_request_t request = {0};
-    char id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1] = {0};
-    uint32_t generation = 0;
-    if (copy_slot(connection->slot_index, &request, &generation, id,
-                  sizeof(id)) && generation == connection->generation) {
-        connection->online_published = true;
-        publish(id, EASYIOT_SESSION_LIVE_ONLINE, "Live updates connected", 0, 0);
+    xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+    if (connection->slot_index < EASYIOT_SESSION_ACTIVE_MAX) {
+        session_slot_t *slot = &s_slots[connection->slot_index];
+        if (slot->active && slot->generation == connection->generation) {
+            /* Every stream chunk is current reachability evidence, including
+             * after the one-time LIVE_ONLINE announcement. Queue that first
+             * announcement while holding the health-state lock so it is
+             * ordered after any accepted OFFLINE event. A concurrently
+             * finishing older refresh then sees a stale evidence epoch. */
+            (void)easyiot_session_reachability_confirmed(
+                &slot->refresh_health);
+            if (!connection->online_published) {
+                publish(slot->config.chip_id, EASYIOT_SESSION_LIVE_ONLINE,
+                        "Live updates connected", 0, 0);
+                connection->online_published = true;
+            }
+        }
     }
-    secure_zero(&request, sizeof(request));
+    xSemaphoreGive(s_slots_mutex);
 }
 
 static esp_err_t sse_http_event(esp_http_client_event_t *event)
@@ -428,6 +474,9 @@ static esp_err_t perform_sse(const easyiot_session_request_t *session,
         .event_handler = sse_http_event, .user_data = connection,
         .buffer_size = 512, .max_authorization_retries = 1,
         .keep_alive_enable = true,
+        .keep_alive_idle = SSE_KEEPALIVE_IDLE_SECONDS,
+        .keep_alive_interval = SSE_KEEPALIVE_INTERVAL_SECONDS,
+        .keep_alive_count = SSE_KEEPALIVE_PROBE_COUNT,
     };
     esp_http_client_handle_t client = esp_http_client_init(&config);
     if (!client) return ESP_ERR_NO_MEM;
@@ -471,6 +520,8 @@ static esp_err_t perform_authenticated(
     }
     if (result == ESP_OK) result = esp_http_client_perform(client);
     *status = esp_http_client_get_status_code(client);
+    response->declared_length = esp_http_client_get_content_length(client);
+    response->chunked = esp_http_client_is_chunked_response(client);
     failure->socket_errno = esp_http_client_get_errno(client);
     if (response->transport_error)
         failure->tls_error = esp_tls_get_and_clear_last_error(
@@ -520,7 +571,118 @@ static const char *http_detail(easyiot_session_state_t state)
     return "Device returned an HTTP error";
 }
 
-static easyiot_session_state_t fetch_config(
+static bool response_ends_with_object(const response_buffer_t *response)
+{
+    size_t end = response->used;
+    while (end > 0 && isspace((unsigned char)response->data[end - 1])) --end;
+    return end > 0 && response->data[end - 1] == '}';
+}
+
+static const char *safe_config_key_at(const char *data, size_t length,
+                                      size_t target, bool *inside_string)
+{
+    static const char *const safe_keys[] = {
+        "nodeId", "chipId", "mqttIpDns", "mqttPort", "mqttUsername",
+        "apiUser", "wifiSSID", "dhcp", "backupVariant", "mqttConnected",
+        "cloudConfigured", "cloudConnected", "clockSynced", "clockNow",
+        "freeHeap", "heapFrag", "maxFreeBlock", "uptime", "resetReason",
+        "sketchSize", "freeSketchSpace", "usablePins", "inputOnlyPins",
+        "wifiIp", "wifiMask", "wifiGw", "firmware", "buildDate", "mcu",
+        "mac", "signal", "outInPins", "inPins", "features", "group", "id",
+        "name", "typeControl", "upCourseTime", "downCourseTime", "outputs",
+        "inputMode", "family", "driver", "state", "autoOff", "secondsLeft",
+        "totalSeconds", "area", "line", "member", "inputs"};
+    char last_key[24] = {0};
+    size_t string_start = 0;
+    bool in_string = false;
+    bool escaped = false;
+    for (size_t index = 0; index < target && index < length; ++index) {
+        const char byte = data[index];
+        if (!in_string) {
+            if (byte == '"') {
+                in_string = true;
+                escaped = false;
+                string_start = index + 1;
+            }
+            continue;
+        }
+        if (escaped) {
+            escaped = false;
+            continue;
+        }
+        if (byte == '\\') {
+            escaped = true;
+            continue;
+        }
+        if (byte != '"') continue;
+        in_string = false;
+        size_t next = index + 1;
+        while (next < length && isspace((unsigned char)data[next])) ++next;
+        const size_t key_length = index - string_start;
+        if (next < length && data[next] == ':' && key_length > 0 &&
+            key_length < sizeof(last_key)) {
+            memcpy(last_key, data + string_start, key_length);
+            last_key[key_length] = '\0';
+        }
+    }
+    *inside_string = in_string;
+    for (size_t index = 0;
+         index < sizeof(safe_keys) / sizeof(safe_keys[0]); ++index)
+        if (strcmp(last_key, safe_keys[index]) == 0) return safe_keys[index];
+    return "unclassified";
+}
+
+static void log_invalid_config_shape(const response_buffer_t *response,
+                                     int status,
+                                     easyiot_parse_result_t parsed)
+{
+    const char *first_nul = memchr(response->data, '\0', response->used);
+    const size_t first_nul_offset =
+        first_nul ? (size_t)(first_nul - response->data) : response->used;
+    size_t nul_count = 0;
+    for (size_t index = 0; index < response->used; ++index)
+        if (response->data[index] == '\0') ++nul_count;
+    bool nul_at_event_boundary = false;
+    for (size_t index = 0;
+         index < response->data_event_count &&
+         index < sizeof(response->data_event_ends) /
+                     sizeof(response->data_event_ends[0]);
+         ++index)
+        if (first_nul && response->data_event_ends[index] == first_nul_offset)
+            nul_at_event_boundary = true;
+    bool nul_inside_string = false;
+    const char *nul_key = first_nul
+                              ? safe_config_key_at(response->data,
+                                                   response->used,
+                                                   first_nul_offset,
+                                                   &nul_inside_string)
+                              : "none";
+    ESP_LOGW(TAG,
+             "Local config parse failed: %s (status=%d bytes=%u declared=%lld "
+             "content_json=%s chunked=%s object_end=%s embedded_nul=%s "
+             "first_nul=%u nul_count=%u nul_inside_string=%s nul_key=%s "
+             "data_events=%u incoming_nuls=%u events_with_nul=%u "
+             "event_lengths=%u/%u/%u/%u event_boundary=%s)",
+             easyiot_parse_result_text(parsed), status,
+             (unsigned)response->used, (long long)response->declared_length,
+             response->content_type_seen && response->content_type_json
+                 ? "yes"
+                 : "no",
+             response->chunked ? "yes" : "no",
+             response_ends_with_object(response) ? "yes" : "no",
+             first_nul ? "yes" : "no", (unsigned)first_nul_offset,
+             (unsigned)nul_count, nul_inside_string ? "yes" : "no", nul_key,
+             (unsigned)response->data_event_count,
+             (unsigned)response->incoming_nul_count,
+             (unsigned)response->data_events_with_nul,
+             (unsigned)response->data_event_lengths[0],
+             (unsigned)response->data_event_lengths[1],
+             (unsigned)response->data_event_lengths[2],
+             (unsigned)response->data_event_lengths[3],
+             nul_at_event_boundary ? "yes" : "no");
+}
+
+static easyiot_session_state_t fetch_config_once(
     const easyiot_session_request_t *session, easyiot_config_t *output,
     const char **detail)
 {
@@ -544,8 +706,17 @@ static easyiot_session_state_t fetch_config(
         *detail = http_detail(state);
         return state;
     }
+    size_t config_length = response.used;
+    const easyiot_config_normalize_result_t normalized =
+        easyiot_config_normalize(response.data, &config_length);
+    if (normalized == EASYIOT_CONFIG_NORMALIZE_REJECTED_NUL) {
+        log_invalid_config_shape(&response, status,
+                                 EASYIOT_PARSE_MALFORMED_JSON);
+        *detail = "Device configuration is invalid";
+        return EASYIOT_SESSION_PROTOCOL_ERROR;
+    }
     const easyiot_config_payload_kind_t payload_kind =
-        easyiot_config_payload_kind(response.data, response.used);
+        easyiot_config_payload_kind(response.data, config_length);
     if (payload_kind == EASYIOT_CONFIG_PAYLOAD_EMPTY) {
         ESP_LOGW(TAG, "Local config rejected: empty response");
         *detail = "Device returned an empty configuration";
@@ -557,13 +728,16 @@ static easyiot_session_state_t fetch_config(
         return EASYIOT_SESSION_PROTOCOL_ERROR;
     }
     easyiot_parse_result_t parsed =
-        easyiot_parse_config(response.data, response.used, output);
+        easyiot_parse_config(response.data, config_length, output);
     if (parsed != EASYIOT_PARSE_OK) {
-        ESP_LOGW(TAG, "Local config parse failed: %s",
-                 easyiot_parse_result_text(parsed));
+        log_invalid_config_shape(&response, status, parsed);
         *detail = "Device configuration is invalid";
         return EASYIOT_SESSION_PROTOCOL_ERROR;
     }
+    if (normalized == EASYIOT_CONFIG_NORMALIZE_REMOVED_SEPARATOR_NUL)
+        ESP_LOGW(TAG,
+                 "Accepted local configuration after removing one "
+                 "out-of-string NUL separator byte");
     if (session->advertised_hardware_id[0] &&
         strcmp(session->advertised_hardware_id, output->chip_id) != 0) {
         *detail = "Discovered device identity changed";
@@ -573,13 +747,26 @@ static easyiot_session_state_t fetch_config(
     return EASYIOT_SESSION_CONFIG_READY;
 }
 
+static easyiot_session_state_t fetch_config(
+    const easyiot_session_request_t *session, easyiot_config_t *output,
+    const char **detail, bool retry_invalid_response)
+{
+    easyiot_session_state_t state = fetch_config_once(session, output, detail);
+    if (!retry_invalid_response ||
+        !easyiot_session_config_retry_allowed(state, 0))
+        return state;
+    ESP_LOGW(TAG, "Retrying invalid local configuration once");
+    vTaskDelay(pdMS_TO_TICKS(150));
+    return fetch_config_once(session, output, detail);
+}
+
 static void process_config(easyiot_session_request_t *request)
 {
     publish_config(request, request->advertised_hardware_id,
                    EASYIOT_SESSION_AUTHENTICATING, "Authenticating");
     const char *detail = NULL;
     easyiot_session_state_t state =
-        fetch_config(request, &s_parsed_config, &detail);
+        fetch_config(request, &s_parsed_config, &detail, true);
     if (state != EASYIOT_SESSION_CONFIG_READY) {
         publish_config(request, request->advertised_hardware_id, state, detail);
         return;
@@ -696,7 +883,7 @@ static void process_control(const char *id, const char *stable_id,
     }
     const char *detail = NULL;
     easyiot_session_state_t refresh =
-        fetch_config(&request, &s_parsed_config, &detail);
+        fetch_config(&request, &s_parsed_config, &detail, true);
     secure_zero(&request, sizeof(request));
     if (refresh != EASYIOT_SESSION_CONFIG_READY ||
         strcmp(s_parsed_config.chip_id, id) != 0) {
@@ -748,6 +935,7 @@ static void process_metadata_refresh(const char *id)
 {
     easyiot_session_request_t request = {0};
     uint32_t generation = 0;
+    uint32_t refresh_epoch = 0;
     uint8_t slot_index = 0;
     bool found = false;
     xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
@@ -755,6 +943,8 @@ static void process_metadata_refresh(const char *id)
     if (index >= 0) {
         request = s_slots[index].request;
         generation = s_slots[index].generation;
+        refresh_epoch = easyiot_session_refresh_begin(
+            &s_slots[index].refresh_health);
         slot_index = (uint8_t)index;
         found = true;
     }
@@ -763,32 +953,29 @@ static void process_metadata_refresh(const char *id)
 
     const char *detail = NULL;
     const easyiot_session_state_t state =
-        fetch_config(&request, &s_parsed_config, &detail);
+        fetch_config(&request, &s_parsed_config, &detail, false);
     secure_zero(&request, sizeof(request));
     if (state != EASYIOT_SESSION_CONFIG_READY) {
         ESP_LOGW(TAG, "Background metadata refresh skipped: %s",
                  detail ? detail : "unknown error");
-        record_diagnostics(state);
-        bool publish_offline = false;
         if (easyiot_session_state_is_unreachable(state)) {
             xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
             session_slot_t *slot = &s_slots[slot_index];
             if (slot->active && slot->generation == generation) {
-                slot->refresh_failures =
-                    easyiot_session_refresh_failure_count(
-                        false, slot->refresh_failures);
-                if (easyiot_session_refresh_is_offline(
-                        slot->refresh_failures) &&
-                    !slot->refresh_offline_published) {
-                    slot->refresh_offline_published = true;
-                    publish_offline = true;
-                }
+                const easyiot_session_refresh_failure_result_t result =
+                    easyiot_session_refresh_failed(&slot->refresh_health,
+                                                   refresh_epoch);
+                if (result == EASYIOT_SESSION_REFRESH_FAILURE_COUNTED)
+                    record_diagnostics(state);
+                else if (result == EASYIOT_SESSION_REFRESH_FAILURE_OFFLINE)
+                    publish(id, EASYIOT_SESSION_OFFLINE,
+                            "Device failed consecutive local health checks",
+                            0, 0);
             }
             xSemaphoreGive(s_slots_mutex);
+        } else {
+            record_diagnostics(state);
         }
-        if (publish_offline)
-            publish(id, EASYIOT_SESSION_OFFLINE,
-                    "Device failed consecutive local health checks", 0, 0);
         return;
     }
     if (!generation_current(slot_index, generation) ||
@@ -800,10 +987,8 @@ static void process_metadata_refresh(const char *id)
     xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
     if (s_slots[slot_index].active &&
         s_slots[slot_index].generation == generation) {
-        recovered = s_slots[slot_index].refresh_offline_published;
-        s_slots[slot_index].refresh_failures =
-            easyiot_session_refresh_failure_count(true, 0);
-        s_slots[slot_index].refresh_offline_published = false;
+        recovered = easyiot_session_reachability_confirmed(
+            &s_slots[slot_index].refresh_health);
         changed = memcmp(&s_slots[slot_index].config, &s_parsed_config,
                          sizeof(s_parsed_config)) != 0;
         s_slots[slot_index].config = s_parsed_config;
@@ -905,10 +1090,12 @@ static void sse_task(void *context)
                     "Live-update data exceeded protocol limits", 0, 0);
         else if (connection.online_published) {
             /* EasyIot sends SSE only when a feature changes and currently has
-             * no heartbeat. ESP-IDF therefore ends an otherwise healthy quiet
-             * stream at SSE_READ_TIMEOUT_MS. Reconnect it immediately without
-             * presenting normal silence as a user-visible failure. A following
-             * connection failure still enters explicit bounded recovery. */
+             * no heartbeat. Keep TCP probes substantially shorter than the
+             * application read timeout so a dead peer is still detected while
+             * a healthy quiet stream avoids frequent Digest reconnects. If the
+             * read bound expires anyway, reconnect without presenting normal
+             * silence as a user-visible failure. A following connection failure
+             * still enters explicit bounded recovery. */
             had_live_stream = true;
             attempt = easyiot_session_retry_attempt_after_stream(true,
                                                                   attempt);
@@ -1061,8 +1248,7 @@ esp_err_t easyiot_session_release(const char *hardware_id)
     session_slot_t *slot = &s_slots[index];
     slot->active = false;
     ++slot->generation;
-    slot->refresh_failures = 0;
-    slot->refresh_offline_published = false;
+    memset(&slot->refresh_health, 0, sizeof(slot->refresh_health));
     secure_zero(&slot->request, sizeof(slot->request));
     memset(&slot->config, 0, sizeof(slot->config));
     sse_task = slot->sse_task;

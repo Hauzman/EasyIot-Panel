@@ -30,6 +30,41 @@ int main()
     assert(!config.features[4].milestone_binary_control);
     assert(!easyiot_feature_is_climate_sensor(&config.features[3]));
 
+    std::string terminal_nul = valid;
+    terminal_nul.push_back('\0');
+    assert(easyiot_parse_config(terminal_nul.data(), terminal_nul.size(),
+                                &config) == EASYIOT_PARSE_MALFORMED_JSON);
+    size_t normalized_length = terminal_nul.size();
+    assert(easyiot_config_normalize(terminal_nul.data(), &normalized_length) ==
+           EASYIOT_CONFIG_NORMALIZE_REMOVED_SEPARATOR_NUL);
+    assert(normalized_length == valid.size());
+    assert(easyiot_parse_config(terminal_nul.data(), normalized_length,
+                                &config) == EASYIOT_PARSE_OK);
+    std::string double_terminal_nul = valid;
+    double_terminal_nul.push_back('\0');
+    double_terminal_nul.push_back('\0');
+    normalized_length = double_terminal_nul.size();
+    assert(easyiot_config_normalize(double_terminal_nul.data(),
+                                    &normalized_length) ==
+           EASYIOT_CONFIG_NORMALIZE_REJECTED_NUL);
+    std::string embedded_nul = valid;
+    const size_t chip_id_start = embedded_nul.find("device-1");
+    assert(chip_id_start != std::string::npos);
+    embedded_nul.insert(chip_id_start + 3, 1, '\0');
+    normalized_length = embedded_nul.size();
+    assert(easyiot_config_normalize(embedded_nul.data(), &normalized_length) ==
+           EASYIOT_CONFIG_NORMALIZE_REJECTED_NUL);
+
+    std::string separator_nul = valid;
+    const size_t separator = separator_nul.find("\n      {");
+    assert(separator != std::string::npos);
+    separator_nul.insert(separator, 1, '\0');
+    normalized_length = separator_nul.size();
+    assert(easyiot_config_normalize(separator_nul.data(), &normalized_length) ==
+           EASYIOT_CONFIG_NORMALIZE_REMOVED_SEPARATOR_NUL);
+    assert(easyiot_parse_config(separator_nul.data(), normalized_length,
+                                &config) == EASYIOT_PARSE_OK);
+
     const std::string climate = R"({"chipId":"climate-board","nodeId":"office","features":[
       {"group":"SENSOR","id":"dht-1","name":"Office air","family":"CLIMATE","driver":"DHT_22"},
       {"group":"SENSOR","id":"probe-1","name":"Pipe","family":"CLIMATE","driver":"DS18B20"},

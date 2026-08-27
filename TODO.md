@@ -137,7 +137,7 @@
 4. [x] Physically change the actuator outside the panel and verify the panel follows
    the actual SSE/config state.
 5. [ ] Repeat display/touch/Wi-Fi gates on D1L before claiming both-model support.
-6. [ ] Measure the intermittent short SSE reconnects seen on D1Pro after the
+6. [x] Measure the intermittent short SSE reconnects seen on D1Pro after the
    schema-3 recovery test. The small amber refresh icon clears automatically and
    two boards continue synchronizing, but recurring reconnects are real transport
    churn. Record frequency and disconnect category before changing retry timing or
@@ -146,13 +146,49 @@
    panel used a 60-second ESP-IDF read timeout and failed to reset retry backoff
    after a successful stream. The compatibility fix silently and immediately
    reconnects only a stream that had already reached LIVE, resets its backoff, and
-   keeps real replacement-connection failures visible. Hardware-test at least two
-   quiet intervals plus external state changes before closing this item.
+   keeps real replacement-connection failures visible. A multi-board soak still
+   showed one full quiet-stream reconnect roughly every minute per staggered
+   session. The next candidate extends the application read bound to five minutes
+   and uses explicit TCP keepalive probes (20-second idle, three 10-second probes)
+   so dead peers remain bounded without repeated Digest reconnect pressure.
+   D1Pro serial hardware testing passed two consecutive five-minute quiet
+   intervals without HTTP timeout, peer reset, false offline, panic, watchdog, or
+   reboot. On this exact image, a D1Pro ON command reached the controlled device,
+   and a subsequent external OFF change updated the D1Pro correctly with no serial
+   error. The D1Pro quiet-stream and bidirectional synchronization gate is passed.
 7. [ ] Hardware-test board reachability confirmation across office/home LANs.
    Background authenticated metadata refresh now tolerates one unreachable result,
    publishes OFFLINE after two consecutive failures, and publishes recovery after
-   the next successful authenticated refresh even when config is unchanged. Verify
-   that controls disappear without deleting selections, then return automatically.
+   the next successful authenticated refresh even when config is unchanged. Valid
+   SSE stream traffic is newer reachability evidence: it clears pending failures
+   and invalidates a slower in-flight failure so a live board cannot be hidden by
+   stale `/config` evidence. Verify that a genuinely unplugged board disappears
+   without deleting selections and returns automatically; also leave an active
+   board online through several refresh intervals and confirm it never false-hides.
+   During the first D1Pro attempt, a reachable board's WebUI remained usable but
+   repeated authenticated `/config` responses failed JSON parsing, including
+   after panel restart; this blocked a clean offline/recovery result. Safe serial
+   diagnostics proved that the received and declared lengths match, while later
+   HTTP data events already contain 138 raw NUL bytes. An exact pre-morning panel
+   A/B image fails identically, so the current reachability work is not the cause.
+   EasyIot v9.198 sends this endpoint through a pretty-printed temporary `String`;
+   its older streaming `AsyncJsonResponse` path is the leading fix. Do not weaken
+   the panel parser or delete NUL bytes. The explicitly approved local EasyIot
+   streaming candidate builds but is uncommitted and unflashed; connect a test
+   ESP8266, run the board-side A/B test, then repeat this reachability gate. A subsequent
+   controlled reflash of unchanged panel v0.3.1+19 preserved NVS and restored all
+   saved office boards as online without restarting those boards; no config,
+   authentication, or stream error appeared in the first 45 seconds. Keep open
+   because this short clean boot does not disprove the earlier intermittent
+   corruption or satisfy the multi-interval soak. Immediate bidirectional state
+   testing also passed: D1Pro ON propagated to the physical board and iOS, then
+   iOS OFF propagated back to the D1Pro with the correct actual state. The longer
+   soak then reproduced board-side response corruption (63-89 NUL bytes already
+   present in incoming HTTP events), so the gate remains failed despite the clean
+   restart. Background metadata refresh now makes only one request on malformed
+   data; foreground setup/command confirmation retains its one bounded retry.
+   This reduces avoidable load without accepting corrupt JSON or disturbing a
+   healthy SSE session.
 
 # After the proof of concept
 
@@ -209,7 +245,10 @@
    implemented. A recoverable removal confirmation now makes the scope explicit:
    dashboard controls are removed, while the board and saved login remain. Keep
    this item open until that dialog and the complete touch/layout flow are accepted
-   on hardware. The drawer is now focused on
+   on hardware. Add a separate confirmed `Remove saved board` action which removes
+   the board endpoint, locally stored credentials, dashboard selections, and
+   cached session state together; never leave orphaned secrets or selections.
+   The drawer is now focused on
    Dashboard, Add board, Dashboard boards, and Settings; duplicate Wi-Fi and
    Diagnostics routes were removed because both already live under Settings. The
    header Wi-Fi icon remains status-only until physical evidence justifies a direct

@@ -8,6 +8,43 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Added one bounded retry when a reachable board returns an invalid `/config`
+  payload. Persistent failures now log only credential-safe response structure:
+  HTTP status, received and declared sizes, JSON content-type classification,
+  chunking, closing-object presence, and embedded-NUL presence. Response bodies,
+  endpoints, hardware identity, authorization data, and credentials remain
+  excluded. Authentication and transport failures are never retried by this
+  protocol-recovery rule.
+
+- Stopped automatic metadata refresh from immediately repeating a malformed
+  `/config` request. Foreground setup and command confirmation retain one bounded
+  retry, while live SSE state remains authoritative and uninterrupted.
+
+- Reduced quiet live-stream churn by extending the SSE application read bound to
+  five minutes while explicitly probing TCP after 20 seconds idle and declaring
+  a dead peer after three 10-second probe intervals. Real SSE events remain
+  immediate; a silent healthy stream no longer performs full Digest reconnects
+  every minute.
+
+- Traced the repeatable v9.198 `/config` failure without logging response data.
+  The declared and received lengths match, but later HTTP data events already
+  contain 138 raw NUL bytes; the panel's destination buffer is not introducing
+  them. An A/B flash of the exact pre-change panel commit reproduced the same
+  failure, ruling out the current reachability patch. Repository history shows
+  that EasyIot changed this endpoint from a streaming `AsyncJsonResponse` to a
+  pretty-printed temporary `String`; restoring the bounded streaming response
+  is the leading board-side fix. The approved local EasyIot candidate builds,
+  but still requires an ESP8266 test-board A/B flash before it is proven.
+
+- Prevented a delayed background `/config` transport failure from hiding a board
+  whose SSE stream has already supplied newer reachability evidence. Every valid
+  SSE response/data chunk and successful authenticated refresh now resets the
+  consecutive-failure evidence; an older in-flight failure is discarded by an
+  evidence epoch. OFFLINE still requires two genuinely consecutive unreachable
+  health checks, is published once, and remains recoverable without deleting the
+  saved dashboard selection. Host policy tests cover stale concurrent failures,
+  live recovery, duplicate suppression, thresholding, and counter saturation.
+
 - Added guarded selectable-port flash and monitor commands for changing macOS
   USB and hub paths. A sole ESP32-S3 `usbserial` port is selected automatically;
   multiple ports use a numbered terminal selector. RP2040 `usbmodem` interfaces

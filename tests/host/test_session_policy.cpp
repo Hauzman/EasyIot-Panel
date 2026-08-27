@@ -147,17 +147,59 @@ int main()
     require(easyiot_session_retry_attempt_after_stream(false, UINT8_MAX) ==
                 UINT8_MAX,
             "stream retry attempt must saturate instead of wrapping");
-    require(easyiot_session_refresh_failure_count(false, 0) == 1 &&
-                !easyiot_session_refresh_is_offline(1),
+    easyiot_session_refresh_health_t health{};
+    const uint32_t first_refresh = easyiot_session_refresh_begin(&health);
+    require(easyiot_session_refresh_failed(&health, first_refresh) ==
+                EASYIOT_SESSION_REFRESH_FAILURE_COUNTED &&
+                health.failure_count == 1 && !health.offline_published,
             "one metadata timeout must not hide a board");
-    require(easyiot_session_refresh_failure_count(false, 1) == 2 &&
-                easyiot_session_refresh_is_offline(2),
+    require(easyiot_session_refresh_failed(&health, first_refresh) ==
+                EASYIOT_SESSION_REFRESH_FAILURE_OFFLINE &&
+                health.failure_count == 2 && health.offline_published,
             "two consecutive metadata timeouts must confirm offline state");
-    require(easyiot_session_refresh_failure_count(true, 2) == 0,
-            "an authenticated refresh must clear offline evidence");
-    require(easyiot_session_refresh_failure_count(false, UINT8_MAX) ==
-                UINT8_MAX,
+    require(easyiot_session_refresh_failed(&health, first_refresh) ==
+                EASYIOT_SESSION_REFRESH_FAILURE_COUNTED,
+            "an already published offline state must not publish twice");
+    require(easyiot_session_reachability_confirmed(&health) &&
+                health.failure_count == 0 && !health.offline_published,
+            "fresh reachability must clear offline evidence");
+    require(easyiot_session_refresh_failed(&health, first_refresh) ==
+                EASYIOT_SESSION_REFRESH_FAILURE_STALE &&
+                health.failure_count == 0,
+            "live evidence must invalidate an older in-flight failure");
+    const uint32_t recovered_refresh = easyiot_session_refresh_begin(&health);
+    require(easyiot_session_refresh_failed(&health, recovered_refresh) ==
+                EASYIOT_SESSION_REFRESH_FAILURE_COUNTED &&
+                health.failure_count == 1,
+            "a refresh started after live evidence must count normally");
+    health.failure_count = UINT8_MAX;
+    require(easyiot_session_refresh_failed(&health, recovered_refresh) ==
+                EASYIOT_SESSION_REFRESH_FAILURE_OFFLINE &&
+                health.failure_count == UINT8_MAX,
             "metadata failure count must saturate instead of wrapping");
+    easyiot_session_refresh_health_t stream_health{};
+    const uint32_t stream_refresh =
+        easyiot_session_refresh_begin(&stream_health);
+    require(easyiot_session_refresh_failed(&stream_health, stream_refresh) ==
+                EASYIOT_SESSION_REFRESH_FAILURE_COUNTED,
+            "the first concurrent metadata failure must be tolerated");
+    require(!easyiot_session_reachability_confirmed(&stream_health) &&
+                stream_health.failure_count == 0,
+            "an SSE chunk must clear a single pending metadata failure");
+    require(easyiot_session_refresh_failed(&stream_health, stream_refresh) ==
+                EASYIOT_SESSION_REFRESH_FAILURE_STALE &&
+                !stream_health.offline_published,
+            "a second old failure must not hide a stream that stayed live");
+    require(easyiot_session_config_retry_allowed(
+                EASYIOT_SESSION_PROTOCOL_ERROR, 0),
+            "the first invalid config response must receive one bounded retry");
+    require(!easyiot_session_config_retry_allowed(
+                EASYIOT_SESSION_PROTOCOL_ERROR, 1) &&
+                !easyiot_session_config_retry_allowed(
+                    EASYIOT_SESSION_AUTH_FAILED, 0) &&
+                !easyiot_session_config_retry_allowed(
+                    EASYIOT_SESSION_TIMEOUT, 0),
+            "config retry must not loop or retry auth and transport failures");
 
     require(easyiot_session_issue_for_state(EASYIOT_SESSION_TIMEOUT) ==
                 EASYIOT_SESSION_ISSUE_TIMEOUT &&

@@ -113,18 +113,40 @@ uint8_t easyiot_session_retry_attempt_after_stream(bool was_online,
     return attempt < UINT8_MAX ? (uint8_t)(attempt + 1U) : UINT8_MAX;
 }
 
-uint8_t easyiot_session_refresh_failure_count(bool reachable,
-                                              uint8_t previous_count)
+uint32_t easyiot_session_refresh_begin(
+    const easyiot_session_refresh_health_t *health)
 {
-    if (reachable) return 0;
-    return previous_count < UINT8_MAX
-               ? (uint8_t)(previous_count + 1U)
-               : UINT8_MAX;
+    return health ? health->evidence_epoch : 0;
 }
 
-bool easyiot_session_refresh_is_offline(uint8_t failure_count)
+easyiot_session_refresh_failure_result_t easyiot_session_refresh_failed(
+    easyiot_session_refresh_health_t *health, uint32_t started_epoch)
 {
-    return failure_count >= EASYIOT_SESSION_REFRESH_FAILURE_THRESHOLD;
+    if (!health || health->evidence_epoch != started_epoch)
+        return EASYIOT_SESSION_REFRESH_FAILURE_STALE;
+    if (health->failure_count < UINT8_MAX) ++health->failure_count;
+    if (health->failure_count < EASYIOT_SESSION_REFRESH_FAILURE_THRESHOLD ||
+        health->offline_published)
+        return EASYIOT_SESSION_REFRESH_FAILURE_COUNTED;
+    health->offline_published = true;
+    return EASYIOT_SESSION_REFRESH_FAILURE_OFFLINE;
+}
+
+bool easyiot_session_reachability_confirmed(
+    easyiot_session_refresh_health_t *health)
+{
+    if (!health) return false;
+    const bool recovered = health->offline_published;
+    health->failure_count = 0;
+    health->offline_published = false;
+    ++health->evidence_epoch;
+    return recovered;
+}
+
+bool easyiot_session_config_retry_allowed(easyiot_session_state_t state,
+                                          uint8_t attempt)
+{
+    return state == EASYIOT_SESSION_PROTOCOL_ERROR && attempt == 0;
 }
 
 easyiot_session_issue_t easyiot_session_issue_for_state(

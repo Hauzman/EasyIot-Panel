@@ -37,6 +37,43 @@ easyiot_config_payload_kind_t easyiot_config_payload_kind(const char *payload,
                                  : EASYIOT_CONFIG_PAYLOAD_OTHER;
 }
 
+easyiot_config_normalize_result_t easyiot_config_normalize(char *payload,
+                                                           size_t *length)
+{
+    if (!payload || !length || !*length)
+        return EASYIOT_CONFIG_NORMALIZE_REJECTED_NUL;
+
+    bool string = false;
+    bool escaped = false;
+    size_t nul_offset = *length;
+    for (size_t index = 0; index < *length; ++index) {
+        const char byte = payload[index];
+        if (byte == '\0') {
+            if (string || nul_offset != *length)
+                return EASYIOT_CONFIG_NORMALIZE_REJECTED_NUL;
+            nul_offset = index;
+            continue;
+        }
+        if (string) {
+            if (escaped)
+                escaped = false;
+            else if (byte == '\\')
+                escaped = true;
+            else if (byte == '"')
+                string = false;
+        } else if (byte == '"') {
+            string = true;
+        }
+    }
+    if (nul_offset == *length) return EASYIOT_CONFIG_NORMALIZE_UNCHANGED;
+
+    memmove(payload + nul_offset, payload + nul_offset + 1,
+            *length - nul_offset - 1);
+    --*length;
+    payload[*length] = '\0';
+    return EASYIOT_CONFIG_NORMALIZE_REMOVED_SEPARATOR_NUL;
+}
+
 static easyiot_parse_result_t required_string(const cJSON *object,
                                                const char *key, char *out,
                                                size_t capacity)
@@ -112,6 +149,12 @@ easyiot_parse_result_t easyiot_parse_config(const char *payload, size_t length,
 {
     if (!payload || !output || !length) return EASYIOT_PARSE_INVALID_ARGUMENT;
     if (length > EASYIOT_CONFIG_MAX_BYTES) return EASYIOT_PARSE_TOO_LARGE;
+
+    /* Parsing remains strict. Transport compatibility normalization, when
+     * required for a deployed board, happens explicitly before this API. */
+    if (memchr(payload, '\0', length)) {
+        return EASYIOT_PARSE_MALFORMED_JSON;
+    }
     easyiot_parse_result_t result = nesting_ok(payload, length);
     if (result != EASYIOT_PARSE_OK) return result;
     const char *end = NULL;

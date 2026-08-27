@@ -71,6 +71,18 @@ typedef struct {
 } easyiot_session_diagnostics_t;
 
 typedef struct {
+    uint32_t evidence_epoch;
+    uint8_t failure_count;
+    bool offline_published;
+} easyiot_session_refresh_health_t;
+
+typedef enum {
+    EASYIOT_SESSION_REFRESH_FAILURE_STALE,
+    EASYIOT_SESSION_REFRESH_FAILURE_COUNTED,
+    EASYIOT_SESSION_REFRESH_FAILURE_OFFLINE,
+} easyiot_session_refresh_failure_result_t;
+
+typedef struct {
     char host[EASYIOT_SESSION_HOST_MAX + 1];
     uint16_t port;
     char advertised_hardware_id[33];
@@ -118,9 +130,14 @@ easyiot_session_state_t easyiot_session_command_state(
 uint32_t easyiot_session_retry_delay_ms(uint8_t attempt, uint32_t random_value);
 uint8_t easyiot_session_retry_attempt_after_stream(bool was_online,
                                                    uint8_t attempt);
-uint8_t easyiot_session_refresh_failure_count(bool reachable,
-                                              uint8_t previous_count);
-bool easyiot_session_refresh_is_offline(uint8_t failure_count);
+uint32_t easyiot_session_refresh_begin(
+    const easyiot_session_refresh_health_t *health);
+easyiot_session_refresh_failure_result_t easyiot_session_refresh_failed(
+    easyiot_session_refresh_health_t *health, uint32_t started_epoch);
+bool easyiot_session_reachability_confirmed(
+    easyiot_session_refresh_health_t *health);
+bool easyiot_session_config_retry_allowed(easyiot_session_state_t state,
+                                          uint8_t attempt);
 easyiot_session_issue_t easyiot_session_issue_for_state(
     easyiot_session_state_t state);
 easyiot_session_diagnostics_t easyiot_session_diagnostics_after_state(
