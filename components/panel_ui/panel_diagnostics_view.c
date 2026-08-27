@@ -62,7 +62,7 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
                               "Redacted local panel status");
 
     char value[64];
-    lv_obj_t *system = create_card(screen, 102, 104, "SYSTEM");
+    lv_obj_t *system = create_card(screen, 102, 126, "SYSTEM");
     snprintf(value, sizeof(value), "v%s",
              diagnostics->firmware_version ? diagnostics->firmware_version
                                            : "unknown");
@@ -73,11 +73,16 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
     add_value(system, FIRST_VALUE_Y + VALUE_ROW_HEIGHT, "Uptime", value,
               PANEL_COLOR_TEXT);
     snprintf(value, sizeof(value), "%lu KiB",
-             (unsigned long)(diagnostics->free_heap_bytes / 1024U));
-    add_value(system, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2), "Free heap",
+             (unsigned long)(diagnostics->internal_free_bytes / 1024U));
+    add_value(system, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2), "Internal free",
+              value, PANEL_COLOR_HEALTHY);
+    snprintf(value, sizeof(value), "%lu KiB",
+             (unsigned long)(diagnostics->internal_largest_block_bytes /
+                             1024U));
+    add_value(system, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 3), "Largest block",
               value, PANEL_COLOR_HEALTHY);
 
-    lv_obj_t *wifi = create_card(screen, 210, 104, "WI-FI RECOVERY");
+    lv_obj_t *wifi = create_card(screen, 232, 104, "WI-FI RECOVERY");
     const panel_color_t wifi_color =
         diagnostics->wifi_state == PANEL_WIFI_ONLINE
             ? PANEL_COLOR_HEALTHY
@@ -98,9 +103,10 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
                   ? PANEL_COLOR_MUTED
                   : PANEL_COLOR_WARNING);
 
-    lv_obj_t *local = create_card(screen, 318, 130, "LOCAL CONTROL");
-    snprintf(value, sizeof(value), "%u live / %u saved",
+    lv_obj_t *local = create_card(screen, 340, 130, "LOCAL CONTROL");
+    snprintf(value, sizeof(value), "%u/%u active | %u saved",
              (unsigned)diagnostics->active_sessions,
+             EASYIOT_SESSION_ACTIVE_MAX,
              (unsigned)diagnostics->saved_devices);
     add_value(local, FIRST_VALUE_Y, "Devices", value,
               diagnostics->active_sessions ? PANEL_COLOR_HEALTHY

@@ -8,6 +8,13 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Strengthened the on-panel stability evidence for the eight-session hardware
+  gate. Diagnostics now reports internal-RAM free space and its largest
+  contiguous block instead of a generic aggregate heap value, and shows active
+  local sessions against the explicit eight-session bound alongside saved-board
+  count. This makes socket/I2C allocation pressure visible without exposing any
+  device or network identity.
+
 - Made saved-board restoration tolerate the EasyIot API's documented transient
   `/config` HTTP 409 response. Foreground and automatic restore requests now use
   the same bounded 120 ms retry cadence as the EasyIot WebUI for at most two

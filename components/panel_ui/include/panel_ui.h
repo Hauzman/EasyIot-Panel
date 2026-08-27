@@ -15,7 +15,8 @@ extern "C" {
 typedef struct {
     const char *firmware_version;
     uint32_t uptime_seconds;
-    uint32_t free_heap_bytes;
+    uint32_t internal_free_bytes;
+    uint32_t internal_largest_block_bytes;
     size_t active_sessions;
     size_t saved_devices;
     size_t dashboard_controls;

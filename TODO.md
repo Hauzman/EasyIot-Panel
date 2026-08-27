@@ -242,6 +242,9 @@
    cold boot: no I2C command-link allocation failures, mDNS allocation failures,
    socket-creation failures, panic, or watchdog; record internal free and largest
    blocks after restore and after a long idle before accepting the current limit.
+   Diagnostics now exposes both internal-memory measurements and `active/8`
+   session usage without logging device identities; its final 480x480 layout and
+   the soak measurements remain hardware gates.
 
 ## Selectable dashboard (P2)
 

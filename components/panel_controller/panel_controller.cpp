@@ -866,7 +866,11 @@ void diagnostics_requested(panel_ui_diagnostics_t *diagnostics, void *)
     diagnostics->firmware_version = esp_app_get_description()->version;
     diagnostics->uptime_seconds =
         static_cast<uint32_t>(esp_timer_get_time() / 1000000ULL);
-    diagnostics->free_heap_bytes = esp_get_free_heap_size();
+    const uint32_t internal_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    diagnostics->internal_free_bytes =
+        heap_caps_get_free_size(internal_caps);
+    diagnostics->internal_largest_block_bytes =
+        heap_caps_get_largest_free_block(internal_caps);
     diagnostics->active_sessions = easyiot_session_active_count();
     panel_wifi_diagnostics_t wifi{};
     panel_wifi_get_diagnostics(&wifi);
