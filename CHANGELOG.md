@@ -8,6 +8,12 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Added capacity-aware `Select all` and `Clear all` actions to the dashboard
+  control chooser. When a board exposes more controls than the remaining
+  dashboard capacity, the action states the exact selectable count instead of
+  claiming every control will fit. Selection controls now lock while their
+  asynchronous save is pending and unlock on a reported failure.
+
 - Made primary Save, Connect, and Continue actions unmistakable in both themes
   with a solid Onofre-green fill and high-contrast text. Display power, Time,
   dashboard-control selection, Wi-Fi connection, and local-device setup now

@@ -282,6 +282,9 @@
    Dashboard tab.
 2. [x] Let the user select individual features using device hardware ID plus feature
    stable ID and persist the selection locally.
+   The chooser also provides capacity-aware `Select all` and `Clear all`
+   conveniences. These change only the local dashboard selection and must never
+   be labelled or treated as mobile-account adoption.
    Allow an optional short dashboard label for long names. Names currently use a
    fixed readable 16 px single line with ellipsis; never shrink below that size, and
    never use the display label as control identity.

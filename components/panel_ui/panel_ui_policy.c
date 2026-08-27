@@ -172,6 +172,18 @@ bool panel_ui_config_opens_feature_selection(bool metadata_refresh,
            dashboard_feature_count > 0;
 }
 
+size_t panel_ui_select_all(bool *selection, size_t feature_count,
+                           size_t selection_limit)
+{
+    if (!selection && feature_count > 0) return 0;
+    const size_t selected_count = feature_count < selection_limit
+                                      ? feature_count
+                                      : selection_limit;
+    for (size_t index = 0; index < feature_count; ++index)
+        selection[index] = index < selected_count;
+    return selected_count;
+}
+
 bool panel_ui_wifi_connect_enabled(panel_wifi_state_t state)
 {
     /* Automatic retry must remain interruptible by replacement credentials. */

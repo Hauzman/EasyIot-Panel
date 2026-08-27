@@ -181,6 +181,25 @@ int main()
     require(!panel_ui_config_opens_feature_selection(false, false, 0),
             "a board without supported features cannot open selection");
 
+    bool bulk_selection[5] = {true, true, true, true, true};
+    require(panel_ui_select_all(bulk_selection, 5, 3) == 3 &&
+                bulk_selection[0] && bulk_selection[1] &&
+                bulk_selection[2] && !bulk_selection[3] &&
+                !bulk_selection[4],
+            "bulk selection must stop at the available dashboard capacity");
+    require(panel_ui_select_all(bulk_selection, 2, 9) == 2 &&
+                bulk_selection[0] && bulk_selection[1],
+            "bulk selection must select every feature when capacity allows");
+    require(panel_ui_select_all(bulk_selection, 5, 0) == 0 &&
+                !bulk_selection[0] && !bulk_selection[1] &&
+                !bulk_selection[2] && !bulk_selection[3] &&
+                !bulk_selection[4],
+            "zero capacity must clear every bulk selection");
+    require(panel_ui_select_all(nullptr, 0, 9) == 0,
+            "an empty bulk selection may omit storage");
+    require(panel_ui_select_all(nullptr, 1, 9) == 0,
+            "missing bulk-selection storage must fail closed");
+
     require(!panel_ui_wifi_connect_enabled(PANEL_WIFI_CONNECTING),
             "an explicit connection attempt must reject duplicate submits");
     require(panel_ui_wifi_connect_enabled(PANEL_WIFI_RECONNECTING),

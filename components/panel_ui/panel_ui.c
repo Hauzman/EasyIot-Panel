@@ -122,6 +122,8 @@ static panel_time_settings_handles_t s_time_handles;
 static char s_feature_device_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
 static easyiot_feature_t s_feature_options[EASYIOT_FEATURE_MAX];
 static lv_obj_t *s_feature_checks[EASYIOT_FEATURE_MAX];
+static lv_obj_t *s_feature_select_all_button;
+static lv_obj_t *s_feature_clear_all_button;
 static size_t s_feature_option_count;
 static lv_obj_t *s_feature_status;
 static lv_obj_t *s_feature_apply_button;
@@ -288,6 +290,8 @@ static void clear_view_handles(void)
     memset(&s_environment_handles, 0, sizeof(s_environment_handles));
     s_feature_status = NULL;
     s_feature_apply_button = NULL;
+    s_feature_select_all_button = NULL;
+    s_feature_clear_all_button = NULL;
     s_navigation_overlay = NULL;
     s_confirmation_overlay = NULL;
     s_appearance_detail = NULL;
@@ -1371,6 +1375,59 @@ static void feature_checkbox_event(lv_event_t *event)
     update_feature_capacity_status(false);
 }
 
+static void set_feature_selection_enabled(bool enabled)
+{
+    const lv_state_t state = LV_STATE_DISABLED;
+    for (size_t index = 0; index < s_feature_option_count; ++index) {
+        if (!s_feature_checks[index]) continue;
+        if (enabled)
+            lv_obj_clear_state(s_feature_checks[index], state);
+        else
+            lv_obj_add_state(s_feature_checks[index], state);
+    }
+    lv_obj_t *buttons[] = {
+        s_feature_select_all_button,
+        s_feature_clear_all_button,
+        s_feature_apply_button,
+    };
+    for (size_t index = 0; index < sizeof(buttons) / sizeof(buttons[0]);
+         ++index) {
+        if (!buttons[index]) continue;
+        if (enabled)
+            lv_obj_clear_state(buttons[index], state);
+        else
+            lv_obj_add_state(buttons[index], state);
+    }
+    if (enabled && s_feature_select_all_button &&
+        s_feature_selection_limit == 0)
+        lv_obj_add_state(s_feature_select_all_button, state);
+}
+
+static void feature_select_all_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
+    bool selection[EASYIOT_FEATURE_MAX] = {false};
+    const size_t selected = panel_ui_select_all(
+        selection, s_feature_option_count, s_feature_selection_limit);
+    for (size_t index = 0; index < s_feature_option_count; ++index) {
+        if (!s_feature_checks[index]) continue;
+        if (selection[index])
+            lv_obj_add_state(s_feature_checks[index], LV_STATE_CHECKED);
+        else
+            lv_obj_clear_state(s_feature_checks[index], LV_STATE_CHECKED);
+    }
+    update_feature_capacity_status(selected < s_feature_option_count);
+}
+
+static void feature_clear_all_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
+    for (size_t index = 0; index < s_feature_option_count; ++index)
+        if (s_feature_checks[index])
+            lv_obj_clear_state(s_feature_checks[index], LV_STATE_CHECKED);
+    update_feature_capacity_status(false);
+}
+
 static void feature_apply_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
@@ -1405,7 +1462,7 @@ static void feature_apply_event(lv_event_t *event)
         lv_obj_set_style_text_color(s_feature_status,
                                     panel_theme_color(COLOR_INFO), 0);
     }
-    lv_obj_add_state(lv_event_get_target(event), LV_STATE_DISABLED);
+    set_feature_selection_enabled(false);
 }
 
 static void feature_back_event(lv_event_t *event)
@@ -1469,10 +1526,13 @@ void panel_ui_show_device_features(const char *hardware_id,
     }
     panel_feature_selector_handles_t handles = {0};
     panel_feature_selector_view_create(
-        device_name, s_feature_options, s_feature_option_count, selected,
-        feature_back_event, feature_checkbox_event, feature_apply_event,
-        &handles);
+        device_name, s_feature_options, s_feature_option_count,
+        s_feature_selection_limit, selected, feature_back_event,
+        feature_checkbox_event, feature_select_all_event,
+        feature_clear_all_event, feature_apply_event, &handles);
     memcpy(s_feature_checks, handles.checks, sizeof(s_feature_checks));
+    s_feature_select_all_button = handles.select_all;
+    s_feature_clear_all_button = handles.clear_all;
     s_feature_status = handles.status;
     s_feature_apply_button = handles.apply;
     update_feature_capacity_status(false);
@@ -1501,8 +1561,7 @@ void panel_ui_apply_dashboard_save_result(
                                               : "Dashboard save failed");
         lv_obj_set_style_text_color(s_feature_status,
                                     panel_theme_color(COLOR_ERROR), 0);
-        if (s_feature_apply_button)
-            lv_obj_clear_state(s_feature_apply_button, LV_STATE_DISABLED);
+        set_feature_selection_enabled(true);
     }
 }
 
