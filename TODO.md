@@ -306,6 +306,15 @@
    width only after several real controls are rendered together. After fixed-size
    hardware acceptance, consider a Settings choice for Compact, Large, or Auto.
    Physical D1Pro inspection shows a fourth 3-card row can fit (12 controls total).
+   The preferred D1L layout may use that fourth row for 12 controls because D1L
+   is not currently proven to provide the D1Pro CO2/tVOC sensor set. Do not infer
+   the model from missing sensor frames: a D1Pro with a disconnected or failed
+   sensor path looks the same. Keep an explicit persisted 9/12-control layout
+   option available to either model unless a reliable hardware identifier is
+   proven. An alternative compact mode may place any validated local readings as
+   small header icons/text instead of reserving the full bottom environment strip.
+   Physically test whether D1L can accept the external temperature/humidity sensor
+   before advertising that capability.
    Raise the registry/UI capacity only after the eight-session reconnect/long-idle
    gate passes; include schema migration, selection-limit, stack/heap, and touch
    acceptance rather than changing layout alone.
@@ -457,7 +466,12 @@
    and host tests are implemented. Real D1Pro values, independent hot-unplug
    expiry (`--`/`STALE` for temperature and humidity while CO2/tVOC remain live),
    and automatic hot-replug recovery to `LOCAL` are hardware-validated. D1L
-   fail-closed behavior still requires physical validation.
+   fail-closed behavior still requires physical validation. A reboot with the
+   external temperature/humidity sensor absent exposed a presentation mismatch:
+   CO2/tVOC continued as `RP2040 LIVE 2/4` but the dashboard hid the environment
+   strip. The next combined image shows any validated subset, labels mixed
+   availability `PARTIAL`, renders missing/stale channels as muted `--`, and keeps
+   a no-evidence D1L boot hidden. Physical acceptance remains pending.
 5. [ ] Keep D1L and D1Pro in one codebase; either panel must work independently.
    Seeed's official SDK groups both as the same D1L/D1Pro ESP32 board target, so use
    one firmware image and independent per-panel settings. Keep the environment

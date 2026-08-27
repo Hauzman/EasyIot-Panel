@@ -28,6 +28,13 @@ typedef enum {
     PANEL_ENVIRONMENT_LINK_STALE,
 } panel_environment_link_state_t;
 
+typedef enum {
+    PANEL_ENVIRONMENT_AVAILABILITY_NONE,
+    PANEL_ENVIRONMENT_AVAILABILITY_LOCAL,
+    PANEL_ENVIRONMENT_AVAILABILITY_PARTIAL,
+    PANEL_ENVIRONMENT_AVAILABILITY_STALE,
+} panel_environment_availability_t;
+
 typedef struct {
     uint32_t observed_mask;
     uint32_t fresh_mask;
@@ -73,6 +80,9 @@ panel_environment_link_state_t panel_environment_health_state(
     const panel_environment_health_t *health);
 uint8_t panel_environment_health_fresh_count(
     const panel_environment_health_t *health);
+panel_environment_availability_t panel_environment_availability(
+    const bool valid[PANEL_ENVIRONMENT_KIND_COUNT],
+    const bool stale[PANEL_ENVIRONMENT_KIND_COUNT]);
 
 #ifdef __cplusplus
 }

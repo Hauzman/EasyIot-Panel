@@ -165,6 +165,25 @@ uint8_t panel_environment_health_fresh_count(
     return count;
 }
 
+panel_environment_availability_t panel_environment_availability(
+    const bool valid[PANEL_ENVIRONMENT_KIND_COUNT],
+    const bool stale[PANEL_ENVIRONMENT_KIND_COUNT])
+{
+    if (!valid || !stale) return PANEL_ENVIRONMENT_AVAILABILITY_NONE;
+    unsigned observed = 0;
+    unsigned fresh = 0;
+    for (unsigned index = 0; index < PANEL_ENVIRONMENT_KIND_COUNT; ++index) {
+        if (!valid[index]) continue;
+        ++observed;
+        if (!stale[index]) ++fresh;
+    }
+    if (observed == 0) return PANEL_ENVIRONMENT_AVAILABILITY_NONE;
+    if (fresh == 0) return PANEL_ENVIRONMENT_AVAILABILITY_STALE;
+    if (fresh < PANEL_ENVIRONMENT_KIND_COUNT)
+        return PANEL_ENVIRONMENT_AVAILABILITY_PARTIAL;
+    return PANEL_ENVIRONMENT_AVAILABILITY_LOCAL;
+}
+
 static bool parse_frame(const uint8_t *encoded, size_t length,
                         panel_environment_reading_t *reading)
 {

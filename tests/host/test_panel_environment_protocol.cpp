@@ -186,5 +186,30 @@ int main()
     panel_environment_health_reset(&health);
     assert(panel_environment_health_state(&health) ==
            PANEL_ENVIRONMENT_LINK_UNSEEN);
+
+    bool valid[PANEL_ENVIRONMENT_KIND_COUNT]{};
+    bool stale[PANEL_ENVIRONMENT_KIND_COUNT]{};
+    assert(panel_environment_availability(valid, stale) ==
+           PANEL_ENVIRONMENT_AVAILABILITY_NONE);
+    valid[PANEL_ENVIRONMENT_CO2] = true;
+    valid[PANEL_ENVIRONMENT_TVOC] = true;
+    assert(panel_environment_availability(valid, stale) ==
+           PANEL_ENVIRONMENT_AVAILABILITY_PARTIAL);
+    stale[PANEL_ENVIRONMENT_CO2] = true;
+    stale[PANEL_ENVIRONMENT_TVOC] = true;
+    assert(panel_environment_availability(valid, stale) ==
+           PANEL_ENVIRONMENT_AVAILABILITY_STALE);
+    valid[PANEL_ENVIRONMENT_TEMPERATURE] = true;
+    valid[PANEL_ENVIRONMENT_HUMIDITY] = true;
+    stale[PANEL_ENVIRONMENT_TEMPERATURE] = false;
+    stale[PANEL_ENVIRONMENT_HUMIDITY] = false;
+    assert(panel_environment_availability(valid, stale) ==
+           PANEL_ENVIRONMENT_AVAILABILITY_PARTIAL);
+    stale[PANEL_ENVIRONMENT_CO2] = false;
+    stale[PANEL_ENVIRONMENT_TVOC] = false;
+    assert(panel_environment_availability(valid, stale) ==
+           PANEL_ENVIRONMENT_AVAILABILITY_LOCAL);
+    assert(panel_environment_availability(nullptr, stale) ==
+           PANEL_ENVIRONMENT_AVAILABILITY_NONE);
     return 0;
 }

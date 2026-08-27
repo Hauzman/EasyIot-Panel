@@ -15,6 +15,12 @@ validated until the relevant acceptance gate is recorded.
   later valid frame. This keeps D1L Diagnostics free of an invented D1Pro status
   and does not require RP2040 firmware changes.
 
+- Made the D1Pro environment strip consistent across reboot and hot-unplug.
+  Any validated sensor channel now exposes the strip, missing or stale channels
+  render as muted `--`, all four fresh channels report `LOCAL`, a mixed set
+  reports `PARTIAL`, and only an entirely expired observed set reports `STALE`.
+  A D1L boot with no valid sensor evidence remains hidden.
+
 - Strengthened the on-panel stability evidence for the eight-session hardware
   gate. Diagnostics now reports internal-RAM free space and its largest
   contiguous block instead of a generic aggregate heap value, and shows active

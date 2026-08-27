@@ -335,27 +335,28 @@ void panel_dashboard_view_set_environment(
     const panel_dashboard_environment_t *environment)
 {
     if (!handles || !handles->card || !environment) return;
-    bool all_valid = true;
-    bool any_stale = false;
-    for (size_t index = 0; index < ENVIRONMENT_VALUE_COUNT; ++index)
-        all_valid = all_valid && environment->valid[index];
-    for (size_t index = 0; index < ENVIRONMENT_VALUE_COUNT; ++index)
-        any_stale = any_stale || environment->stale[index];
+    const panel_environment_availability_t availability =
+        panel_environment_availability(environment->valid,
+                                       environment->stale);
     // Seeed exposes D1L and D1Pro as one target with no verified runtime model
-    // identifier. Require the complete D1Pro sensor set so a partial/stray UART
-    // frame cannot expose this card on D1L.
-    if (!all_valid) {
+    // identifier. A strict, valid RP2040 sensor frame is the only evidence that
+    // may expose this card; a no-evidence D1L boot remains hidden.
+    if (availability == PANEL_ENVIRONMENT_AVAILABILITY_NONE) {
         lv_obj_add_flag(handles->card, LV_OBJ_FLAG_HIDDEN);
         return;
     }
     lv_obj_clear_flag(handles->card, LV_OBJ_FLAG_HIDDEN);
     if (handles->status) {
+        const bool local =
+            availability == PANEL_ENVIRONMENT_AVAILABILITY_LOCAL;
+        const bool stale =
+            availability == PANEL_ENVIRONMENT_AVAILABILITY_STALE;
         lv_label_set_text(handles->status,
-                          any_stale ? "STALE" : "LOCAL");
+                          local ? "LOCAL" : stale ? "STALE" : "PARTIAL");
         lv_obj_set_style_text_color(
             handles->status,
-            panel_theme_color(any_stale ? PANEL_COLOR_WARNING
-                                   : PANEL_COLOR_HEALTHY), 0);
+            panel_theme_color(local ? PANEL_COLOR_HEALTHY
+                                    : PANEL_COLOR_WARNING), 0);
     }
     for (size_t index = 0; index < ENVIRONMENT_VALUE_COUNT; ++index) {
         if (!handles->values[index]) continue;
@@ -368,7 +369,8 @@ void panel_dashboard_view_set_environment(
         lv_label_set_text(handles->values[index], text);
         lv_obj_set_style_text_color(
             handles->values[index],
-            panel_theme_color(environment->stale[index]
+            panel_theme_color(!environment->valid[index] ||
+                                      environment->stale[index]
                              ? PANEL_COLOR_MUTED
                              : s_environment_colors[index]), 0);
     }
