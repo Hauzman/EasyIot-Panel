@@ -46,6 +46,7 @@ static int64_t s_startup_connection_deadline_us;
 
 struct dashboard_persist_command_t {
     bool order_only;
+    bool remove_saved_device;
     uint64_t network_id;
     panel_dashboard_registry_t previous;
     panel_dashboard_registry_t updated;
@@ -406,6 +407,50 @@ void release_saved_sessions()
     secure_zero(&devices, sizeof(devices));
 }
 
+void recover_pending_saved_device_removal()
+{
+    char hardware_id[PANEL_DEVICE_HARDWARE_ID_MAX + 1]{};
+    bool pending = false;
+    const esp_err_t loaded = panel_storage_load_pending_device_removal(
+        hardware_id, sizeof(hardware_id), &pending);
+    if (loaded != ESP_OK || !pending) {
+        if (loaded != ESP_OK)
+            ESP_LOGE(kTag, "Loading saved-board removal journal failed: %s",
+                     esp_err_to_name(loaded));
+        secure_zero(hardware_id, sizeof(hardware_id));
+        return;
+    }
+    static panel_device_registry_t updated_devices;
+    secure_zero(&updated_devices, sizeof(updated_devices));
+    bool device_removed = false;
+    bool dashboard_removed = false;
+    const bool valid = panel_device_registry_remove(
+                           &s_device_registry, hardware_id,
+                           &updated_devices, &device_removed) &&
+                       panel_dashboard_profile_remove_device(
+                           s_dashboard_profiles, hardware_id,
+                           s_profile_updated, &dashboard_removed);
+    esp_err_t result = valid
+                           ? panel_storage_save_dashboard_profiles(
+                                 s_profile_updated)
+                           : ESP_ERR_INVALID_STATE;
+    if (result == ESP_OK)
+        result = panel_storage_finish_device_removal(&updated_devices);
+    if (result == ESP_OK) {
+        s_device_registry = updated_devices;
+        *s_dashboard_profiles = *s_profile_updated;
+        ESP_LOGW(kTag, "Completed interrupted saved-board removal");
+    } else {
+        ESP_LOGE(kTag, "Completing saved-board removal failed: %s",
+                 esp_err_to_name(result));
+    }
+    secure_zero(hardware_id, sizeof(hardware_id));
+    secure_zero(&updated_devices, sizeof(updated_devices));
+    secure_zero(s_profile_updated, sizeof(*s_profile_updated));
+    (void)device_removed;
+    (void)dashboard_removed;
+}
+
 void device_login_requested(const easyiot_discovered_device_t *device,
                             const char *username, const char *password, void *)
 {
@@ -528,6 +573,35 @@ panel_ui_dashboard_save_request_t dashboard_order_saved(
                   : PANEL_UI_DASHBOARD_SAVE_BUSY;
 }
 
+panel_ui_dashboard_save_request_t saved_device_remove_requested(
+    const char *hardware_id, void *)
+{
+    if (!hardware_id || !hardware_id[0] || !s_persistence_commands)
+        return PANEL_UI_DASHBOARD_SAVE_INVALID;
+    dashboard_persist_command_t command{};
+    command.remove_saved_device = true;
+    std::strncpy(command.hardware_id, hardware_id,
+                 sizeof(command.hardware_id) - 1);
+    bool found = false;
+    xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
+    for (size_t index = 0; index < s_device_registry.count; ++index)
+        if (std::strcmp(s_device_registry.devices[index].hardware_id,
+                        hardware_id) == 0) {
+            found = true;
+            break;
+        }
+    xSemaphoreGive(s_device_registry_mutex);
+    if (!found) {
+        secure_zero(&command, sizeof(command));
+        return PANEL_UI_DASHBOARD_SAVE_INVALID;
+    }
+    const bool queued =
+        xQueueSend(s_persistence_commands, &command, 0) == pdTRUE;
+    secure_zero(&command, sizeof(command));
+    return queued ? PANEL_UI_DASHBOARD_SAVE_QUEUED
+                  : PANEL_UI_DASHBOARD_SAVE_BUSY;
+}
+
 bool dashboard_identity_order_equal(
     const panel_dashboard_registry_t &left,
     const panel_dashboard_registry_t &right)
@@ -541,6 +615,87 @@ bool dashboard_identity_order_equal(
             left.items[index].slot != right.items[index].slot)
             return false;
     return true;
+}
+
+void apply_saved_device_removal(dashboard_persist_command_t &command)
+{
+    static panel_device_registry_t previous_devices;
+    static panel_device_registry_t updated_devices;
+    secure_zero(&previous_devices, sizeof(previous_devices));
+    secure_zero(&updated_devices, sizeof(updated_devices));
+    bool device_removed = false;
+    bool dashboard_removed = false;
+    bool journal_started = false;
+    bool journal_pending = false;
+    bool profiles_saved = false;
+    bool completed = false;
+    esp_err_t result = ESP_ERR_INVALID_STATE;
+
+    xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
+    previous_devices = s_device_registry;
+    *s_profile_previous = *s_dashboard_profiles;
+    if (panel_device_registry_remove(
+            &previous_devices, command.hardware_id, &updated_devices,
+            &device_removed) &&
+        panel_dashboard_profile_remove_device(
+            s_profile_previous, command.hardware_id, s_profile_updated,
+            &dashboard_removed) &&
+        device_removed) {
+        result = panel_storage_begin_device_removal(command.hardware_id);
+        journal_started = result == ESP_OK;
+        if (result == ESP_OK) {
+            result = panel_storage_save_dashboard_profiles(s_profile_updated);
+            profiles_saved = result == ESP_OK;
+        }
+        if (profiles_saved) {
+            result = panel_storage_finish_device_removal(&updated_devices);
+            completed = result == ESP_OK;
+            *s_dashboard_profiles = *s_profile_updated;
+            if (!s_dashboard_network_id ||
+                !panel_dashboard_profile_get(
+                    s_dashboard_profiles, s_dashboard_network_id,
+                    &s_dashboard_registry))
+                std::memset(&s_dashboard_registry, 0,
+                            sizeof(s_dashboard_registry));
+            if (completed) s_device_registry = updated_devices;
+        } else if (journal_started) {
+            const esp_err_t cancelled = panel_storage_cancel_device_removal();
+            journal_pending = cancelled != ESP_OK;
+            if (journal_pending)
+                ESP_LOGE(kTag,
+                         "Cancelling failed saved-board removal journal failed: %s",
+                         esp_err_to_name(cancelled));
+        }
+    }
+    xSemaphoreGive(s_device_registry_mutex);
+
+    if (profiles_saved) {
+        const esp_err_t released =
+            easyiot_session_release(command.hardware_id);
+        if (released != ESP_OK && released != ESP_ERR_NOT_FOUND)
+            ESP_LOGW(kTag, "Releasing removed saved-board session failed: %s",
+                     esp_err_to_name(released));
+    }
+    if (result != ESP_OK)
+        ESP_LOGE(kTag, "Removing saved board failed: %s",
+                 esp_err_to_name(result));
+
+    panel_platform_lock();
+    if (profiles_saved)
+        panel_ui_set_dashboard_available(s_dashboard_registry.count > 0);
+    panel_ui_apply_saved_device_remove_result(
+        command.hardware_id, completed,
+        completed ? "Board removed"
+                  : ((profiles_saved || journal_pending)
+                         ? "Removal pending - restart panel"
+                                    : "Board removal failed"));
+    panel_platform_unlock();
+
+    secure_zero(&previous_devices, sizeof(previous_devices));
+    secure_zero(&updated_devices, sizeof(updated_devices));
+    secure_zero(s_profile_previous, sizeof(*s_profile_previous));
+    secure_zero(s_profile_updated, sizeof(*s_profile_updated));
+    (void)dashboard_removed;
 }
 
 void persistence_task(void *)
@@ -580,6 +735,11 @@ void persistence_task(void *)
         if (xQueueReceive(s_persistence_commands, &command,
                           pdMS_TO_TICKS(50)) != pdTRUE)
             continue;
+        if (command.remove_saved_device) {
+            apply_saved_device_removal(command);
+            secure_zero(&command, sizeof(command));
+            continue;
+        }
         // Serialize the complete NVS read-modify-write transaction with login
         // credential saves. Otherwise two individually valid saves can race and
         // the later writer can unknowingly restore an older device registry.
@@ -1120,6 +1280,7 @@ extern "C" void panel_controller_start(void)
         .saved_device_login_requested = saved_device_login_requested,
         .device_summary_requested = device_summary_requested,
         .saved_devices_requested = saved_devices_requested,
+        .saved_device_remove_requested = saved_device_remove_requested,
         .device_login_requested = device_login_requested,
         .device_session_release_requested = device_session_release_requested,
         .device_control_requested = device_control_requested,
@@ -1188,6 +1349,8 @@ extern "C" void panel_controller_start(void)
         ESP_LOGE(kTag, "Loading dashboard selection failed: %s",
                  esp_err_to_name(dashboard_loaded));
     }
+    if (devices_loaded == ESP_OK && dashboard_loaded == ESP_OK)
+        recover_pending_saved_device_removal();
     panel_platform_lock();
     // The active dashboard is selected only after Wi-Fi provides its private
     // network identity. Never render a mixed legacy registry at startup.

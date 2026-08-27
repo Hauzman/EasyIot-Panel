@@ -39,5 +39,6 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
 void panel_devices_view_render(
     const panel_devices_view_handles_t *handles,
     const panel_devices_view_item_t *items, size_t item_count,
-    lv_event_cb_t row_callback, lv_event_cb_t remove_callback,
+    lv_event_cb_t row_callback, lv_event_cb_t dashboard_remove_callback,
+    lv_event_cb_t saved_remove_callback,
     lv_obj_t **row_status_handles);

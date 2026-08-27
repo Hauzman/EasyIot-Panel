@@ -22,6 +22,7 @@ static const char *WIFI_NAMESPACE = "panel_wifi";
 static const char *APPEARANCE_NAMESPACE = "panel_ui";
 static const char *TIME_NAMESPACE = "panel_time";
 static const char *DEVICE_NAMESPACE = "panel_devices";
+static const char *DEVICE_REMOVE_PENDING_KEY = "remove_id";
 static const char *DASHBOARD_NAMESPACE = "panel_dash";
 static const char *DASHBOARD_PARTITION = "paneldash";
 
@@ -310,6 +311,20 @@ static bool device_credentials_valid(
                           sizeof(credentials->password), true) &&
            (credentials->password[0] == '\0' ||
             credentials->username[0] != '\0');
+}
+
+static bool device_registry_valid(const panel_device_registry_t *registry)
+{
+    if (!registry || registry->count > PANEL_DEVICE_CREDENTIAL_MAX)
+        return false;
+    for (size_t index = 0; index < registry->count; ++index) {
+        if (!device_credentials_valid(&registry->devices[index])) return false;
+        for (size_t earlier = 0; earlier < index; ++earlier)
+            if (strcmp(registry->devices[index].hardware_id,
+                       registry->devices[earlier].hardware_id) == 0)
+                return false;
+    }
+    return true;
 }
 
 static bool dashboard_registry_valid(const panel_dashboard_registry_t *registry)
@@ -680,25 +695,114 @@ esp_err_t panel_storage_load_devices(panel_device_registry_t *registry)
         secure_zero(registry, sizeof(*registry));
         return result;
     }
-    if (length != sizeof(*registry) ||
-        registry->count > PANEL_DEVICE_CREDENTIAL_MAX) {
+    if (length != sizeof(*registry)) {
         secure_zero(registry, sizeof(*registry));
         return ESP_ERR_INVALID_SIZE;
     }
-    for (size_t index = 0; index < registry->count; ++index) {
-        if (!device_credentials_valid(&registry->devices[index])) {
-            secure_zero(registry, sizeof(*registry));
-            return ESP_ERR_INVALID_RESPONSE;
-        }
-        for (size_t earlier = 0; earlier < index; ++earlier) {
-            if (strcmp(registry->devices[index].hardware_id,
-                       registry->devices[earlier].hardware_id) == 0) {
-                secure_zero(registry, sizeof(*registry));
-                return ESP_ERR_INVALID_RESPONSE;
-            }
-        }
+    if (!device_registry_valid(registry)) {
+        secure_zero(registry, sizeof(*registry));
+        return ESP_ERR_INVALID_RESPONSE;
     }
     return ESP_OK;
+}
+
+static esp_err_t save_device_registry(const panel_device_registry_t *registry,
+                                      bool finish_removal)
+{
+    if (!device_registry_valid(registry)) return ESP_ERR_INVALID_ARG;
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(DEVICE_NAMESPACE, NVS_READWRITE, &handle);
+    if (result != ESP_OK) return result;
+    result = nvs_set_u8(handle, "schema", DEVICE_SCHEMA_VERSION);
+    if (result == ESP_OK)
+        result = nvs_set_blob(handle, "registry", registry,
+                              sizeof(*registry));
+    if (result == ESP_OK && finish_removal) {
+        const esp_err_t erased =
+            nvs_erase_key(handle, DEVICE_REMOVE_PENDING_KEY);
+        if (erased != ESP_OK && erased != ESP_ERR_NVS_NOT_FOUND)
+            result = erased;
+    }
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
+esp_err_t panel_storage_save_devices(
+    const panel_device_registry_t *registry)
+{
+    return save_device_registry(registry, false);
+}
+
+esp_err_t panel_storage_begin_device_removal(const char *hardware_id)
+{
+    if (!hardware_id ||
+        !bounded_string(hardware_id, PANEL_DEVICE_HARDWARE_ID_MAX + 1, false))
+        return ESP_ERR_INVALID_ARG;
+    char existing[PANEL_DEVICE_HARDWARE_ID_MAX + 1];
+    bool pending = false;
+    esp_err_t result = panel_storage_load_pending_device_removal(
+        existing, sizeof(existing), &pending);
+    if (result != ESP_OK) {
+        secure_zero(existing, sizeof(existing));
+        return result;
+    }
+    if (pending) {
+        secure_zero(existing, sizeof(existing));
+        return ESP_ERR_INVALID_STATE;
+    }
+    secure_zero(existing, sizeof(existing));
+    nvs_handle_t handle;
+    result = nvs_open(DEVICE_NAMESPACE, NVS_READWRITE, &handle);
+    if (result != ESP_OK) return result;
+    result = nvs_set_str(handle, DEVICE_REMOVE_PENDING_KEY, hardware_id);
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
+esp_err_t panel_storage_load_pending_device_removal(
+    char *hardware_id, size_t capacity, bool *found)
+{
+    if (!hardware_id || capacity < PANEL_DEVICE_HARDWARE_ID_MAX + 1 || !found)
+        return ESP_ERR_INVALID_ARG;
+    secure_zero(hardware_id, capacity);
+    *found = false;
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(DEVICE_NAMESPACE, NVS_READONLY, &handle);
+    if (result == ESP_ERR_NVS_NOT_FOUND) return ESP_OK;
+    if (result != ESP_OK) return result;
+    size_t length = capacity;
+    result = nvs_get_str(handle, DEVICE_REMOVE_PENDING_KEY, hardware_id,
+                         &length);
+    nvs_close(handle);
+    if (result == ESP_ERR_NVS_NOT_FOUND) return ESP_OK;
+    if (result != ESP_OK ||
+        !bounded_string(hardware_id, capacity, false)) {
+        secure_zero(hardware_id, capacity);
+        return result == ESP_OK ? ESP_ERR_INVALID_RESPONSE : result;
+    }
+    *found = true;
+    return ESP_OK;
+}
+
+esp_err_t panel_storage_cancel_device_removal(void)
+{
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(DEVICE_NAMESPACE, NVS_READWRITE, &handle);
+    if (result == ESP_ERR_NVS_NOT_FOUND) return ESP_OK;
+    if (result != ESP_OK) return result;
+    result = nvs_erase_key(handle, DEVICE_REMOVE_PENDING_KEY);
+    if (result == ESP_ERR_NVS_NOT_FOUND) result = ESP_OK;
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
+esp_err_t panel_storage_finish_device_removal(
+    const panel_device_registry_t *registry)
+{
+    return save_device_registry(registry, true);
 }
 
 esp_err_t panel_storage_save_device(
@@ -748,19 +852,7 @@ esp_err_t panel_storage_save_device(
                 sizeof(registry->devices[target].firmware));
     secure_zero(previous_firmware, sizeof(previous_firmware));
 
-    nvs_handle_t handle;
-    result = nvs_open(DEVICE_NAMESPACE, NVS_READWRITE, &handle);
-    if (result != ESP_OK) {
-        secure_zero(registry, sizeof(*registry));
-        free(registry);
-        return result;
-    }
-    result = nvs_set_u8(handle, "schema", DEVICE_SCHEMA_VERSION);
-    if (result == ESP_OK)
-        result = nvs_set_blob(handle, "registry", registry,
-                              sizeof(*registry));
-    if (result == ESP_OK) result = nvs_commit(handle);
-    nvs_close(handle);
+    result = panel_storage_save_devices(registry);
     secure_zero(registry, sizeof(*registry));
     free(registry);
     return result;

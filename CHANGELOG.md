@@ -8,6 +8,17 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+## [0.3.2] - 2026-08-27
+
+- Added a separate, confirmed `Remove saved board` action to Dashboard Boards.
+  It removes the board endpoint, locally stored login, every network-profile
+  dashboard selection, and the live cached session; the existing hide action
+  still removes only that board's dashboard controls. A persistent removal
+  journal completes an interrupted cross-partition deletion after restart and
+  prevents a second removal from replacing unfinished work. Pure host tests cover
+  credential scrubbing, unknown-board no-op behavior, removal from every profile,
+  empty-profile cleanup, and preservation of remaining fixed dashboard slots.
+
 - Added one bounded retry when a reachable board returns an invalid `/config`
   payload. Persistent failures now log only credential-safe response structure:
   HTTP status, received and declared sizes, JSON content-type classification,

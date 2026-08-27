@@ -50,6 +50,8 @@ typedef struct {
                                      void *context);
     size_t (*saved_devices_requested)(panel_saved_device_view_t *devices,
                                       size_t capacity, void *context);
+    panel_ui_dashboard_save_request_t (*saved_device_remove_requested)(
+        const char *hardware_id, void *context);
     void (*device_login_requested)(
         const easyiot_discovered_device_t *device, const char *username,
         const char *password, void *context);
@@ -108,6 +110,8 @@ void panel_ui_show_device_features(const char *hardware_id,
 void panel_ui_apply_dashboard_save_result(
     const char *hardware_id, const easyiot_feature_t *features,
     size_t feature_count, bool saved, const char *detail);
+void panel_ui_apply_saved_device_remove_result(
+    const char *hardware_id, bool removed, const char *detail);
 void panel_ui_apply_dashboard_order_save_result(bool saved,
                                                 const char *detail);
 void panel_ui_apply_color_scheme_result(panel_color_scheme_t scheme,

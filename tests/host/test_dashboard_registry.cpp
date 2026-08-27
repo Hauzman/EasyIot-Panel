@@ -350,5 +350,75 @@ int main()
                 &profile_capacity, PANEL_DASHBOARD_PROFILE_MAX + 1, &one,
                 &profiled) == PANEL_DASHBOARD_UPDATE_CAPACITY,
             "a fifth location must fail explicitly rather than overwrite one");
+
+    panel_device_registry_t removal_devices{};
+    removal_devices.count = 2;
+    std::strcpy(removal_devices.devices[0].hardware_id, "board-a");
+    std::strcpy(removal_devices.devices[0].host, "192.0.2.10");
+    removal_devices.devices[0].port = 80;
+    std::strcpy(removal_devices.devices[0].username, "user-a");
+    std::strcpy(removal_devices.devices[0].password, "secret-a");
+    std::strcpy(removal_devices.devices[1].hardware_id, "board-b");
+    std::strcpy(removal_devices.devices[1].host, "192.0.2.11");
+    removal_devices.devices[1].port = 80;
+    std::strcpy(removal_devices.devices[1].username, "user-b");
+    std::strcpy(removal_devices.devices[1].password, "secret-b");
+    panel_device_registry_t removal_devices_updated{};
+    bool device_removed = false;
+    require(panel_device_registry_remove(
+                &removal_devices, "board-a", &removal_devices_updated,
+                &device_removed) && device_removed &&
+                removal_devices_updated.count == 1 &&
+                std::strcmp(removal_devices_updated.devices[0].hardware_id,
+                            "board-b") == 0 &&
+                !contains_bytes(&removal_devices_updated,
+                                sizeof(removal_devices_updated), "secret-a"),
+            "complete removal must compact the device registry and scrub the removed credentials");
+    device_removed = true;
+    require(panel_device_registry_remove(
+                &removal_devices, "board-missing", &removal_devices_updated,
+                &device_removed) && !device_removed &&
+                std::memcmp(&removal_devices, &removal_devices_updated,
+                            sizeof(removal_devices)) == 0,
+            "removing an unknown saved board must be an explicit no-op");
+
+    panel_dashboard_profile_store_t removal_profiles{};
+    removal_profiles.unassigned = two_devices;
+    panel_dashboard_registry_t home_dashboard = two_devices;
+    home_dashboard.items[0].slot = 2;
+    home_dashboard.items[1].slot = 5;
+    home_dashboard.items[2].slot = 9;
+    require(panel_dashboard_profile_set(&removal_profiles, 1001,
+                                        &home_dashboard,
+                                        &profiled) ==
+                PANEL_DASHBOARD_UPDATE_OK,
+            "removal fixture must create the first profile");
+    panel_dashboard_registry_t only_board_a{};
+    panel_dashboard_registry_t empty_dashboard{};
+    easyiot_feature_t only_feature[] = {feature("out-7")};
+    require(panel_dashboard_replace_device(
+                &empty_dashboard, "board-a", only_feature, 1,
+                &only_board_a) == PANEL_DASHBOARD_UPDATE_OK,
+            "removal fixture must create an all-target profile");
+    panel_dashboard_profile_store_t two_removal_profiles{};
+    require(panel_dashboard_profile_set(&profiled, 1002, &only_board_a,
+                                        &two_removal_profiles) ==
+                PANEL_DASHBOARD_UPDATE_OK,
+            "removal fixture must create the second profile");
+    panel_dashboard_profile_store_t removal_profiles_updated{};
+    bool dashboard_removed = false;
+    require(panel_dashboard_profile_remove_device(
+                &two_removal_profiles, "board-a",
+                &removal_profiles_updated, &dashboard_removed) &&
+                dashboard_removed && removal_profiles_updated.count == 1 &&
+                removal_profiles_updated.unassigned.count == 1 &&
+                !panel_dashboard_contains(
+                    &removal_profiles_updated.unassigned, "board-a",
+                    "out-1") &&
+                panel_dashboard_profile_get(&removal_profiles_updated, 1001,
+                                            &active) &&
+                active.count == 1 && active.items[0].slot == 9 &&
+                std::strcmp(active.items[0].hardware_id, "board-b") == 0,
+            "complete removal must purge every profile, drop empty profiles, and preserve remaining fixed slots");
     return 0;
 }

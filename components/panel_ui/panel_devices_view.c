@@ -99,7 +99,8 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
 void panel_devices_view_render(
     const panel_devices_view_handles_t *handles,
     const panel_devices_view_item_t *items, size_t item_count,
-    lv_event_cb_t row_callback, lv_event_cb_t remove_callback,
+    lv_event_cb_t row_callback, lv_event_cb_t dashboard_remove_callback,
+    lv_event_cb_t saved_remove_callback,
     lv_obj_t **row_status_handles)
 {
     if (!handles || !handles->list) return;
@@ -108,6 +109,7 @@ void panel_devices_view_render(
         const panel_devices_view_item_t *item = &items[index];
         const easyiot_discovered_device_t *device = item->device;
         const bool on_dashboard = item->dashboard_control_count > 0;
+        const bool has_saved_remove = saved_remove_callback != NULL;
         lv_obj_t *row = lv_obj_create(handles->list);
         lv_obj_set_size(row, LV_PCT(100), 76);
         lv_obj_set_flex_grow(row, 0);
@@ -131,7 +133,7 @@ void panel_devices_view_render(
         lv_obj_t *name = panel_widget_label(
             row, device->instance, panel_theme_font_body(), PANEL_COLOR_TEXT);
         lv_obj_set_pos(name, 52, 9);
-        lv_obj_set_width(name, on_dashboard ? 190 : 204);
+        lv_obj_set_width(name, has_saved_remove ? 190 : 204);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
 
         char status[48];
@@ -158,9 +160,10 @@ void panel_devices_view_render(
             row, status, panel_theme_font_caption(), status_color);
         panel_theme_style_badge(row_status_handles[item->source_index],
                                 status_color);
-        lv_obj_set_pos(row_status_handles[item->source_index], 270, 11);
+        lv_obj_set_pos(row_status_handles[item->source_index],
+                       has_saved_remove ? 250 : 270, 11);
         lv_obj_set_width(row_status_handles[item->source_index],
-                         on_dashboard ? 116 : 140);
+                         has_saved_remove ? 98 : 124);
         lv_obj_set_style_text_align(row_status_handles[item->source_index],
                                     LV_TEXT_ALIGN_RIGHT, 0);
         lv_label_set_long_mode(row_status_handles[item->source_index],
@@ -175,21 +178,37 @@ void panel_devices_view_render(
         lv_obj_t *metadata = panel_widget_label(
             row, endpoint, panel_theme_font_caption(), PANEL_COLOR_MUTED);
         lv_obj_set_pos(metadata, 52, 40);
-        lv_obj_set_width(metadata, on_dashboard ? 300 : 338);
+        lv_obj_set_width(metadata, has_saved_remove ? 296 : 338);
         lv_label_set_long_mode(metadata, LV_LABEL_LONG_DOT);
-        if (on_dashboard && remove_callback) {
+        if (on_dashboard && dashboard_remove_callback) {
+            lv_obj_t *remove = lv_btn_create(row);
+            lv_obj_set_size(remove, 42, 42);
+            lv_obj_align(remove, LV_ALIGN_RIGHT_MID,
+                         saved_remove_callback ? -50 : -4, 0);
+            panel_widget_style_button(remove, PANEL_COLOR_WARNING);
+            lv_obj_clear_flag(remove, LV_OBJ_FLAG_EVENT_BUBBLE);
+            lv_obj_add_event_cb(remove, dashboard_remove_callback,
+                                LV_EVENT_CLICKED,
+                                (void *)(uintptr_t)item->source_index);
+            lv_obj_t *label = panel_widget_label(
+                remove, LV_SYMBOL_EYE_CLOSE, panel_theme_font_body(),
+                PANEL_COLOR_WARNING);
+            lv_obj_center(label);
+        }
+        if (saved_remove_callback) {
             lv_obj_t *remove = lv_btn_create(row);
             lv_obj_set_size(remove, 42, 42);
             lv_obj_align(remove, LV_ALIGN_RIGHT_MID, -4, 0);
             panel_widget_style_button(remove, PANEL_COLOR_ERROR);
             lv_obj_clear_flag(remove, LV_OBJ_FLAG_EVENT_BUBBLE);
-            lv_obj_add_event_cb(remove, remove_callback, LV_EVENT_CLICKED,
+            lv_obj_add_event_cb(remove, saved_remove_callback,
+                                LV_EVENT_CLICKED,
                                 (void *)(uintptr_t)item->source_index);
             lv_obj_t *label = panel_widget_label(
                 remove, LV_SYMBOL_TRASH, panel_theme_font_body(),
                 PANEL_COLOR_ERROR);
             lv_obj_center(label);
-        } else if (row_callback) {
+        } else if (!dashboard_remove_callback && row_callback) {
             lv_obj_t *arrow = panel_widget_label(
                 row, ">", &lv_font_montserrat_20, PANEL_COLOR_BRAND);
             lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -10, 0);

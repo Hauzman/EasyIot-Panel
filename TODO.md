@@ -2,7 +2,7 @@
 
 - Owner: Alexandru Hauzman
 - Updated: 2026-08-27
-- Current checkpoint: v0.3.1
+- Current checkpoint: v0.3.2
 
 ## Working rules
 
@@ -173,9 +173,13 @@
    A/B image fails identically, so the current reachability work is not the cause.
    EasyIot v9.198 sends this endpoint through a pretty-printed temporary `String`;
    its older streaming `AsyncJsonResponse` path is the leading fix. Do not weaken
-   the panel parser or delete NUL bytes. The explicitly approved local EasyIot
-   streaming candidate builds but is uncommitted and unflashed; connect a test
-   ESP8266, run the board-side A/B test, then repeat this reachability gate. A subsequent
+   the panel parser or delete NUL bytes. A recoverable ESP8266 A/B test of the
+   direct streaming response retained the board configuration and passed D1Pro,
+   WebUI, and iOS bidirectional control plus a short background-refresh soak with
+   no malformed-config/NUL recurrence. The exact original board flash was restored
+   and all temporary source/images were removed. This supports the response-path
+   hypothesis but does not prove it because the original failure is intermittent;
+   require a longer candidate soak before proposing a permanent EasyIot change. A subsequent
    controlled reflash of unchanged panel v0.3.1+19 preserved NVS and restored all
    saved office boards as online without restarting those boards; no config,
    authentication, or stream error appeared in the first 45 seconds. Keep open
@@ -244,10 +248,18 @@
    The split `ADD BOARD` / `DASHBOARD` views and main navigation drawer are now
    implemented. A recoverable removal confirmation now makes the scope explicit:
    dashboard controls are removed, while the board and saved login remain. Keep
-   this item open until that dialog and the complete touch/layout flow are accepted
-   on hardware. Add a separate confirmed `Remove saved board` action which removes
-   the board endpoint, locally stored credentials, dashboard selections, and
-   cached session state together; never leave orphaned secrets or selections.
+   this item open until the complete touch/layout flow is accepted on hardware.
+   A separate red, confirmed `Remove saved board` action now removes the board
+   endpoint, locally stored credentials, dashboard selections in every saved
+   network profile, and cached session state together. The deletion is journaled
+   across the device and dashboard NVS partitions so a restart completes an
+   interrupted operation rather than leaving orphaned secrets or selections.
+   Host tests, source/security checks, and the ESP-IDF build pass. D1 hardware
+   testing accepted both removal scopes: the amber action removed only dashboard
+   controls; the red action removed the saved board, exposed it again under Add
+   Board, required credentials on re-add, and restored the re-added board and
+   controls after restart. Keep the broader item open for the remaining complete
+   device-management touch/layout acceptance.
    The drawer is now focused on
    Dashboard, Add board, Dashboard boards, and Settings; duplicate Wi-Fi and
    Diagnostics routes were removed because both already live under Settings. The

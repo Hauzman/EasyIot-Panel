@@ -135,6 +135,12 @@ bool panel_dashboard_profile_store_valid(
 bool panel_dashboard_profile_get(const panel_dashboard_profile_store_t *store,
                                  uint64_t network_id,
                                  panel_dashboard_registry_t *dashboard);
+bool panel_device_registry_remove(
+    const panel_device_registry_t *current, const char *hardware_id,
+    panel_device_registry_t *updated, bool *removed);
+bool panel_dashboard_profile_remove_device(
+    const panel_dashboard_profile_store_t *current, const char *hardware_id,
+    panel_dashboard_profile_store_t *updated, bool *removed);
 panel_dashboard_update_result_t panel_dashboard_profile_set(
     const panel_dashboard_profile_store_t *current, uint64_t network_id,
     const panel_dashboard_registry_t *dashboard,
@@ -163,8 +169,16 @@ esp_err_t panel_storage_save_color_scheme(panel_color_scheme_t scheme);
 esp_err_t panel_storage_load_timezone(panel_timezone_t *timezone, bool *found);
 esp_err_t panel_storage_save_timezone(panel_timezone_t timezone);
 esp_err_t panel_storage_load_devices(panel_device_registry_t *registry);
+esp_err_t panel_storage_save_devices(
+    const panel_device_registry_t *registry);
 esp_err_t panel_storage_save_device(
     const panel_device_credentials_t *credentials);
+esp_err_t panel_storage_begin_device_removal(const char *hardware_id);
+esp_err_t panel_storage_load_pending_device_removal(
+    char *hardware_id, size_t capacity, bool *found);
+esp_err_t panel_storage_cancel_device_removal(void);
+esp_err_t panel_storage_finish_device_removal(
+    const panel_device_registry_t *registry);
 esp_err_t panel_storage_load_dashboard_profiles(
     panel_dashboard_profile_store_t *profiles);
 esp_err_t panel_storage_save_dashboard_profiles(

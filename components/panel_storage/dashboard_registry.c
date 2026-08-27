@@ -12,6 +12,30 @@ static bool bounded_text(const char *value, size_t capacity)
     return value && strnlen(value, capacity) < capacity;
 }
 
+static bool device_registry_valid(const panel_device_registry_t *registry)
+{
+    if (!registry || registry->count > PANEL_DEVICE_CREDENTIAL_MAX)
+        return false;
+    for (size_t index = 0; index < registry->count; ++index) {
+        const panel_device_credentials_t *device = &registry->devices[index];
+        if (!bounded_nonempty(device->hardware_id,
+                              sizeof(device->hardware_id)) ||
+            !bounded_text(device->display_name, sizeof(device->display_name)) ||
+            !bounded_text(device->host, sizeof(device->host)) ||
+            !bounded_text(device->firmware, sizeof(device->firmware)) ||
+            (device->host[0] && device->port == 0) ||
+            !bounded_text(device->username, sizeof(device->username)) ||
+            !bounded_text(device->password, sizeof(device->password)) ||
+            (device->password[0] && !device->username[0]))
+            return false;
+        for (size_t earlier = 0; earlier < index; ++earlier)
+            if (strcmp(device->hardware_id,
+                       registry->devices[earlier].hardware_id) == 0)
+                return false;
+    }
+    return true;
+}
+
 static bool dashboard_registry_valid(
     const panel_dashboard_registry_t *registry)
 {
@@ -417,6 +441,76 @@ bool panel_dashboard_profile_get(const panel_dashboard_profile_store_t *store,
             break;
         }
     return true;
+}
+
+bool panel_device_registry_remove(
+    const panel_device_registry_t *current, const char *hardware_id,
+    panel_device_registry_t *updated, bool *removed)
+{
+    if (!updated || !removed ||
+        !bounded_nonempty(hardware_id, PANEL_DEVICE_HARDWARE_ID_MAX + 1) ||
+        !device_registry_valid(current))
+        return false;
+    *updated = *current;
+    *removed = false;
+    for (size_t index = 0; index < updated->count; ++index) {
+        if (strcmp(updated->devices[index].hardware_id, hardware_id) != 0)
+            continue;
+        if (index + 1 < updated->count)
+            memmove(&updated->devices[index], &updated->devices[index + 1],
+                    (updated->count - index - 1) *
+                        sizeof(updated->devices[0]));
+        --updated->count;
+        memset(&updated->devices[updated->count], 0,
+               sizeof(updated->devices[updated->count]));
+        *removed = true;
+        break;
+    }
+    return true;
+}
+
+static bool dashboard_remove_device(panel_dashboard_registry_t *dashboard,
+                                    const char *hardware_id)
+{
+    size_t write = 0;
+    bool removed = false;
+    for (size_t index = 0; index < dashboard->count; ++index) {
+        if (strcmp(dashboard->items[index].hardware_id, hardware_id) == 0) {
+            removed = true;
+            continue;
+        }
+        if (write != index) dashboard->items[write] = dashboard->items[index];
+        ++write;
+    }
+    for (size_t index = write; index < dashboard->count; ++index)
+        memset(&dashboard->items[index], 0, sizeof(dashboard->items[index]));
+    dashboard->count = write;
+    dashboard_sort_by_slot(dashboard);
+    return removed;
+}
+
+bool panel_dashboard_profile_remove_device(
+    const panel_dashboard_profile_store_t *current, const char *hardware_id,
+    panel_dashboard_profile_store_t *updated, bool *removed)
+{
+    if (!updated || !removed ||
+        !bounded_nonempty(hardware_id, PANEL_DEVICE_HARDWARE_ID_MAX + 1) ||
+        !panel_dashboard_profile_store_valid(current))
+        return false;
+    *updated = *current;
+    *removed = dashboard_remove_device(&updated->unassigned, hardware_id);
+    size_t write = 0;
+    for (size_t index = 0; index < updated->count; ++index) {
+        panel_dashboard_profile_t profile = updated->profiles[index];
+        if (dashboard_remove_device(&profile.dashboard, hardware_id))
+            *removed = true;
+        if (profile.dashboard.count == 0) continue;
+        updated->profiles[write++] = profile;
+    }
+    for (size_t index = write; index < updated->count; ++index)
+        memset(&updated->profiles[index], 0, sizeof(updated->profiles[index]));
+    updated->count = write;
+    return panel_dashboard_profile_store_valid(updated);
 }
 
 panel_dashboard_update_result_t panel_dashboard_profile_set(

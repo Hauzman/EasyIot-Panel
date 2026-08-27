@@ -125,6 +125,7 @@ static bool s_show_offline_saved;
 static lv_obj_t *s_navigation_overlay;
 static lv_obj_t *s_confirmation_overlay;
 static size_t s_pending_remove_index = SIZE_MAX;
+static char s_pending_saved_device_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
 static panel_wifi_setup_page_t s_wifi_setup_page = PANEL_WIFI_SETUP_METHODS;
 static char s_wifi_selected_ssid[PANEL_WIFI_SSID_MAX_LEN + 1];
 static bool s_wifi_portal_active;
@@ -657,6 +658,57 @@ static void device_remove_dashboard_event(lv_event_t *event)
     if (!s_confirmation_overlay) s_pending_remove_index = SIZE_MAX;
 }
 
+static void device_remove_saved_confirm_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
+    const size_t index = s_pending_remove_index;
+    close_confirmation_dialog();
+    s_pending_remove_index = SIZE_MAX;
+    if (index >= s_device_count || !s_devices[index].hardware_id[0] ||
+        !s_actions.saved_device_remove_requested ||
+        s_pending_saved_device_id[0])
+        return;
+    const panel_ui_dashboard_save_request_t result =
+        s_actions.saved_device_remove_requested(
+            s_devices[index].hardware_id, s_actions.context);
+    const char *status = "REMOVING SAVED";
+    panel_color_t color = PANEL_COLOR_WARNING;
+    if (result == PANEL_UI_DASHBOARD_SAVE_QUEUED) {
+        strlcpy(s_pending_saved_device_id, s_devices[index].hardware_id,
+                sizeof(s_pending_saved_device_id));
+    } else if (result == PANEL_UI_DASHBOARD_SAVE_BUSY) {
+        status = "SAVE BUSY";
+    } else {
+        status = "REMOVE FAILED";
+        color = PANEL_COLOR_ERROR;
+    }
+    if (s_device_row_status[index]) {
+        lv_label_set_text(s_device_row_status[index], status);
+        panel_theme_style_badge(s_device_row_status[index], color);
+    }
+}
+
+static void device_remove_saved_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
+        s_confirmation_overlay || s_pending_saved_device_id[0])
+        return;
+    const size_t index = (size_t)(uintptr_t)lv_event_get_user_data(event);
+    if (index >= s_device_count || !s_devices[index].hardware_id[0]) return;
+    char detail[220];
+    snprintf(detail, sizeof(detail),
+             "Delete %s from this panel? Its saved login, endpoint, "
+             "dashboard controls, and cached session will be removed. "
+             "You can add it again later.",
+             s_devices[index].instance[0] ? s_devices[index].instance
+                                         : "this board");
+    s_pending_remove_index = index;
+    s_confirmation_overlay = panel_confirm_dialog_create(
+        lv_scr_act(), "Remove saved board?", detail, "DELETE",
+        confirmation_cancel_event, device_remove_saved_confirm_event);
+    if (!s_confirmation_overlay) s_pending_remove_index = SIZE_MAX;
+}
+
 static void login_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
@@ -961,6 +1013,9 @@ static void render_device_rows(void)
                               device_row_event,
                               s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD
                                   ? device_remove_dashboard_event
+                                  : NULL,
+                              s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD
+                                  ? device_remove_saved_event
                                   : NULL,
                               s_device_row_status);
     char detail[80];
@@ -1436,6 +1491,29 @@ void panel_ui_apply_dashboard_save_result(
                                     panel_theme_color(COLOR_ERROR), 0);
         if (s_feature_apply_button)
             lv_obj_clear_state(s_feature_apply_button, LV_STATE_DISABLED);
+    }
+}
+
+void panel_ui_apply_saved_device_remove_result(
+    const char *hardware_id, bool removed, const char *detail)
+{
+    if (!hardware_id || !hardware_id[0] ||
+        strcmp(s_pending_saved_device_id, hardware_id) != 0)
+        return;
+    memset(s_pending_saved_device_id, 0,
+           sizeof(s_pending_saved_device_id));
+    if (removed) {
+        merge_dashboard(hardware_id, NULL, 0, false);
+        s_devices_tab = PANEL_DEVICES_TAB_DASHBOARD;
+        panel_ui_create_device_discovery(NULL);
+        return;
+    }
+    if (s_status_detail) {
+        lv_label_set_text(s_status_detail,
+                          detail && detail[0] ? detail
+                                              : "Board removal failed");
+        lv_obj_set_style_text_color(s_status_detail,
+                                    panel_theme_color(PANEL_COLOR_ERROR), 0);
     }
 }
 
