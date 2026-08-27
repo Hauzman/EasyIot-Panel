@@ -880,6 +880,7 @@ void diagnostics_requested(panel_ui_diagnostics_t *diagnostics, void *)
     easyiot_session_diagnostics_t local{};
     easyiot_session_get_diagnostics(&local);
     diagnostics->local_reconnect_count = local.reconnect_count;
+    diagnostics->local_busy_recovery_count = local.busy_recovery_count;
     diagnostics->local_last_issue = local.last_issue;
     xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
     diagnostics->saved_devices = s_device_registry.count;

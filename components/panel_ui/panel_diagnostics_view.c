@@ -116,12 +116,15 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
              PANEL_UI_DASHBOARD_CONTROL_MAX);
     add_value(local, FIRST_VALUE_Y + VALUE_ROW_HEIGHT, "Dashboard", value,
               PANEL_COLOR_BRAND);
-    snprintf(value, sizeof(value), "%lu",
-             (unsigned long)diagnostics->local_reconnect_count);
+    snprintf(value, sizeof(value), "%lu live | %lu busy",
+             (unsigned long)diagnostics->local_reconnect_count,
+             (unsigned long)diagnostics->local_busy_recovery_count);
     add_value(local, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2),
-              "Live reconnects", value,
-              diagnostics->local_reconnect_count ? PANEL_COLOR_WARNING
-                                                 : PANEL_COLOR_MUTED);
+              "Recoveries", value,
+              diagnostics->local_reconnect_count ||
+                      diagnostics->local_busy_recovery_count
+                  ? PANEL_COLOR_WARNING
+                  : PANEL_COLOR_MUTED);
     add_value(local, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 3), "Last issue",
               panel_ui_session_issue_text(diagnostics->local_last_issue),
               diagnostics->local_last_issue == EASYIOT_SESSION_ISSUE_NONE

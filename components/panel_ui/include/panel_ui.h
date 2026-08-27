@@ -24,6 +24,7 @@ typedef struct {
     uint32_t wifi_reconnect_count;
     panel_wifi_issue_t wifi_last_issue;
     uint32_t local_reconnect_count;
+    uint32_t local_busy_recovery_count;
     easyiot_session_issue_t local_last_issue;
     bool verbose_enabled;
 } panel_ui_diagnostics_t;

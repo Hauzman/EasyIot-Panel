@@ -76,6 +76,9 @@
   two seconds without retrying its own eight-session capacity failure. Reproduce
   the former home-profile `BUSY` case and confirm recovery without restarting
   the panel; retain the final BUSY state if contention lasts past the bound.
+  Diagnostics now counts only requests that encountered 409 and subsequently
+  reached a successful HTTP response within the bound, allowing this rare gate
+  to be observed without exposing the endpoint or credentials.
 
 1. [x] Add masked per-device local HTTP username/password entry. These credentials
    are separate from the OnOfre mobile account unless Bruno's API proves otherwise.

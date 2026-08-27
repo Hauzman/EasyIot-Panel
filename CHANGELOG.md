@@ -15,6 +15,13 @@ validated until the relevant acceptance gate is recorded.
   count. This makes socket/I2C allocation pressure visible without exposing any
   device or network identity.
 
+- Added a boot-lifetime count of authenticated local requests that encountered
+  one or more HTTP 409 responses and then recovered inside the bounded retry
+  window. Diagnostics presents it beside live-stream recoveries; persistent
+  `BUSY`, authentication, transport, and protocol failures do not increment the
+  recovery count. This provides credential-safe hardware evidence that the retry
+  policy actually healed a board request.
+
 - Made saved-board restoration tolerate the EasyIot API's documented transient
   `/config` HTTP 409 response. Foreground and automatic restore requests now use
   the same bounded 120 ms retry cadence as the EasyIot WebUI for at most two

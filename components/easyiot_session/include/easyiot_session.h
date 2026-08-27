@@ -70,6 +70,8 @@ typedef enum {
 
 typedef struct {
     uint32_t reconnect_count;
+    /* Bounded HTTP 409 -> 2xx retries; not actuator state confirmation. */
+    uint32_t busy_recovery_count;
     easyiot_session_issue_t last_issue;
 } easyiot_session_diagnostics_t;
 
@@ -147,6 +149,8 @@ easyiot_session_issue_t easyiot_session_issue_for_state(
     easyiot_session_state_t state);
 easyiot_session_diagnostics_t easyiot_session_diagnostics_after_state(
     easyiot_session_diagnostics_t previous, easyiot_session_state_t state);
+easyiot_session_diagnostics_t easyiot_session_diagnostics_after_busy_recovery(
+    easyiot_session_diagnostics_t previous);
 
 #ifdef ESP_PLATFORM
 esp_err_t easyiot_session_init(void);

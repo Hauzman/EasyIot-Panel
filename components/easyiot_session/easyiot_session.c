@@ -143,6 +143,14 @@ static void record_diagnostics(easyiot_session_state_t state)
     portEXIT_CRITICAL(&s_diagnostics_mux);
 }
 
+static void record_busy_recovery(void)
+{
+    portENTER_CRITICAL(&s_diagnostics_mux);
+    s_diagnostics =
+        easyiot_session_diagnostics_after_busy_recovery(s_diagnostics);
+    portEXIT_CRITICAL(&s_diagnostics_mux);
+}
+
 static void publish_event(const easyiot_session_event_t *event)
 {
     if (xQueueSend(s_events, event, 0) == pdTRUE) return;
@@ -544,10 +552,17 @@ static esp_err_t perform_authenticated_with_busy_retry(
     for (;;) {
         const esp_err_t result = perform_authenticated(
             session, path, method, body, response, status, failure);
+        const easyiot_session_state_t response_state =
+            result == ESP_OK && !response->too_large
+                ? easyiot_session_state_for_http_status(*status)
+                : EASYIOT_SESSION_HTTP_ERROR;
         if (result != ESP_OK || response->too_large || !allow_busy_retry ||
-            easyiot_session_state_for_http_status(*status) !=
-                EASYIOT_SESSION_BUSY)
+            response_state != EASYIOT_SESSION_BUSY) {
+            if (retry_logged && result == ESP_OK && !response->too_large &&
+                response_state == EASYIOT_SESSION_CONFIG_READY)
+                record_busy_recovery();
             return result;
+        }
 
         const int64_t now = esp_timer_get_time();
         if (deadline_us == 0)

@@ -207,3 +207,11 @@ easyiot_session_diagnostics_t easyiot_session_diagnostics_after_state(
         ++previous.reconnect_count;
     return previous;
 }
+
+easyiot_session_diagnostics_t easyiot_session_diagnostics_after_busy_recovery(
+    easyiot_session_diagnostics_t previous)
+{
+    if (previous.busy_recovery_count < UINT32_MAX)
+        ++previous.busy_recovery_count;
+    return previous;
+}

@@ -238,10 +238,18 @@ int main()
     require(diagnostics.reconnect_count == 1 &&
                 diagnostics.last_issue == EASYIOT_SESSION_ISSUE_LIVE_UPDATE,
             "recovery must retain historical last-issue evidence");
+    diagnostics = easyiot_session_diagnostics_after_busy_recovery(diagnostics);
+    require(diagnostics.busy_recovery_count == 1 &&
+                diagnostics.last_issue == EASYIOT_SESSION_ISSUE_LIVE_UPDATE,
+            "a healed HTTP busy response must be counted without erasing the last issue");
     diagnostics.reconnect_count = UINT32_MAX;
     diagnostics = easyiot_session_diagnostics_after_state(
         diagnostics, EASYIOT_SESSION_LIVE_RECONNECTING);
     require(diagnostics.reconnect_count == UINT32_MAX,
             "the live reconnect counter must saturate instead of wrapping");
+    diagnostics.busy_recovery_count = UINT32_MAX;
+    diagnostics = easyiot_session_diagnostics_after_busy_recovery(diagnostics);
+    require(diagnostics.busy_recovery_count == UINT32_MAX,
+            "the busy recovery counter must saturate instead of wrapping");
     return 0;
 }
