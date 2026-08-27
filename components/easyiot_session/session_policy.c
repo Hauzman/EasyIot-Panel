@@ -143,18 +143,20 @@ bool easyiot_session_reachability_confirmed(
     return recovered;
 }
 
-bool easyiot_session_config_retry_allowed(easyiot_session_state_t state,
-                                          uint8_t attempt)
+bool easyiot_session_protocol_retry_allowed(easyiot_session_state_t state,
+                                            uint8_t attempt)
 {
-    if (state == EASYIOT_SESSION_PROTOCOL_ERROR) return attempt == 0;
-    return state == EASYIOT_SESSION_BUSY &&
-           attempt < EASYIOT_SESSION_CONFIG_BUSY_RETRY_MAX;
+    return state == EASYIOT_SESSION_PROTOCOL_ERROR && attempt == 0;
 }
 
-uint32_t easyiot_session_config_retry_delay_ms(
-    easyiot_session_state_t state)
+bool easyiot_session_http_busy_retry_allowed(uint8_t attempt)
 {
-    return state == EASYIOT_SESSION_BUSY ? 120U : 150U;
+    return attempt < EASYIOT_SESSION_HTTP_BUSY_RETRY_MAX;
+}
+
+uint32_t easyiot_session_http_busy_retry_delay_ms(void)
+{
+    return 120U;
 }
 
 easyiot_session_issue_t easyiot_session_issue_for_state(

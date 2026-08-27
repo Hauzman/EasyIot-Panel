@@ -190,29 +190,24 @@ int main()
                 EASYIOT_SESSION_REFRESH_FAILURE_STALE &&
                 !stream_health.offline_published,
             "a second old failure must not hide a stream that stayed live");
-    require(easyiot_session_config_retry_allowed(
+    require(easyiot_session_protocol_retry_allowed(
                 EASYIOT_SESSION_PROTOCOL_ERROR, 0),
             "the first invalid config response must receive one bounded retry");
-    require(easyiot_session_config_retry_allowed(EASYIOT_SESSION_BUSY, 0) &&
-                easyiot_session_config_retry_allowed(
-                    EASYIOT_SESSION_BUSY,
-                    EASYIOT_SESSION_CONFIG_BUSY_RETRY_MAX - 1) &&
-                !easyiot_session_config_retry_allowed(
-                    EASYIOT_SESSION_BUSY,
-                    EASYIOT_SESSION_CONFIG_BUSY_RETRY_MAX),
-            "device config busy retry must remain bounded to two seconds");
-    require(easyiot_session_config_retry_delay_ms(EASYIOT_SESSION_BUSY) ==
-                120 &&
-                easyiot_session_config_retry_delay_ms(
-                    EASYIOT_SESSION_PROTOCOL_ERROR) == 150,
-            "config retry delays must match their bounded recovery policy");
-    require(!easyiot_session_config_retry_allowed(
+    require(easyiot_session_http_busy_retry_allowed(0) &&
+                easyiot_session_http_busy_retry_allowed(
+                    EASYIOT_SESSION_HTTP_BUSY_RETRY_MAX - 1) &&
+                !easyiot_session_http_busy_retry_allowed(
+                    EASYIOT_SESSION_HTTP_BUSY_RETRY_MAX),
+            "device HTTP busy retry must have a hard attempt bound");
+    require(easyiot_session_http_busy_retry_delay_ms() == 120,
+            "device HTTP busy retry must match the EasyIot WebUI cadence");
+    require(!easyiot_session_protocol_retry_allowed(
                 EASYIOT_SESSION_PROTOCOL_ERROR, 1) &&
-                !easyiot_session_config_retry_allowed(
+                !easyiot_session_protocol_retry_allowed(
                     EASYIOT_SESSION_AUTH_FAILED, 0) &&
-                !easyiot_session_config_retry_allowed(
+                !easyiot_session_protocol_retry_allowed(
                     EASYIOT_SESSION_TIMEOUT, 0),
-            "config retry must not loop or retry auth and transport failures");
+            "protocol retry must not loop or retry auth and transport failures");
 
     require(easyiot_session_issue_for_state(EASYIOT_SESSION_TIMEOUT) ==
                 EASYIOT_SESSION_ISSUE_TIMEOUT &&

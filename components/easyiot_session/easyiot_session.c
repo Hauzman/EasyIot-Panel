@@ -532,6 +532,40 @@ static esp_err_t perform_authenticated(
     return result;
 }
 
+static esp_err_t perform_authenticated_with_busy_retry(
+    const easyiot_session_request_t *session, const char *path,
+    esp_http_client_method_t method, const char *body,
+    response_buffer_t *response, int *status,
+    transport_failure_info_t *failure, bool allow_busy_retry)
+{
+    uint8_t attempt = 0;
+    int64_t deadline_us = 0;
+    bool retry_logged = false;
+    for (;;) {
+        const esp_err_t result = perform_authenticated(
+            session, path, method, body, response, status, failure);
+        if (result != ESP_OK || response->too_large || !allow_busy_retry ||
+            easyiot_session_state_for_http_status(*status) !=
+                EASYIOT_SESSION_BUSY)
+            return result;
+
+        const int64_t now = esp_timer_get_time();
+        if (deadline_us == 0)
+            deadline_us = now + CONFIG_BUSY_RETRY_WINDOW_MS * 1000LL;
+        if (now >= deadline_us ||
+            !easyiot_session_http_busy_retry_allowed(attempt))
+            return result;
+        if (!retry_logged) {
+            ESP_LOGW(TAG,
+                     "Local device API is busy; retrying for up to two seconds");
+            retry_logged = true;
+        }
+        ++attempt;
+        vTaskDelay(pdMS_TO_TICKS(
+            easyiot_session_http_busy_retry_delay_ms()));
+    }
+}
+
 static easyiot_session_state_t transport_state(
     esp_err_t performed, const transport_failure_info_t *failure)
 {
@@ -686,13 +720,14 @@ static void log_invalid_config_shape(const response_buffer_t *response,
 
 static easyiot_session_state_t fetch_config_once(
     const easyiot_session_request_t *session, easyiot_config_t *output,
-    const char **detail)
+    const char **detail, bool allow_busy_retry)
 {
     response_buffer_t response;
     int status;
     transport_failure_info_t failure;
-    esp_err_t result = perform_authenticated(session, "/config", HTTP_METHOD_GET,
-                                             NULL, &response, &status, &failure);
+    esp_err_t result = perform_authenticated_with_busy_retry(
+        session, "/config", HTTP_METHOD_GET, NULL, &response, &status,
+        &failure, allow_busy_retry);
     if (result != ESP_OK) {
         ESP_LOGW(TAG, "Local config request failed: %s", esp_err_to_name(result));
         const easyiot_session_state_t state = transport_state(result, &failure);
@@ -753,38 +788,15 @@ static easyiot_session_state_t fetch_config(
     const easyiot_session_request_t *session, easyiot_config_t *output,
     const char **detail, bool allow_foreground_retries)
 {
-    uint8_t busy_attempt = 0;
-    uint8_t protocol_attempt = 0;
-    int64_t busy_deadline_us = 0;
-    bool busy_retry_logged = false;
-    for (;;) {
-        const easyiot_session_state_t state =
-            fetch_config_once(session, output, detail);
-        if (!allow_foreground_retries) return state;
-
-        uint8_t *attempt = state == EASYIOT_SESSION_BUSY
-                               ? &busy_attempt
-                               : &protocol_attempt;
-        if (!easyiot_session_config_retry_allowed(state, *attempt))
-            return state;
-        if (state == EASYIOT_SESSION_BUSY) {
-            const int64_t now = esp_timer_get_time();
-            if (busy_deadline_us == 0)
-                busy_deadline_us =
-                    now + CONFIG_BUSY_RETRY_WINDOW_MS * 1000LL;
-            if (now >= busy_deadline_us) return state;
-            if (!busy_retry_logged) {
-                ESP_LOGW(TAG,
-                         "Local configuration is busy; retrying for up to two seconds");
-                busy_retry_logged = true;
-            }
-        } else {
-            ESP_LOGW(TAG, "Retrying invalid local configuration once");
-        }
-        ++(*attempt);
-        vTaskDelay(pdMS_TO_TICKS(
-            easyiot_session_config_retry_delay_ms(state)));
-    }
+    easyiot_session_state_t state = fetch_config_once(
+        session, output, detail, allow_foreground_retries);
+    if (!allow_foreground_retries ||
+        !easyiot_session_protocol_retry_allowed(state, 0))
+        return state;
+    ESP_LOGW(TAG, "Retrying invalid local configuration once");
+    vTaskDelay(pdMS_TO_TICKS(150));
+    return fetch_config_once(session, output, detail,
+                             allow_foreground_retries);
 }
 
 static void process_config(easyiot_session_request_t *request)
@@ -883,9 +895,9 @@ static void process_control(const char *id, const char *stable_id,
     response_buffer_t response;
     int status;
     transport_failure_info_t failure;
-    esp_err_t performed = perform_authenticated(
+    esp_err_t performed = perform_authenticated_with_busy_retry(
         &request, "/actuators/control", HTTP_METHOD_POST, body, &response,
-        &status, &failure);
+        &status, &failure, true);
     cJSON_free(body);
     if (performed != ESP_OK || response.too_large) {
         const easyiot_session_state_t transport =

@@ -11,8 +11,10 @@ validated until the relevant acceptance gate is recorded.
 - Made saved-board restoration tolerate the EasyIot API's documented transient
   `/config` HTTP 409 response. Foreground and automatic restore requests now use
   the same bounded 120 ms retry cadence as the EasyIot WebUI for at most two
-  seconds. Background refresh remains single-shot, and the panel's separate
-  eight-session capacity failure is never retried or hidden.
+  seconds. Actuator POST requests use the same recovery because the board rejects
+  409 before applying a command; confirmed-state reconciliation remains mandatory
+  after a successful POST. Background refresh remains single-shot, and the
+  panel's separate eight-session capacity failure is never retried or hidden.
 
 - Added capacity-aware `Select all` and `Clear all` actions to the dashboard
   control chooser. When a board exposes more controls than the remaining
