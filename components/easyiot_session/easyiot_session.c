@@ -814,7 +814,8 @@ static void process_config(easyiot_session_request_t *request)
     for (size_t i = 0; i < s_parsed_config.feature_count; ++i)
         if (s_parsed_config.features[i].milestone_binary_control) ++controls;
     if (install_session(request, &s_parsed_config) < 0) {
-        publish_config(request, s_parsed_config.chip_id, EASYIOT_SESSION_BUSY,
+        publish_config(request, s_parsed_config.chip_id,
+                       EASYIOT_SESSION_CAPACITY_REACHED,
                        "Eight active-device limit reached");
         return;
     }

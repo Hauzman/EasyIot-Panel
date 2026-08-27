@@ -57,6 +57,15 @@ int main()
     require(std::strcmp(auth.text, "AUTH FAILED") == 0 &&
                 auth.role == PANEL_STATUS_ERROR,
             "authentication failure must remain explicit");
+    const panel_session_status_t busy =
+        panel_ui_session_status(EASYIOT_SESSION_BUSY);
+    const panel_session_status_t capacity =
+        panel_ui_session_status(EASYIOT_SESSION_CAPACITY_REACHED);
+    require(std::strcmp(busy.text, "BUSY") == 0 &&
+                std::strcmp(capacity.text, "LIMIT") == 0 &&
+                busy.role == PANEL_STATUS_WARNING &&
+                capacity.role == PANEL_STATUS_WARNING,
+            "device busy and panel capacity need distinct warning labels");
     const panel_session_status_t offline =
         panel_ui_session_status(EASYIOT_SESSION_OFFLINE);
     require(std::strcmp(offline.text, "OFFLINE") == 0 &&
@@ -106,6 +115,13 @@ int main()
                             EASYIOT_SESSION_ISSUE_NONE),
                         "NONE") == 0,
             "an error-free local session history must remain explicit");
+    require(std::strcmp(panel_ui_session_issue_text(
+                            EASYIOT_SESSION_ISSUE_BUSY),
+                        "DEVICE BUSY") == 0 &&
+                std::strcmp(panel_ui_session_issue_text(
+                                EASYIOT_SESSION_ISSUE_CAPACITY),
+                            "PANEL LIMIT") == 0,
+            "diagnostics must identify whether the board or panel is busy");
     char uptime[24];
     require(panel_ui_format_uptime(0, uptime, sizeof(uptime)) &&
                 std::strcmp(uptime, "0h 00m") == 0,

@@ -35,6 +35,8 @@ panel_session_status_t panel_ui_session_status(easyiot_session_state_t state)
         return (panel_session_status_t){"RECONNECTING", PANEL_STATUS_WARNING};
     case EASYIOT_SESSION_BUSY:
         return (panel_session_status_t){"BUSY", PANEL_STATUS_WARNING};
+    case EASYIOT_SESSION_CAPACITY_REACHED:
+        return (panel_session_status_t){"LIMIT", PANEL_STATUS_WARNING};
     case EASYIOT_SESSION_OFFLINE:
         return (panel_session_status_t){"OFFLINE", PANEL_STATUS_NEUTRAL};
     case EASYIOT_SESSION_TIMEOUT:
@@ -96,6 +98,7 @@ const char *panel_ui_session_issue_text(easyiot_session_issue_t issue)
     case EASYIOT_SESSION_ISSUE_NONE: return "NONE";
     case EASYIOT_SESSION_ISSUE_AUTHENTICATION: return "AUTHENTICATION";
     case EASYIOT_SESSION_ISSUE_BUSY: return "DEVICE BUSY";
+    case EASYIOT_SESSION_ISSUE_CAPACITY: return "PANEL LIMIT";
     case EASYIOT_SESSION_ISSUE_OFFLINE: return "OFFLINE";
     case EASYIOT_SESSION_ISSUE_TIMEOUT: return "TIMEOUT";
     case EASYIOT_SESSION_ISSUE_NAME_RESOLUTION: return "NAME ERROR";

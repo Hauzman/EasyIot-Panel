@@ -15,6 +15,9 @@ validated until the relevant acceptance gate is recorded.
   409 before applying a command; confirmed-state reconciliation remains mandatory
   after a successful POST. Background refresh remains single-shot, and the
   panel's separate eight-session capacity failure is never retried or hidden.
+  That local capacity failure now appears as `LIMIT` (and `PANEL LIMIT` in
+  Diagnostics), while an exhausted board API remains `BUSY`, removing the
+  previous ambiguity and preventing capacity failures from looking retryable.
 
 - Added capacity-aware `Select all` and `Clear all` actions to the dashboard
   control chooser. When a board exposes more controls than the remaining

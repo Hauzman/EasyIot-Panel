@@ -218,6 +218,12 @@ int main()
                     EASYIOT_SESSION_CONNECTION_REFUSED) ==
                     EASYIOT_SESSION_ISSUE_CONNECTION_REFUSED,
             "transport diagnostics must preserve the proven failure category");
+    require(easyiot_session_issue_for_state(EASYIOT_SESSION_BUSY) ==
+                EASYIOT_SESSION_ISSUE_BUSY &&
+                easyiot_session_issue_for_state(
+                    EASYIOT_SESSION_CAPACITY_REACHED) ==
+                    EASYIOT_SESSION_ISSUE_CAPACITY,
+            "device busy and panel capacity must remain distinct");
     require(easyiot_session_issue_for_state(
                 EASYIOT_SESSION_CONFIG_READY) == EASYIOT_SESSION_ISSUE_NONE,
             "normal session progress must not erase the last issue");

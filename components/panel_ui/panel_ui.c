@@ -364,6 +364,7 @@ static void render_dashboard_control_state(dashboard_control_t *control)
         state == EASYIOT_SESSION_COMMAND_UNCONFIRMED ||
         state == EASYIOT_SESSION_AUTH_FAILED ||
         state == EASYIOT_SESSION_BUSY ||
+        state == EASYIOT_SESSION_CAPACITY_REACHED ||
         easyiot_session_state_is_unreachable(state) ||
         state == EASYIOT_SESSION_UNSUPPORTED_FEATURES ||
         state == EASYIOT_SESSION_PROTOCOL_ERROR;
@@ -383,6 +384,10 @@ static void render_dashboard_control_state(dashboard_control_t *control)
             show_values = false;
         } else if (state == EASYIOT_SESSION_BUSY) {
             status = "Busy";
+            color = COLOR_WARNING;
+            show_values = false;
+        } else if (state == EASYIOT_SESSION_CAPACITY_REACHED) {
+            status = "Panel limit";
             color = COLOR_WARNING;
             show_values = false;
         } else if (easyiot_session_state_is_unreachable(state)) {
@@ -415,6 +420,9 @@ static void render_dashboard_control_state(dashboard_control_t *control)
         } else if (state == EASYIOT_SESSION_BUSY) {
             color = COLOR_WARNING;
             action = "Busy";
+        } else if (state == EASYIOT_SESSION_CAPACITY_REACHED) {
+            color = COLOR_WARNING;
+            action = "Panel limit";
         } else if (easyiot_session_state_is_unreachable(state)) {
             color = unreachable_tile_color(state);
             action = unreachable_tile_text(state);
@@ -2273,6 +2281,7 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
 
         const bool block_device =
             event->state == EASYIOT_SESSION_AUTH_FAILED ||
+            event->state == EASYIOT_SESSION_CAPACITY_REACHED ||
             easyiot_session_state_is_unreachable(event->state) ||
             event->state == EASYIOT_SESSION_UNSUPPORTED_FEATURES ||
             event->state == EASYIOT_SESSION_PROTOCOL_ERROR;
@@ -2300,6 +2309,7 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
         } else if (event->state == EASYIOT_SESSION_LIVE_RECONNECTING) {
         } else if (event->state == EASYIOT_SESSION_AUTH_FAILED) {
         } else if (event->state == EASYIOT_SESSION_BUSY) {
+        } else if (event->state == EASYIOT_SESSION_CAPACITY_REACHED) {
         } else if (easyiot_session_state_is_unreachable(event->state)) {
         } else if (event->state == EASYIOT_SESSION_UNSUPPORTED_FEATURES) {
         } else if (event->state == EASYIOT_SESSION_PROTOCOL_ERROR) {
@@ -2356,6 +2366,9 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
     } else if (event->state == EASYIOT_SESSION_BUSY) {
         color = COLOR_WARNING;
         badge = "BUSY";
+    } else if (event->state == EASYIOT_SESSION_CAPACITY_REACHED) {
+        color = COLOR_WARNING;
+        badge = "LIMIT";
     } else if (event->state == EASYIOT_SESSION_UNSUPPORTED_FEATURES) {
         color = COLOR_WARNING;
         badge = "UNSUPPORTED";

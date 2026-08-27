@@ -167,6 +167,8 @@ easyiot_session_issue_t easyiot_session_issue_for_state(
         return EASYIOT_SESSION_ISSUE_AUTHENTICATION;
     case EASYIOT_SESSION_BUSY:
         return EASYIOT_SESSION_ISSUE_BUSY;
+    case EASYIOT_SESSION_CAPACITY_REACHED:
+        return EASYIOT_SESSION_ISSUE_CAPACITY;
     case EASYIOT_SESSION_OFFLINE:
         return EASYIOT_SESSION_ISSUE_OFFLINE;
     case EASYIOT_SESSION_TIMEOUT:
