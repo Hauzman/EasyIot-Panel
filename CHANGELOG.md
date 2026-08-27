@@ -21,6 +21,14 @@ validated until the relevant acceptance gate is recorded.
   reports `PARTIAL`, and only an entirely expired observed set reports `STALE`.
   A D1L boot with no valid sensor evidence remains hidden.
 
+- Added runtime stack-headroom evidence for the internal-RAM investigation.
+  Diagnostics now combines internal free/largest-block values on one row and
+  reports the aggregate lifetime minimum free stack across nine persistent,
+  project-owned internal-stack tasks plus the task with the lowest headroom.
+  ESP-IDF system tasks and PSRAM-backed EasyIot session tasks are deliberately
+  excluded, and the measured headroom is not presented as automatically safe to
+  reclaim.
+
 - Strengthened the on-panel stability evidence for the eight-session hardware
   gate. Diagnostics now reports internal-RAM free space and its largest
   contiguous block instead of a generic aggregate heap value, and shows active

@@ -17,6 +17,10 @@ typedef struct {
     uint32_t uptime_seconds;
     uint32_t internal_free_bytes;
     uint32_t internal_largest_block_bytes;
+    uint32_t internal_task_stack_headroom_bytes;
+    uint32_t internal_task_min_headroom_bytes;
+    char internal_task_min_name[16];
+    uint8_t internal_task_count;
     size_t active_sessions;
     size_t saved_devices;
     size_t dashboard_controls;

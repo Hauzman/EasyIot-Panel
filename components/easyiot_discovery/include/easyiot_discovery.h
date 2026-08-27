@@ -40,6 +40,8 @@ bool easyiot_discovery_add(easyiot_discovery_list_t *,
                            const easyiot_discovered_device_t *);
 bool easyiot_discovery_should_retry(size_t completed_attempts,
                                     size_t accepted_results);
+// Returns lifetime minimum free stack bytes, or UINT32_MAX before task creation.
+uint32_t easyiot_discovery_task_stack_headroom_bytes(void);
 #ifdef __cplusplus
 }
 #endif

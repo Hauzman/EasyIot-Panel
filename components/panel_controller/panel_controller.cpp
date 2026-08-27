@@ -44,6 +44,11 @@ static QueueHandle_t s_display_timeout_commands;
 static QueueHandle_t s_timezone_commands;
 static int64_t s_startup_minimum_end_us;
 static int64_t s_startup_connection_deadline_us;
+static TaskHandle_t s_ui_event_task;
+static TaskHandle_t s_discovery_event_task;
+static TaskHandle_t s_session_event_task;
+static TaskHandle_t s_persistence_task;
+static TaskHandle_t s_environment_event_task;
 
 struct dashboard_persist_command_t {
     bool order_only;
@@ -871,6 +876,38 @@ void diagnostics_requested(panel_ui_diagnostics_t *diagnostics, void *)
         heap_caps_get_free_size(internal_caps);
     diagnostics->internal_largest_block_bytes =
         heap_caps_get_largest_free_block(internal_caps);
+    struct task_stack_sample_t {
+        const char *name;
+        TaskHandle_t handle;
+        uint32_t headroom;
+    } samples[] = {
+        {"ui", s_ui_event_task, UINT32_MAX},
+        {"discovery", s_discovery_event_task, UINT32_MAX},
+        {"session", s_session_event_task, UINT32_MAX},
+        {"storage", s_persistence_task, UINT32_MAX},
+        {"env_ui", s_environment_event_task, UINT32_MAX},
+        {"lvgl", nullptr, panel_platform_task_stack_headroom_bytes()},
+        {"wifi", nullptr, panel_wifi_task_stack_headroom_bytes()},
+        {"sensor", nullptr,
+         panel_environment_task_stack_headroom_bytes()},
+        {"mdns", nullptr, easyiot_discovery_task_stack_headroom_bytes()},
+    };
+    diagnostics->internal_task_min_headroom_bytes = UINT32_MAX;
+    for (auto &sample : samples) {
+        if (sample.handle)
+            sample.headroom = static_cast<uint32_t>(
+                uxTaskGetStackHighWaterMark(sample.handle));
+        if (sample.headroom == UINT32_MAX) continue;
+        diagnostics->internal_task_stack_headroom_bytes += sample.headroom;
+        ++diagnostics->internal_task_count;
+        if (sample.headroom < diagnostics->internal_task_min_headroom_bytes) {
+            diagnostics->internal_task_min_headroom_bytes = sample.headroom;
+            std::strncpy(diagnostics->internal_task_min_name, sample.name,
+                         sizeof(diagnostics->internal_task_min_name) - 1);
+        }
+    }
+    if (diagnostics->internal_task_count == 0)
+        diagnostics->internal_task_min_headroom_bytes = 0;
     diagnostics->active_sessions = easyiot_session_active_count();
     panel_wifi_diagnostics_t wifi{};
     panel_wifi_get_diagnostics(&wifi);
@@ -1430,22 +1467,24 @@ extern "C" void panel_controller_start(void)
     s_startup_connection_deadline_us = startup_complete_us + 15000000;
 
     const BaseType_t created =
-        xTaskCreate(ui_event_task, "ui_events", 4096, nullptr, 4, nullptr);
+        xTaskCreate(ui_event_task, "ui_events", 4096, nullptr, 4,
+                    &s_ui_event_task);
     ESP_ERROR_CHECK(created == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
     const BaseType_t discovery_created =
         xTaskCreate(discovery_event_task, "discovery_ui", 6144, nullptr, 4,
-                    nullptr);
+                    &s_discovery_event_task);
     ESP_ERROR_CHECK(discovery_created == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
     const BaseType_t session_created =
-        xTaskCreate(session_event_task, "session_ui", 6144, nullptr, 4, nullptr);
+        xTaskCreate(session_event_task, "session_ui", 6144, nullptr, 4,
+                    &s_session_event_task);
     ESP_ERROR_CHECK(session_created == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
     const BaseType_t persistence_created =
         xTaskCreate(persistence_task, "panel_storage", 4096, nullptr, 3,
-                    nullptr);
+                    &s_persistence_task);
     ESP_ERROR_CHECK(persistence_created == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
     const BaseType_t environment_created =
         xTaskCreate(environment_event_task, "environment_ui", 3072, nullptr,
-                    4, nullptr);
+                    4, &s_environment_event_task);
     ESP_ERROR_CHECK(environment_created == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_LOGI(kTag, "Panel UI tasks ready");
 }

@@ -11,6 +11,7 @@ enum { COMMAND_QUEUE_LENGTH = 2, EVENT_QUEUE_LENGTH = 2,
        DISCOVERY_TASK_STACK = 5120, QUERY_TIMEOUT_MS = 3000,
        QUERY_RETRY_DELAY_MS = 250 };
 static const char *TAG = "easyiot_discovery";
+static TaskHandle_t s_discovery_task;
 static QueueHandle_t s_commands, s_events;
 
 static void copy_text(char *out, size_t capacity, const char *value, size_t length)
@@ -131,9 +132,17 @@ esp_err_t easyiot_discovery_init(void)
                         "Creating discovery queues failed");
     ESP_RETURN_ON_ERROR(mdns_init(), TAG, "mDNS initialization failed");
     ESP_RETURN_ON_FALSE(xTaskCreate(discovery_task, "easyiot_mdns",
-                                    DISCOVERY_TASK_STACK, NULL, 4, NULL) == pdPASS,
+                                    DISCOVERY_TASK_STACK, NULL, 4,
+                                    &s_discovery_task) == pdPASS,
                         ESP_ERR_NO_MEM, TAG, "Creating discovery task failed");
     return ESP_OK;
+}
+
+uint32_t easyiot_discovery_task_stack_headroom_bytes(void)
+{
+    return s_discovery_task
+               ? (uint32_t)uxTaskGetStackHighWaterMark(s_discovery_task)
+               : UINT32_MAX;
 }
 
 esp_err_t easyiot_discovery_request(void)

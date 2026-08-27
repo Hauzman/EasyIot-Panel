@@ -29,6 +29,8 @@ bool panel_environment_receive(panel_environment_event_t *event,
                                TickType_t wait_ticks);
 void panel_environment_get_diagnostics(
     panel_environment_diagnostics_t *diagnostics);
+// Returns lifetime minimum free stack bytes, or UINT32_MAX before task creation.
+uint32_t panel_environment_task_stack_headroom_bytes(void);
 
 #ifdef __cplusplus
 }

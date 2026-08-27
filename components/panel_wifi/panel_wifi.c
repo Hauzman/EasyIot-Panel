@@ -51,6 +51,7 @@ typedef struct {
 } manager_message_t;
 
 static const char *TAG = "panel_wifi";
+static TaskHandle_t s_manager_task;
 static QueueHandle_t s_manager_queue;
 static QueueHandle_t s_event_queue;
 static esp_timer_handle_t s_retry_timer;
@@ -708,11 +709,18 @@ esp_err_t panel_wifi_init(void)
                         TAG, "Registering IP events failed");
 
     ESP_RETURN_ON_FALSE(xTaskCreate(manager_task, "panel_wifi", MANAGER_TASK_STACK,
-                                    NULL, 5, NULL) == pdPASS,
+                                    NULL, 5, &s_manager_task) == pdPASS,
                         ESP_ERR_NO_MEM, TAG, "Creating Wi-Fi task failed");
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG,
                         "Selecting station mode failed");
     return esp_wifi_start();
+}
+
+uint32_t panel_wifi_task_stack_headroom_bytes(void)
+{
+    return s_manager_task
+               ? (uint32_t)uxTaskGetStackHighWaterMark(s_manager_task)
+               : UINT32_MAX;
 }
 
 esp_err_t panel_wifi_request_scan(void)

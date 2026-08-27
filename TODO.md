@@ -318,6 +318,12 @@
    Raise the registry/UI capacity only after the eight-session reconnect/long-idle
    gate passes; include schema migration, selection-limit, stack/heap, and touch
    acceptance rather than changing layout alone.
+   Diagnostics now measures lifetime stack headroom for nine persistent
+   project-owned internal-stack tasks. Exercise discovery, device restore,
+   control/reconciliation, persistence, theme/settings, Wi-Fi recovery, and
+   sensor hot-plug before using those values to resize or relocate any stack.
+   The aggregate excludes ESP-IDF system tasks and PSRAM-backed session tasks and
+   is evidence, not immediately reclaimable capacity.
    Add a persisted dashboard visibility option to hide controls whose owning
    board is currently offline without deleting their saved selections. Hidden
    controls must return automatically in their original order after confirmed

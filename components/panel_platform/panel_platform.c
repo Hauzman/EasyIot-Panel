@@ -309,6 +309,12 @@ bool panel_platform_display_is_on(void)
     return on;
 }
 
+uint32_t panel_platform_task_stack_headroom_bytes(void)
+{
+    return s_lvgl_task ? (uint32_t)uxTaskGetStackHighWaterMark(s_lvgl_task)
+                       : UINT32_MAX;
+}
+
 void panel_platform_lock(void)
 {
     if (s_lvgl_mutex != NULL && xTaskGetCurrentTaskHandle() != s_lvgl_task) {

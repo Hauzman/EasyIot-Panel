@@ -84,15 +84,31 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
         snprintf(value, sizeof(value), "unknown");
     add_value(system, FIRST_VALUE_Y + VALUE_ROW_HEIGHT, "Uptime", value,
               PANEL_COLOR_TEXT);
-    snprintf(value, sizeof(value), "%lu KiB",
-             (unsigned long)(diagnostics->internal_free_bytes / 1024U));
-    add_value(system, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2), "Internal free",
-              value, PANEL_COLOR_HEALTHY);
-    snprintf(value, sizeof(value), "%lu KiB",
+    snprintf(value, sizeof(value), "%lu / %lu KiB",
+             (unsigned long)(diagnostics->internal_free_bytes / 1024U),
              (unsigned long)(diagnostics->internal_largest_block_bytes /
                              1024U));
-    add_value(system, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 3), "Largest block",
+    add_value(system, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2), "Free / largest",
               value, PANEL_COLOR_HEALTHY);
+    if (diagnostics->internal_task_count) {
+        snprintf(value, sizeof(value), "%lu KiB | %s %lu B",
+                 (unsigned long)(diagnostics->internal_task_stack_headroom_bytes /
+                                 1024U),
+                 diagnostics->internal_task_min_name,
+                 (unsigned long)diagnostics->internal_task_min_headroom_bytes);
+    } else {
+        snprintf(value, sizeof(value), "unavailable");
+    }
+    const panel_color_t stack_color =
+        !diagnostics->internal_task_count
+            ? PANEL_COLOR_MUTED
+            : diagnostics->internal_task_min_headroom_bytes < 512U
+                  ? PANEL_COLOR_ERROR
+                  : diagnostics->internal_task_min_headroom_bytes < 1024U
+                        ? PANEL_COLOR_WARNING
+                        : PANEL_COLOR_HEALTHY;
+    add_value(system, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 3), "Stack headroom",
+              value, stack_color);
 
     lv_obj_t *wifi = create_card(screen, 232, 104, "WI-FI RECOVERY");
     const panel_color_t wifi_color =

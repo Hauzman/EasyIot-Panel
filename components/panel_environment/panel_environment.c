@@ -20,6 +20,7 @@ enum {
 };
 
 static const char *TAG = "panel_environment";
+static TaskHandle_t s_environment_task;
 static QueueHandle_t s_events;
 static bool s_ack_failure_reported;
 static panel_environment_health_t s_health;
@@ -158,8 +159,16 @@ esp_err_t panel_environment_init(void)
         TAG, "Environment UART pin setup failed");
 
     const BaseType_t created = xTaskCreate(
-        environment_task, "environment", 4096, NULL, 3, NULL);
+        environment_task, "environment", 4096, NULL, 3,
+        &s_environment_task);
     return created == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+uint32_t panel_environment_task_stack_headroom_bytes(void)
+{
+    return s_environment_task
+               ? (uint32_t)uxTaskGetStackHighWaterMark(s_environment_task)
+               : UINT32_MAX;
 }
 
 bool panel_environment_receive(panel_environment_event_t *event,
