@@ -11,6 +11,9 @@
 enum {
     PAGE_MARGIN = 16,
     PAGE_WIDTH = 448,
+    CARD_PADDING = 10,
+    FIRST_VALUE_Y = 20,
+    VALUE_ROW_HEIGHT = 22,
 };
 
 static lv_obj_t *create_card(lv_obj_t *screen, lv_coord_t y,
@@ -20,7 +23,7 @@ static lv_obj_t *create_card(lv_obj_t *screen, lv_coord_t y,
     lv_obj_set_pos(card, PAGE_MARGIN, y);
     lv_obj_set_size(card, PAGE_WIDTH, height);
     panel_theme_style_surface(card, false);
-    lv_obj_set_style_pad_all(card, 12, 0);
+    lv_obj_set_style_pad_all(card, CARD_PADDING, 0);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *heading = panel_widget_label(
         card, title, panel_theme_font_label(), PANEL_COLOR_MUTED);
@@ -63,14 +66,16 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
     snprintf(value, sizeof(value), "v%s",
              diagnostics->firmware_version ? diagnostics->firmware_version
                                            : "unknown");
-    add_value(system, 24, "Firmware", value, PANEL_COLOR_TEXT);
+    add_value(system, FIRST_VALUE_Y, "Firmware", value, PANEL_COLOR_TEXT);
     if (!panel_ui_format_uptime(diagnostics->uptime_seconds, value,
                                 sizeof(value)))
         snprintf(value, sizeof(value), "unknown");
-    add_value(system, 48, "Uptime", value, PANEL_COLOR_TEXT);
+    add_value(system, FIRST_VALUE_Y + VALUE_ROW_HEIGHT, "Uptime", value,
+              PANEL_COLOR_TEXT);
     snprintf(value, sizeof(value), "%lu KiB",
              (unsigned long)(diagnostics->free_heap_bytes / 1024U));
-    add_value(system, 72, "Free heap", value, PANEL_COLOR_HEALTHY);
+    add_value(system, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2), "Free heap",
+              value, PANEL_COLOR_HEALTHY);
 
     lv_obj_t *wifi = create_card(screen, 210, 104, "WI-FI RECOVERY");
     const panel_color_t wifi_color =
@@ -80,14 +85,14 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
                diagnostics->wifi_state == PANEL_WIFI_FAILED)
                   ? PANEL_COLOR_ERROR
                   : PANEL_COLOR_WARNING;
-    add_value(wifi, 24, "Current state",
+    add_value(wifi, FIRST_VALUE_Y, "Current state",
               panel_ui_wifi_state_text(diagnostics->wifi_state), wifi_color);
     snprintf(value, sizeof(value), "%lu",
              (unsigned long)diagnostics->wifi_reconnect_count);
-    add_value(wifi, 48, "Reconnects", value,
+    add_value(wifi, FIRST_VALUE_Y + VALUE_ROW_HEIGHT, "Reconnects", value,
               diagnostics->wifi_reconnect_count ? PANEL_COLOR_WARNING
                                                 : PANEL_COLOR_MUTED);
-    add_value(wifi, 72, "Last issue",
+    add_value(wifi, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2), "Last issue",
               panel_ui_wifi_issue_text(diagnostics->wifi_last_issue),
               diagnostics->wifi_last_issue == PANEL_WIFI_ISSUE_NONE
                   ? PANEL_COLOR_MUTED
@@ -97,19 +102,21 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
     snprintf(value, sizeof(value), "%u live / %u saved",
              (unsigned)diagnostics->active_sessions,
              (unsigned)diagnostics->saved_devices);
-    add_value(local, 24, "Devices", value,
+    add_value(local, FIRST_VALUE_Y, "Devices", value,
               diagnostics->active_sessions ? PANEL_COLOR_HEALTHY
                                            : PANEL_COLOR_MUTED);
     snprintf(value, sizeof(value), "%u / %u",
              (unsigned)diagnostics->dashboard_controls,
              PANEL_UI_DASHBOARD_CONTROL_MAX);
-    add_value(local, 48, "Dashboard", value, PANEL_COLOR_BRAND);
+    add_value(local, FIRST_VALUE_Y + VALUE_ROW_HEIGHT, "Dashboard", value,
+              PANEL_COLOR_BRAND);
     snprintf(value, sizeof(value), "%lu",
              (unsigned long)diagnostics->local_reconnect_count);
-    add_value(local, 72, "Live reconnects", value,
+    add_value(local, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2),
+              "Live reconnects", value,
               diagnostics->local_reconnect_count ? PANEL_COLOR_WARNING
                                                  : PANEL_COLOR_MUTED);
-    add_value(local, 96, "Last issue",
+    add_value(local, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 3), "Last issue",
               panel_ui_session_issue_text(diagnostics->local_last_issue),
               diagnostics->local_last_issue == EASYIOT_SESSION_ISSUE_NONE
                   ? PANEL_COLOR_MUTED

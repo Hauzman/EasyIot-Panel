@@ -83,10 +83,10 @@ void panel_feature_selector_view_create(
     handles->apply = lv_btn_create(screen);
     lv_obj_set_pos(handles->apply, PAGE_MARGIN, 414);
     lv_obj_set_size(handles->apply, PAGE_WIDTH, 50);
-    panel_widget_style_button(handles->apply, PANEL_COLOR_BRAND);
+    panel_widget_style_primary_button(handles->apply);
     lv_obj_add_event_cb(handles->apply, apply_callback, LV_EVENT_CLICKED, NULL);
     lv_obj_t *label = panel_widget_label(
         handles->apply, "SAVE CONTROLS", panel_theme_font_body(),
-        PANEL_COLOR_BRAND);
+        PANEL_COLOR_BACKGROUND);
     lv_obj_center(label);
 }

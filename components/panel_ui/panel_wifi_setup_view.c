@@ -28,6 +28,20 @@ static lv_obj_t *button(lv_obj_t *parent, const char *text, lv_coord_t y,
     return value;
 }
 
+static lv_obj_t *primary_button(lv_obj_t *parent, const char *text,
+                                lv_coord_t y, lv_event_cb_t callback)
+{
+    lv_obj_t *value = lv_btn_create(parent);
+    lv_obj_set_pos(value, PAGE_MARGIN, y);
+    lv_obj_set_size(value, PAGE_WIDTH, 58);
+    panel_widget_style_primary_button(value);
+    lv_obj_add_event_cb(value, callback, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *caption = label(value, text, panel_theme_font_body(),
+                              PANEL_COLOR_BACKGROUND);
+    lv_obj_center(caption);
+    return value;
+}
+
 static void header(lv_obj_t *screen, bool show_back,
                    lv_event_cb_t back_callback,
                    panel_wifi_setup_handles_t *handles)
@@ -155,8 +169,8 @@ void panel_wifi_setup_view_create_scan(
                                   panel_theme_font_caption(), PANEL_COLOR_INFO);
     lv_obj_center(rescan_text);
     handles->status = status(screen, "Searching for networks", 208);
-    handles->connect = button(screen, "USE SELECTED NETWORK", 250,
-                              PANEL_COLOR_BRAND, select_callback);
+    handles->connect = primary_button(screen, "USE SELECTED NETWORK", 250,
+                                      select_callback);
     lv_obj_add_state(handles->connect, LV_STATE_DISABLED);
     panel_widget_footer_hint(screen,
         "Hidden networks can be entered through Manual setup");
@@ -180,8 +194,8 @@ void panel_wifi_setup_view_create_credentials(
     lv_textarea_set_password_show_time(handles->password, 700);
     handles->status = status(screen, "Password is stored only after connection",
                              262);
-    handles->connect = button(screen, "CONNECT", 302,
-                              PANEL_COLOR_BRAND, connect_callback);
+    handles->connect = primary_button(screen, "CONNECT", 302,
+                                      connect_callback);
     handles->keyboard = keyboard(screen, handles->password,
                                  keyboard_callback);
 }

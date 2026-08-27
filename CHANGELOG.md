@@ -8,6 +8,14 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Made primary Save, Connect, and Continue actions unmistakable in both themes
+  with a solid Onofre-green fill and high-contrast text. Display power, Time,
+  dashboard-control selection, Wi-Fi connection, and local-device setup now
+  share the same primary-action treatment instead of resembling outlined
+  secondary actions.
+- Raised Diagnostics values within their cards so `Free heap`, Wi-Fi/local
+  `Last issue`, and `Dashboard` no longer sit against the lower card edges.
+
 - Added panel display-power management through Seeed's official D1L/D1Pro BSP.
   The top user button toggles only the LCD backlight; Wi-Fi, local sessions, SSE,
   and truthful state updates continue running. Settings now offers persisted

@@ -78,12 +78,12 @@ void panel_device_setup_view_create_manual(
     handles->connect = lv_btn_create(screen);
     lv_obj_set_pos(handles->connect, PAGE_MARGIN, 314);
     lv_obj_set_size(handles->connect, PAGE_WIDTH, 58);
-    panel_widget_style_button(handles->connect, PANEL_COLOR_BRAND);
+    panel_widget_style_primary_button(handles->connect);
     lv_obj_add_event_cb(handles->connect, continue_callback, LV_EVENT_CLICKED,
                         NULL);
     lv_obj_t *label = panel_widget_label(
         handles->connect, "CONTINUE", panel_theme_font_body(),
-        PANEL_COLOR_BRAND);
+        PANEL_COLOR_BACKGROUND);
     lv_obj_center(label);
     handles->keyboard = keyboard(screen, handles->host, keyboard_callback);
 }
@@ -135,12 +135,12 @@ void panel_device_setup_view_create_login(
     handles->connect = lv_btn_create(screen);
     lv_obj_set_pos(handles->connect, PAGE_MARGIN, 314);
     lv_obj_set_size(handles->connect, PAGE_WIDTH, 58);
-    panel_widget_style_button(handles->connect, PANEL_COLOR_BRAND);
+    panel_widget_style_primary_button(handles->connect);
     lv_obj_add_event_cb(handles->connect, login_callback, LV_EVENT_CLICKED,
                         NULL);
     lv_obj_t *login = panel_widget_label(
         handles->connect, "CONNECT", &lv_font_montserrat_20,
-        PANEL_COLOR_BRAND);
+        PANEL_COLOR_BACKGROUND);
     lv_obj_center(login);
     panel_widget_footer_hint(
         screen, "Local board login - not the Onofre mobile account");

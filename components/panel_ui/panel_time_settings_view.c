@@ -65,7 +65,7 @@ void panel_time_settings_view_create(
     handles->save = lv_btn_create(screen);
     lv_obj_set_pos(handles->save, PAGE_MARGIN, 306);
     lv_obj_set_size(handles->save, PAGE_WIDTH, 54);
-    panel_widget_style_button(handles->save, PANEL_COLOR_BRAND);
+    panel_widget_style_primary_button(handles->save);
     lv_obj_t *save_text = panel_widget_label(
         handles->save, "SAVE TIME ZONE", panel_theme_font_body(),
         PANEL_COLOR_BACKGROUND);

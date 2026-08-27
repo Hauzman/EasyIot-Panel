@@ -47,6 +47,11 @@ void panel_widget_style_button(lv_obj_t *button, uint32_t color)
     panel_theme_style_button(button, (panel_color_t)color, false);
 }
 
+void panel_widget_style_primary_button(lv_obj_t *button)
+{
+    panel_theme_style_button(button, PANEL_COLOR_BRAND, true);
+}
+
 lv_obj_t *panel_widget_brand_logo(lv_obj_t *parent, lv_coord_t x,
                                   lv_coord_t y)
 {

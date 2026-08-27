@@ -214,7 +214,8 @@
    58-pixel touch rows; verify the final Diagnostics row has comfortable bottom
    clearance and every description remains readable. D1Pro review confirmed that
    `Free heap`, `Last issue`, and `Dashboard` should move upward inside their
-   cards; defer this cosmetic adjustment until the next grouped UI refinement.
+   cards; the grouped UI refinement now does this in software and awaits the
+   next combined D1Pro/D1L visual review.
 2. [x] Establish reusable header, card, spacing, typography, scrolling, and status
    patterns before adding more protocol feature families.
 3. [ ] Hardware-test the complete navigation and touch flow on D1Pro and D1L,
@@ -471,9 +472,11 @@
    dimming needs separate implementation and hardware validation on both models.
    Binary top-button off/wake, suppressed wake touch, persisted Always-on/30 s/
    1 min/5 min/15 min idle-off presets, state-transition tests, source checks,
-   and the ESP-IDF build are implemented. Keep open until the D1Pro hardware gate
-   proves button off/wake, touch suppression, idle expiry, persistence across
-   restart, and live state continuity while dark; repeat on D1L before release.
+   and the ESP-IDF build are implemented. D1Pro proves button off/wake,
+   30-second idle expiry, touch wake, and timeout persistence across a full power
+   cycle. Keep open until D1Pro explicitly proves the wake touch did not operate
+   the underlying tile and live state continuity while dark; repeat on D1L before
+   release.
 3. [ ] After panel OTA and rollback architecture are proven, investigate whether a
    true ESP-IDF bootloader logo is technically justified. Measure bootloader size,
    display-init duplication, boot delay, corrupted-app recovery, rollback, and
