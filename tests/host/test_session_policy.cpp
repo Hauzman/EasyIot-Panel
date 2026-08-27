@@ -193,6 +193,19 @@ int main()
     require(easyiot_session_config_retry_allowed(
                 EASYIOT_SESSION_PROTOCOL_ERROR, 0),
             "the first invalid config response must receive one bounded retry");
+    require(easyiot_session_config_retry_allowed(EASYIOT_SESSION_BUSY, 0) &&
+                easyiot_session_config_retry_allowed(
+                    EASYIOT_SESSION_BUSY,
+                    EASYIOT_SESSION_CONFIG_BUSY_RETRY_MAX - 1) &&
+                !easyiot_session_config_retry_allowed(
+                    EASYIOT_SESSION_BUSY,
+                    EASYIOT_SESSION_CONFIG_BUSY_RETRY_MAX),
+            "device config busy retry must remain bounded to two seconds");
+    require(easyiot_session_config_retry_delay_ms(EASYIOT_SESSION_BUSY) ==
+                120 &&
+                easyiot_session_config_retry_delay_ms(
+                    EASYIOT_SESSION_PROTOCOL_ERROR) == 150,
+            "config retry delays must match their bounded recovery policy");
     require(!easyiot_session_config_retry_allowed(
                 EASYIOT_SESSION_PROTOCOL_ERROR, 1) &&
                 !easyiot_session_config_retry_allowed(

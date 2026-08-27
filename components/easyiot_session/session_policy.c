@@ -146,7 +146,15 @@ bool easyiot_session_reachability_confirmed(
 bool easyiot_session_config_retry_allowed(easyiot_session_state_t state,
                                           uint8_t attempt)
 {
-    return state == EASYIOT_SESSION_PROTOCOL_ERROR && attempt == 0;
+    if (state == EASYIOT_SESSION_PROTOCOL_ERROR) return attempt == 0;
+    return state == EASYIOT_SESSION_BUSY &&
+           attempt < EASYIOT_SESSION_CONFIG_BUSY_RETRY_MAX;
+}
+
+uint32_t easyiot_session_config_retry_delay_ms(
+    easyiot_session_state_t state)
+{
+    return state == EASYIOT_SESSION_BUSY ? 120U : 150U;
 }
 
 easyiot_session_issue_t easyiot_session_issue_for_state(

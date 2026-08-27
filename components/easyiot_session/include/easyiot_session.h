@@ -23,6 +23,7 @@ extern "C" {
 #define EASYIOT_SESSION_HARDWARE_ID_MAX 32
 #define EASYIOT_SESSION_ACTIVE_MAX 8
 #define EASYIOT_SESSION_REFRESH_FAILURE_THRESHOLD 2
+#define EASYIOT_SESSION_CONFIG_BUSY_RETRY_MAX 16
 
 typedef enum {
     EASYIOT_SESSION_AUTHENTICATING,
@@ -138,6 +139,8 @@ bool easyiot_session_reachability_confirmed(
     easyiot_session_refresh_health_t *health);
 bool easyiot_session_config_retry_allowed(easyiot_session_state_t state,
                                           uint8_t attempt);
+uint32_t easyiot_session_config_retry_delay_ms(
+    easyiot_session_state_t state);
 easyiot_session_issue_t easyiot_session_issue_for_state(
     easyiot_session_state_t state);
 easyiot_session_diagnostics_t easyiot_session_diagnostics_after_state(

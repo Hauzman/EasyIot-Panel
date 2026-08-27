@@ -71,6 +71,12 @@
 
 ## Local authentication and configuration (P1)
 
+- [ ] Hardware-test bounded restore recovery when a board returns transient
+  HTTP 409. The panel now mirrors the EasyIot WebUI's 120 ms cadence for at most
+  two seconds without retrying its own eight-session capacity failure. Reproduce
+  the former home-profile `BUSY` case and confirm recovery without restarting
+  the panel; retain the final BUSY state if contention lasts past the bound.
+
 1. [x] Add masked per-device local HTTP username/password entry. These credentials
    are separate from the OnOfre mobile account unless Bruno's API proves otherwise.
    Permit both fields to be blank when debug firmware returns `/config` without an
@@ -316,7 +322,11 @@
    until home migration/capacity, reboot persistence, and false-OFFLINE hardware
    gates pass. Office return is now physically accepted: starting the D1Pro on
    the office Wi-Fi restored the saved office boards automatically without
-   replacing the home profile.
+   replacing the home profile. Home return now also restored the previously saved
+   home board and dashboard automatically. One board initially remained `BUSY`
+   until the D1Pro was restarted; capture safe serial evidence on recurrence and
+   prove bounded recovery without a panel restart before closing the profile and
+   reachability gates.
 4. [ ] Add category filters, rooms/groups, ordering, and favourite editing.
    Ordering must use an explicit `Arrange controls` mode available from the side
    menu, with long-pressing a dashboard tile as a shortcut into the same mode.

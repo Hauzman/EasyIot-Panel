@@ -11,6 +11,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "esp_timer.h"
 #include "esp_tls.h"
 #include "esp_tls_errors.h"
 #include "freertos/idf_additions.h"
@@ -30,6 +31,7 @@ enum {
     SSE_KEEPALIVE_INTERVAL_SECONDS = 10,
     SSE_KEEPALIVE_PROBE_COUNT = 3,
     METADATA_REFRESH_INTERVAL_MS = 15000,
+    CONFIG_BUSY_RETRY_WINDOW_MS = 2000,
 };
 
 typedef enum {
@@ -749,15 +751,40 @@ static easyiot_session_state_t fetch_config_once(
 
 static easyiot_session_state_t fetch_config(
     const easyiot_session_request_t *session, easyiot_config_t *output,
-    const char **detail, bool retry_invalid_response)
+    const char **detail, bool allow_foreground_retries)
 {
-    easyiot_session_state_t state = fetch_config_once(session, output, detail);
-    if (!retry_invalid_response ||
-        !easyiot_session_config_retry_allowed(state, 0))
-        return state;
-    ESP_LOGW(TAG, "Retrying invalid local configuration once");
-    vTaskDelay(pdMS_TO_TICKS(150));
-    return fetch_config_once(session, output, detail);
+    uint8_t busy_attempt = 0;
+    uint8_t protocol_attempt = 0;
+    int64_t busy_deadline_us = 0;
+    bool busy_retry_logged = false;
+    for (;;) {
+        const easyiot_session_state_t state =
+            fetch_config_once(session, output, detail);
+        if (!allow_foreground_retries) return state;
+
+        uint8_t *attempt = state == EASYIOT_SESSION_BUSY
+                               ? &busy_attempt
+                               : &protocol_attempt;
+        if (!easyiot_session_config_retry_allowed(state, *attempt))
+            return state;
+        if (state == EASYIOT_SESSION_BUSY) {
+            const int64_t now = esp_timer_get_time();
+            if (busy_deadline_us == 0)
+                busy_deadline_us =
+                    now + CONFIG_BUSY_RETRY_WINDOW_MS * 1000LL;
+            if (now >= busy_deadline_us) return state;
+            if (!busy_retry_logged) {
+                ESP_LOGW(TAG,
+                         "Local configuration is busy; retrying for up to two seconds");
+                busy_retry_logged = true;
+            }
+        } else {
+            ESP_LOGW(TAG, "Retrying invalid local configuration once");
+        }
+        ++(*attempt);
+        vTaskDelay(pdMS_TO_TICKS(
+            easyiot_session_config_retry_delay_ms(state)));
+    }
 }
 
 static void process_config(easyiot_session_request_t *request)
