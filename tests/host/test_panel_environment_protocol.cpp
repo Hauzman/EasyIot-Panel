@@ -148,5 +148,43 @@ int main()
         &freshness, PANEL_ENVIRONMENT_TEMPERATURE, 17000);
     assert(!freshness.stale[PANEL_ENVIRONMENT_TEMPERATURE]);
     assert(freshness.stale[PANEL_ENVIRONMENT_HUMIDITY]);
+
+    panel_environment_health_t health{};
+    assert(panel_environment_health_state(&health) ==
+           PANEL_ENVIRONMENT_LINK_UNSEEN);
+    assert(panel_environment_health_fresh_count(&health) == 0);
+    panel_environment_health_note(
+        &health, static_cast<panel_environment_kind_t>(
+                     PANEL_ENVIRONMENT_KIND_COUNT));
+    assert(panel_environment_health_state(&health) ==
+           PANEL_ENVIRONMENT_LINK_UNSEEN);
+    panel_environment_health_note(&health,
+                                  PANEL_ENVIRONMENT_TEMPERATURE);
+    panel_environment_health_note(&health, PANEL_ENVIRONMENT_CO2);
+    assert(panel_environment_health_state(&health) ==
+           PANEL_ENVIRONMENT_LINK_LIVE);
+    assert(panel_environment_health_fresh_count(&health) == 2);
+    assert(health.accepted_frame_count == 2);
+    panel_environment_health_expire(
+        &health, UINT32_C(1) << PANEL_ENVIRONMENT_TEMPERATURE);
+    assert(panel_environment_health_state(&health) ==
+           PANEL_ENVIRONMENT_LINK_LIVE);
+    assert(panel_environment_health_fresh_count(&health) == 1);
+    panel_environment_health_expire(
+        &health, UINT32_C(1) << PANEL_ENVIRONMENT_CO2);
+    assert(panel_environment_health_state(&health) ==
+           PANEL_ENVIRONMENT_LINK_STALE);
+    assert(panel_environment_health_fresh_count(&health) == 0);
+    panel_environment_health_note(&health,
+                                  PANEL_ENVIRONMENT_TEMPERATURE);
+    assert(panel_environment_health_state(&health) ==
+           PANEL_ENVIRONMENT_LINK_LIVE);
+    assert(panel_environment_health_fresh_count(&health) == 1);
+    health.accepted_frame_count = UINT32_MAX;
+    panel_environment_health_note(&health, PANEL_ENVIRONMENT_HUMIDITY);
+    assert(health.accepted_frame_count == UINT32_MAX);
+    panel_environment_health_reset(&health);
+    assert(panel_environment_health_state(&health) ==
+           PANEL_ENVIRONMENT_LINK_UNSEEN);
     return 0;
 }

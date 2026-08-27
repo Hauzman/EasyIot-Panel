@@ -516,8 +516,11 @@
    infer RP2040 health on D1L. Wi-Fi and aggregate local-SSE reconnect counts plus
    bounded Wi-Fi/EasyIot error categories are now implemented and host-tested
    without exposing network identity, device identity, credentials, or raw reason
-   codes. Keep this open for physical Diagnostics-layout validation and a separately
-   evidenced RP2040 link-health source on D1Pro only.
+   codes. Valid, range-checked RP2040 sensor frames now provide the separate link
+   evidence: Diagnostics remains unchanged on D1L/no-evidence boots, reports the
+   number of fresh D1Pro channels while live, becomes stale only after all observed
+   channels expire, and recovers on a later valid frame. Keep this open for D1Pro
+   live/stale/recovery and D1L absent-status hardware validation.
 7. [ ] Decide the physical credential threat model before choosing NVS or flash
    encryption for production.
 8. [ ] Add panel OTA with integrity checking, failure recovery, and explicit user

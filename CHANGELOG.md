@@ -8,6 +8,13 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Added truthful RP2040 sensor-link evidence to Diagnostics. The status remains
+  absent until the ESP32-S3 has received a valid, range-checked sensor frame,
+  reports `LIVE` with the number of fresh sensor channels, changes to `STALE`
+  when every previously observed channel expires, and returns to `LIVE` on a
+  later valid frame. This keeps D1L Diagnostics free of an invented D1Pro status
+  and does not require RP2040 firmware changes.
+
 - Strengthened the on-panel stability evidence for the eight-session hardware
   gate. Diagnostics now reports internal-RAM free space and its largest
   contiguous block instead of a generic aggregate heap value, and shows active

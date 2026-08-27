@@ -58,8 +58,20 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
                         diagnostics->verbose_enabled ? PANEL_COLOR_WARNING
                                                      : PANEL_COLOR_HEALTHY,
                         false, NULL, NULL, NULL);
+    char subtitle[64] = "Redacted local panel status";
+    if (diagnostics->environment_link_state ==
+        PANEL_ENVIRONMENT_LINK_LIVE) {
+        snprintf(subtitle, sizeof(subtitle),
+                 "Redacted | RP2040 LIVE %u/%u",
+                 (unsigned)diagnostics->environment_fresh_kind_count,
+                 PANEL_ENVIRONMENT_KIND_COUNT);
+    } else if (diagnostics->environment_link_state ==
+               PANEL_ENVIRONMENT_LINK_STALE) {
+        snprintf(subtitle, sizeof(subtitle),
+                 "Redacted | RP2040 STALE");
+    }
     panel_widget_page_heading(screen, LV_SYMBOL_SETTINGS "  DIAGNOSTICS",
-                              "Redacted local panel status");
+                              subtitle);
 
     char value[64];
     lv_obj_t *system = create_card(screen, 102, 126, "SYSTEM");

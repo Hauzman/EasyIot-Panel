@@ -22,6 +22,18 @@ typedef struct {
     bool stale[PANEL_ENVIRONMENT_KIND_COUNT];
 } panel_environment_freshness_t;
 
+typedef enum {
+    PANEL_ENVIRONMENT_LINK_UNSEEN,
+    PANEL_ENVIRONMENT_LINK_LIVE,
+    PANEL_ENVIRONMENT_LINK_STALE,
+} panel_environment_link_state_t;
+
+typedef struct {
+    uint32_t observed_mask;
+    uint32_t fresh_mask;
+    uint32_t accepted_frame_count;
+} panel_environment_health_t;
+
 typedef struct {
     panel_environment_kind_t kind;
     float value;
@@ -52,6 +64,15 @@ void panel_environment_freshness_note(
 uint32_t panel_environment_freshness_expire(
     panel_environment_freshness_t *freshness, uint64_t now_ms,
     uint64_t timeout_ms);
+void panel_environment_health_reset(panel_environment_health_t *health);
+void panel_environment_health_note(panel_environment_health_t *health,
+                                   panel_environment_kind_t kind);
+void panel_environment_health_expire(panel_environment_health_t *health,
+                                     uint32_t expired_mask);
+panel_environment_link_state_t panel_environment_health_state(
+    const panel_environment_health_t *health);
+uint8_t panel_environment_health_fresh_count(
+    const panel_environment_health_t *health);
 
 #ifdef __cplusplus
 }

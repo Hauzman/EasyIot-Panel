@@ -118,6 +118,53 @@ uint32_t panel_environment_freshness_expire(
     return expired;
 }
 
+void panel_environment_health_reset(panel_environment_health_t *health)
+{
+    if (health) memset(health, 0, sizeof(*health));
+}
+
+void panel_environment_health_note(panel_environment_health_t *health,
+                                   panel_environment_kind_t kind)
+{
+    if (!health || (unsigned)kind >= PANEL_ENVIRONMENT_KIND_COUNT) return;
+    const uint32_t bit = UINT32_C(1) << kind;
+    health->observed_mask |= bit;
+    health->fresh_mask |= bit;
+    if (health->accepted_frame_count < UINT32_MAX)
+        ++health->accepted_frame_count;
+}
+
+void panel_environment_health_expire(panel_environment_health_t *health,
+                                     uint32_t expired_mask)
+{
+    if (!health) return;
+    const uint32_t valid_mask =
+        (UINT32_C(1) << PANEL_ENVIRONMENT_KIND_COUNT) - 1U;
+    health->fresh_mask &= ~(expired_mask & valid_mask);
+}
+
+panel_environment_link_state_t panel_environment_health_state(
+    const panel_environment_health_t *health)
+{
+    if (!health || health->observed_mask == 0)
+        return PANEL_ENVIRONMENT_LINK_UNSEEN;
+    return health->fresh_mask != 0 ? PANEL_ENVIRONMENT_LINK_LIVE
+                                   : PANEL_ENVIRONMENT_LINK_STALE;
+}
+
+uint8_t panel_environment_health_fresh_count(
+    const panel_environment_health_t *health)
+{
+    if (!health) return 0;
+    uint32_t mask = health->fresh_mask;
+    uint8_t count = 0;
+    while (mask != 0) {
+        count += (uint8_t)(mask & 1U);
+        mask >>= 1U;
+    }
+    return count;
+}
+
 static bool parse_frame(const uint8_t *encoded, size_t length,
                         panel_environment_reading_t *reading)
 {

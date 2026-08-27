@@ -882,6 +882,11 @@ void diagnostics_requested(panel_ui_diagnostics_t *diagnostics, void *)
     diagnostics->local_reconnect_count = local.reconnect_count;
     diagnostics->local_busy_recovery_count = local.busy_recovery_count;
     diagnostics->local_last_issue = local.last_issue;
+    panel_environment_diagnostics_t environment{};
+    panel_environment_get_diagnostics(&environment);
+    diagnostics->environment_link_state = environment.state;
+    diagnostics->environment_fresh_kind_count =
+        environment.fresh_kind_count;
     xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
     diagnostics->saved_devices = s_device_registry.count;
     diagnostics->dashboard_controls = s_dashboard_registry.count;

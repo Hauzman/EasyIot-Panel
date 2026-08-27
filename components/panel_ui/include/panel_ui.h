@@ -26,6 +26,8 @@ typedef struct {
     uint32_t local_reconnect_count;
     uint32_t local_busy_recovery_count;
     easyiot_session_issue_t local_last_issue;
+    panel_environment_link_state_t environment_link_state;
+    uint8_t environment_fresh_kind_count;
     bool verbose_enabled;
 } panel_ui_diagnostics_t;
 

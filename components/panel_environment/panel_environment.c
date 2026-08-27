@@ -22,6 +22,23 @@ enum {
 static const char *TAG = "panel_environment";
 static QueueHandle_t s_events;
 static bool s_ack_failure_reported;
+static panel_environment_health_t s_health;
+static portMUX_TYPE s_health_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static void note_health(panel_environment_kind_t kind)
+{
+    portENTER_CRITICAL(&s_health_mux);
+    panel_environment_health_note(&s_health, kind);
+    portEXIT_CRITICAL(&s_health_mux);
+}
+
+static void expire_health(uint32_t expired_mask)
+{
+    if (expired_mask == 0) return;
+    portENTER_CRITICAL(&s_health_mux);
+    panel_environment_health_expire(&s_health, expired_mask);
+    portEXIT_CRITICAL(&s_health_mux);
+}
 
 static void publish(const panel_environment_event_t *event)
 {
@@ -44,6 +61,7 @@ static void reading_received(const panel_environment_reading_t *reading,
         .state = PANEL_ENVIRONMENT_READING,
         .reading = *reading,
     };
+    note_health(reading->kind);
     publish(&event);
     // Seeed's standalone communication example acknowledges every accepted
     // sensor frame with packet type 0 and the NUL-terminated "ACK" payload.
@@ -94,6 +112,7 @@ static void environment_task(void *context)
         const uint32_t expired = panel_environment_freshness_expire(
             &freshness, (uint64_t)(esp_timer_get_time() / 1000),
             ENVIRONMENT_STALE_MS);
+        expire_health(expired);
         for (unsigned index = 0; index < PANEL_ENVIRONMENT_KIND_COUNT;
              ++index) {
             if ((expired & (UINT32_C(1) << index)) == 0) continue;
@@ -116,6 +135,7 @@ esp_err_t panel_environment_init(void)
                             sizeof(panel_environment_event_t));
     ESP_RETURN_ON_FALSE(s_events, ESP_ERR_NO_MEM, TAG,
                         "Environment event queue allocation failed");
+    panel_environment_health_reset(&s_health);
 
     const uart_config_t config = {
         .baud_rate = ENVIRONMENT_BAUD,
@@ -147,4 +167,16 @@ bool panel_environment_receive(panel_environment_event_t *event,
 {
     return event && s_events &&
            xQueueReceive(s_events, event, wait_ticks) == pdTRUE;
+}
+
+void panel_environment_get_diagnostics(
+    panel_environment_diagnostics_t *diagnostics)
+{
+    if (!diagnostics) return;
+    portENTER_CRITICAL(&s_health_mux);
+    diagnostics->state = panel_environment_health_state(&s_health);
+    diagnostics->fresh_kind_count =
+        panel_environment_health_fresh_count(&s_health);
+    diagnostics->accepted_frame_count = s_health.accepted_frame_count;
+    portEXIT_CRITICAL(&s_health_mux);
 }
