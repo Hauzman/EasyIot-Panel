@@ -46,6 +46,20 @@ class SelectPanelPortTests(unittest.TestCase):
         self.assertEqual(selected, "/dev/cu.usbserial-220")
         self.assertIn("Invalid selection", output.getvalue())
         self.assertIn("usbmodem", output.getvalue())
+        self.assertIn("Select panel port", output.getvalue())
+        self.assertIn("do not select an EasyIot board", output.getvalue())
+
+    def test_interactive_prompt_never_enters_selected_path(self) -> None:
+        prompts: list[str] = []
+        output = io.StringIO()
+        selected = choose_port(
+            ["/dev/cu.usbserial-0001", "/dev/cu.usbserial-1110"],
+            input_fn=lambda prompt: prompts.append(prompt) or "2",
+            output=output,
+        )
+        self.assertEqual(selected, "/dev/cu.usbserial-1110")
+        self.assertEqual(prompts, [""])
+        self.assertNotIn("Select panel port", selected)
 
     def test_no_port_fails_closed(self) -> None:
         with self.assertRaisesRegex(PortSelectionError, "No ESP32-S3"):

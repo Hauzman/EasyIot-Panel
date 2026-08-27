@@ -8,6 +8,14 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Hardened the local VS Code/Git workflow around external hardware sources and
+  selectable serial ports. VS Code no longer presents the pinned Seeed SDK
+  submodule as a separate Source Control target. Fixed the multi-port monitor
+  selector so its interactive prompt goes to stderr and stdout contains only the
+  validated device path; the former mixed value was correctly rejected by the
+  safety guard. The selector now states that USB enumeration cannot prove which
+  candidate is a SenseCAP panel and warns against selecting an EasyIot board.
+
 ## [0.3.2] - 2026-08-27
 
 - Added a separate, confirmed `Remove saved board` action to Dashboard Boards.

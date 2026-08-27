@@ -58,15 +58,23 @@ def choose_port(
               file=output)
         return choices[0]
 
-    print("Connected ESP32-S3 serial ports:", file=output)
+    print("Connected USB serial candidates:", file=output)
     for index, port in enumerate(choices, start=1):
         print(f"  {index}. {port}", file=output)
     print("RP2040 /dev/cu.usbmodem* ports are intentionally excluded.",
           file=output)
+    print("Select only the SenseCAP panel; do not select an EasyIot board.",
+          file=output)
 
     while True:
         try:
-            answer = input_fn(f"Select panel port [1-{len(choices)}] or q: ")
+            # Keep stdout reserved for the selected path because the Makefile
+            # consumes it through command substitution. Python's built-in
+            # input(prompt) writes its prompt to stdout, so render the prompt
+            # explicitly on the diagnostic stream and call input with no text.
+            print(f"Select panel port [1-{len(choices)}] or q: ",
+                  end="", file=output, flush=True)
+            answer = input_fn("")
         except EOFError as error:
             raise PortSelectionError(
                 "Port selection requires an interactive terminal."

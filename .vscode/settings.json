@@ -17,6 +17,7 @@
     }
   },
   "cmake.options.statusBarVisibility": "visible",
+  "git.detectSubmodules": false,
   "idf.extensionActivationMode": "always",
   "idf.enableStatusBar": true,
   "idf.flashType": "UART",
