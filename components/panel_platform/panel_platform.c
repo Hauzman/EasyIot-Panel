@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "bsp_board.h"
+#include "bsp_btn.h"
 #include "bsp_lcd.h"
 #include "esp_check.h"
 #include "esp_log.h"
@@ -19,7 +20,115 @@ static const char *TAG = "panel_platform";
 static SemaphoreHandle_t s_lvgl_mutex;
 static TaskHandle_t s_lvgl_task;
 static esp_timer_handle_t s_tick_timer;
+static esp_timer_handle_t s_display_idle_timer;
 static lv_disp_drv_t s_display_driver;
+static SemaphoreHandle_t s_display_power_mutex;
+static portMUX_TYPE s_display_power_lock = portMUX_INITIALIZER_UNLOCKED;
+static bool s_display_on = true;
+static panel_display_timeout_t s_display_timeout =
+    PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
+static panel_display_touch_policy_t s_touch_policy;
+
+static void display_idle_timer_stop(void)
+{
+    if (!s_display_idle_timer) return;
+    const esp_err_t result = esp_timer_stop(s_display_idle_timer);
+    if (result != ESP_OK && result != ESP_ERR_INVALID_STATE)
+        ESP_LOGE(TAG, "Stopping display idle timer failed: %s",
+                 esp_err_to_name(result));
+}
+
+static void display_idle_timer_restart(void)
+{
+    panel_display_timeout_t timeout;
+    bool display_on;
+    taskENTER_CRITICAL(&s_display_power_lock);
+    timeout = s_display_timeout;
+    display_on = s_display_on;
+    taskEXIT_CRITICAL(&s_display_power_lock);
+    const uint32_t timeout_seconds = panel_display_timeout_seconds(timeout);
+    if (!s_display_idle_timer) return;
+    display_idle_timer_stop();
+    if (timeout_seconds > 0 && display_on) {
+        const esp_err_t result = esp_timer_start_once(
+            s_display_idle_timer, (uint64_t)timeout_seconds * 1000000ULL);
+        if (result != ESP_OK)
+            ESP_LOGE(TAG, "Starting display idle timer failed: %s",
+                     esp_err_to_name(result));
+    }
+}
+
+static void display_backlight_set(bool on)
+{
+    if (!s_display_power_mutex ||
+        xSemaphoreTake(s_display_power_mutex, portMAX_DELAY) != pdTRUE)
+        return;
+    bool changed;
+    taskENTER_CRITICAL(&s_display_power_lock);
+    changed = s_display_on != on;
+    s_display_on = on;
+    taskEXIT_CRITICAL(&s_display_power_lock);
+    if (!changed) {
+        if (on) display_idle_timer_restart();
+        xSemaphoreGive(s_display_power_mutex);
+        return;
+    }
+    if (!on) display_idle_timer_stop();
+    const esp_err_t result = bsp_lcd_set_backlight(on);
+    if (result != ESP_OK) {
+        ESP_LOGE(TAG, "Backlight %s failed: %s", on ? "wake" : "off",
+                 esp_err_to_name(result));
+        taskENTER_CRITICAL(&s_display_power_lock);
+        s_display_on = !on;
+        taskEXIT_CRITICAL(&s_display_power_lock);
+        if (!on) display_idle_timer_restart();
+        xSemaphoreGive(s_display_power_mutex);
+        return;
+    }
+    if (on) display_idle_timer_restart();
+    xSemaphoreGive(s_display_power_mutex);
+}
+
+static void display_activity(void)
+{
+    if (!s_display_power_mutex ||
+        xSemaphoreTake(s_display_power_mutex, portMAX_DELAY) != pdTRUE)
+        return;
+    display_idle_timer_restart();
+    xSemaphoreGive(s_display_power_mutex);
+}
+
+static void display_idle_timeout(void *context)
+{
+    (void)context;
+    display_backlight_set(false);
+}
+
+static void display_button_clicked(void *user_data)
+{
+    (void)user_data;
+    display_backlight_set(!panel_platform_display_is_on());
+}
+
+static esp_err_t display_power_init(void)
+{
+    s_display_power_mutex = xSemaphoreCreateMutex();
+    ESP_RETURN_ON_FALSE(s_display_power_mutex != NULL, ESP_ERR_NO_MEM, TAG,
+                        "Failed to create display power mutex");
+    const esp_timer_create_args_t timer_args = {
+        .callback = display_idle_timeout,
+        .dispatch_method = ESP_TIMER_TASK,
+        .name = "display_idle",
+        .skip_unhandled_events = true,
+    };
+    ESP_RETURN_ON_ERROR(esp_timer_create(&timer_args, &s_display_idle_timer),
+                        TAG, "Failed to create display idle timer");
+    ESP_RETURN_ON_ERROR(
+        bsp_btn_register_callback(BOARD_BTN_ID_USER, BUTTON_SINGLE_CLICK,
+                                  display_button_clicked, NULL),
+        TAG, "Failed to register display button");
+    return ESP_OK;
+}
 
 static bool display_flush_ready(void *user_data)
 {
@@ -79,7 +188,12 @@ static void touch_read(lv_indev_drv_t *driver, lv_indev_data_t *data)
         return;
     }
 
-    if (input.pressed) {
+    const panel_display_touch_result_t touch = panel_display_touch_update(
+        &s_touch_policy, panel_platform_display_is_on(), input.pressed);
+    if (touch.wake_display) display_backlight_set(true);
+    if (touch.record_activity) display_activity();
+
+    if (input.pressed && touch.deliver_press) {
         const board_res_desc_t *board = bsp_board_get_description();
 
         // The official D1L LVGL port reverses both touch axes at rotation 0.
@@ -159,13 +273,40 @@ esp_err_t panel_platform_init(void)
     ESP_RETURN_ON_ERROR(display_init(), TAG, "Display initialization failed");
     ESP_RETURN_ON_ERROR(touch_init(), TAG, "Touch initialization failed");
     ESP_RETURN_ON_ERROR(tick_init(), TAG, "LVGL tick initialization failed");
+    ESP_RETURN_ON_ERROR(display_power_init(), TAG,
+                        "Display power initialization failed");
 
     const BaseType_t task_created = xTaskCreate(
         lvgl_task, "lvgl", 8192, NULL, CONFIG_LCD_TASK_PRIORITY, &s_lvgl_task);
     ESP_RETURN_ON_FALSE(task_created == pdPASS, ESP_ERR_NO_MEM, TAG,
                         "Failed to create LVGL task");
 
-    return bsp_lcd_set_backlight(true);
+    const esp_err_t result = bsp_lcd_set_backlight(true);
+    if (result == ESP_OK) display_activity();
+    return result;
+}
+
+esp_err_t panel_platform_set_display_timeout(panel_display_timeout_t timeout)
+{
+    if (!panel_display_timeout_valid(timeout)) return ESP_ERR_INVALID_ARG;
+    ESP_RETURN_ON_FALSE(s_display_power_mutex != NULL, ESP_ERR_INVALID_STATE,
+                        TAG, "Display power is not initialized");
+    xSemaphoreTake(s_display_power_mutex, portMAX_DELAY);
+    taskENTER_CRITICAL(&s_display_power_lock);
+    s_display_timeout = timeout;
+    taskEXIT_CRITICAL(&s_display_power_lock);
+    display_idle_timer_restart();
+    xSemaphoreGive(s_display_power_mutex);
+    return ESP_OK;
+}
+
+bool panel_platform_display_is_on(void)
+{
+    bool on;
+    taskENTER_CRITICAL(&s_display_power_lock);
+    on = s_display_on;
+    taskEXIT_CRITICAL(&s_display_power_lock);
+    return on;
 }
 
 void panel_platform_lock(void)

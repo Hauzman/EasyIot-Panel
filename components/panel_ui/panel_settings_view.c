@@ -54,6 +54,8 @@ void panel_settings_view_create(bool wifi_online,
                                 lv_event_cb_t wifi_callback,
                                 lv_event_cb_t appearance_callback,
                                 lv_obj_t **appearance_detail,
+                                panel_display_timeout_t display_timeout,
+                                lv_event_cb_t display_callback,
                                 lv_event_cb_t time_callback,
                                 lv_event_cb_t diagnostics_callback)
 {
@@ -64,23 +66,35 @@ void panel_settings_view_create(bool wifi_online,
                                     : PANEL_COLOR_WARNING,
                         false, NULL, NULL, NULL);
 
-    panel_widget_section_heading(screen, "CONNECTIVITY", 60);
-    create_row(screen, 88, LV_SYMBOL_DIRECTORY, "Devices",
+    lv_obj_t *content = lv_obj_create(screen);
+    lv_obj_set_pos(content, 0, 56);
+    lv_obj_set_size(content, 480, 424);
+    lv_obj_set_style_bg_opa(content, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(content, 0, 0);
+    lv_obj_set_style_pad_all(content, 0, 0);
+    lv_obj_set_scroll_dir(content, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_AUTO);
+
+    panel_widget_section_heading(content, "CONNECTIVITY", 4);
+    create_row(content, 32, LV_SYMBOL_DIRECTORY, "Devices",
                "Find and manage local EasyIot boards",
                devices_callback, NULL);
-    create_row(screen, 150, LV_SYMBOL_WIFI, "Wi-Fi",
+    create_row(content, 94, LV_SYMBOL_WIFI, "Wi-Fi",
                "Network setup, reconnect, and recovery",
                wifi_callback, NULL);
 
-    panel_widget_section_heading(screen, "PANEL", 214);
-    create_row(screen, 242, LV_SYMBOL_EYE_OPEN, "Appearance",
+    panel_widget_section_heading(content, "PANEL", 158);
+    create_row(content, 186, LV_SYMBOL_EYE_OPEN, "Appearance",
                color_scheme == PANEL_COLOR_SCHEME_LIGHT
                    ? "Light theme  |  tap for dark"
                    : "Dark theme  |  tap for light",
                appearance_callback, appearance_detail);
-    create_row(screen, 304, LV_SYMBOL_REFRESH, "Time",
+    create_row(content, 248, LV_SYMBOL_POWER, "Display power",
+               panel_display_timeout_label(display_timeout),
+               display_callback, NULL);
+    create_row(content, 310, LV_SYMBOL_REFRESH, "Time",
                panel_timezone_label(timezone), time_callback, NULL);
-    create_row(screen, 366, LV_SYMBOL_SETTINGS, "Diagnostics",
+    create_row(content, 372, LV_SYMBOL_SETTINGS, "Diagnostics",
                "Version, memory, sessions, local status",
                diagnostics_callback, NULL);
 }

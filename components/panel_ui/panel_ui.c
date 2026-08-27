@@ -13,6 +13,7 @@
 #include "panel_device_setup_view.h"
 #include "panel_feature_selector_view.h"
 #include "panel_diagnostics_view.h"
+#include "panel_display_settings_view.h"
 #include "panel_navigation_view.h"
 #include "panel_settings_view.h"
 #include "panel_time_settings_view.h"
@@ -52,6 +53,7 @@ typedef enum {
     VIEW_DASHBOARD,
     VIEW_DASHBOARD_ARRANGE,
     VIEW_SETTINGS,
+    VIEW_DISPLAY_SETTINGS,
     VIEW_TIME_SETTINGS,
     VIEW_DIAGNOSTICS,
 } panel_view_t;
@@ -110,6 +112,10 @@ static panel_color_scheme_t s_color_scheme = PANEL_COLOR_SCHEME_DARK;
 static lv_obj_t *s_appearance_detail;
 static bool s_appearance_pending;
 static lv_obj_t *s_theme_button;
+static panel_display_timeout_t s_display_timeout =
+    PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
+static bool s_display_timeout_pending;
+static panel_display_settings_handles_t s_display_handles;
 static panel_timezone_t s_timezone = PANEL_TIMEZONE_UTC;
 static bool s_timezone_pending;
 static panel_time_settings_handles_t s_time_handles;
@@ -177,6 +183,11 @@ void panel_ui_set_color_scheme(panel_color_scheme_t scheme)
     if (!panel_color_scheme_valid(scheme)) return;
     s_color_scheme = scheme;
     panel_theme_set_color_scheme(scheme);
+}
+
+void panel_ui_set_display_timeout(panel_display_timeout_t timeout)
+{
+    if (panel_display_timeout_valid(timeout)) s_display_timeout = timeout;
 }
 
 void panel_ui_set_timezone(panel_timezone_t timezone)
@@ -284,6 +295,7 @@ static void clear_view_handles(void)
     memset(&s_arrange_handles, 0, sizeof(s_arrange_handles));
     s_arrange_drag_index = SIZE_MAX;
     memset(&s_time_handles, 0, sizeof(s_time_handles));
+    memset(&s_display_handles, 0, sizeof(s_display_handles));
     s_pending_remove_index = SIZE_MAX;
     for (size_t index = 0; index < s_dashboard_control_count; ++index) {
         memset(&s_dashboard_controls[index].tile, 0,
@@ -1617,6 +1629,58 @@ static void time_settings_back_event(lv_event_t *event)
         panel_ui_create_settings(NULL);
 }
 
+static void display_settings_back_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_CLICKED &&
+        !s_display_timeout_pending)
+        panel_ui_create_settings(NULL);
+}
+
+static void display_settings_save_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
+        !s_actions.display_timeout_requested || s_display_timeout_pending ||
+        !s_display_handles.timeout)
+        return;
+    const panel_display_timeout_t requested = (panel_display_timeout_t)
+        lv_dropdown_get_selected(s_display_handles.timeout);
+    if (!panel_display_timeout_valid(requested) ||
+        !s_actions.display_timeout_requested(requested, s_actions.context)) {
+        if (s_display_handles.status) {
+            lv_label_set_text(s_display_handles.status,
+                              "Could not queue display setting");
+            lv_obj_set_style_text_color(
+                s_display_handles.status,
+                panel_theme_color(PANEL_COLOR_ERROR), 0);
+        }
+        return;
+    }
+    s_display_timeout_pending = true;
+    if (s_display_handles.save)
+        lv_obj_add_state(s_display_handles.save, LV_STATE_DISABLED);
+    if (s_display_handles.status) {
+        lv_label_set_text(s_display_handles.status,
+                          "Saving display setting...");
+        lv_obj_set_style_text_color(
+            s_display_handles.status,
+            panel_theme_color(PANEL_COLOR_WARNING), 0);
+    }
+}
+
+static void settings_display_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
+        s_appearance_pending || s_display_timeout_pending)
+        return;
+    lv_obj_t *screen = lv_scr_act();
+    lv_obj_clean(screen);
+    clear_view_handles();
+    s_view = VIEW_DISPLAY_SETTINGS;
+    panel_display_settings_view_create(
+        s_display_timeout, display_settings_back_event,
+        display_settings_save_event, &s_display_handles);
+}
+
 static void time_settings_save_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
@@ -1753,8 +1817,31 @@ void panel_ui_create_settings(const panel_ui_actions_t *actions)
         settings_back_event,
         settings_devices_event, settings_wifi_event,
         settings_appearance_event, &s_appearance_detail,
+        s_display_timeout, settings_display_event,
         settings_time_event,
         settings_diagnostics_event);
+}
+
+void panel_ui_apply_display_timeout_result(panel_display_timeout_t timeout,
+                                           bool saved, const char *detail)
+{
+    s_display_timeout_pending = false;
+    if (!panel_display_timeout_valid(timeout)) return;
+    if (!saved) {
+        if (s_view == VIEW_DISPLAY_SETTINGS && s_display_handles.status) {
+            if (s_display_handles.save)
+                lv_obj_clear_state(s_display_handles.save, LV_STATE_DISABLED);
+            lv_label_set_text(s_display_handles.status,
+                              detail && detail[0] ? detail
+                                                  : "Display save failed");
+            lv_obj_set_style_text_color(
+                s_display_handles.status,
+                panel_theme_color(PANEL_COLOR_ERROR), 0);
+        }
+        return;
+    }
+    panel_ui_set_display_timeout(timeout);
+    if (s_view == VIEW_DISPLAY_SETTINGS) panel_ui_create_settings(NULL);
 }
 
 void panel_ui_apply_color_scheme_result(panel_color_scheme_t scheme,

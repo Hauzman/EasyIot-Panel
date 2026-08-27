@@ -54,6 +54,7 @@ begin()
     printf 'Storage     Wi-Fi · device login · 4 dashboard profiles\n'
     printf 'Provision   Touchscreen · temporary WPA2 phone portal\n'
     printf 'Clock       Optional NTP · persisted timezone\n'
+    printf 'Display     Top button · persisted idle off\n'
     printf 'Sensors     EasyIot climate SSE · D1Pro RP2040/COBS\n'
     printf 'Diagnostics %s\n' "$diagnostics_mode"
     printf 'Disabled    Cloud · OTA · RP2040 firmware changes\n'

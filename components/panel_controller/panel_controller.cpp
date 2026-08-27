@@ -40,6 +40,7 @@ static uint64_t s_dashboard_network_id;
 static SemaphoreHandle_t s_device_registry_mutex;
 static QueueHandle_t s_persistence_commands;
 static QueueHandle_t s_appearance_commands;
+static QueueHandle_t s_display_timeout_commands;
 static QueueHandle_t s_timezone_commands;
 static int64_t s_startup_minimum_end_us;
 static int64_t s_startup_connection_deadline_us;
@@ -74,6 +75,12 @@ bool timezone_requested(panel_timezone_t timezone, void *)
 {
     return panel_timezone_valid(timezone) && s_timezone_commands &&
            xQueueSend(s_timezone_commands, &timezone, 0) == pdTRUE;
+}
+
+bool display_timeout_requested(panel_display_timeout_t timeout, void *)
+{
+    return panel_display_timeout_valid(timeout) && s_display_timeout_commands &&
+           xQueueSend(s_display_timeout_commands, &timeout, 0) == pdTRUE;
 }
 
 void scan_requested(void *)
@@ -719,6 +726,24 @@ void persistence_task(void *)
             continue;
         }
         panel_timezone_t timezone = PANEL_TIMEZONE_UTC;
+        panel_display_timeout_t display_timeout =
+            PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
+        if (xQueueReceive(s_display_timeout_commands, &display_timeout, 0) ==
+            pdTRUE) {
+            esp_err_t result =
+                panel_storage_save_display_timeout(display_timeout);
+            if (result == ESP_OK)
+                result = panel_platform_set_display_timeout(display_timeout);
+            if (result != ESP_OK)
+                ESP_LOGE(kTag, "Saving display preference failed: %s",
+                         esp_err_to_name(result));
+            panel_platform_lock();
+            panel_ui_apply_display_timeout_result(
+                display_timeout, result == ESP_OK,
+                result == ESP_OK ? nullptr : "Display save failed");
+            panel_platform_unlock();
+            continue;
+        }
         if (xQueueReceive(s_timezone_commands, &timezone, 0) == pdTRUE) {
             esp_err_t result = panel_storage_save_timezone(timezone);
             if (result == ESP_OK) result = panel_time_set_timezone(timezone);
@@ -1271,6 +1296,9 @@ extern "C" void panel_controller_start(void)
     ESP_ERROR_CHECK(s_persistence_commands ? ESP_OK : ESP_ERR_NO_MEM);
     s_appearance_commands = xQueueCreate(2, sizeof(panel_color_scheme_t));
     ESP_ERROR_CHECK(s_appearance_commands ? ESP_OK : ESP_ERR_NO_MEM);
+    s_display_timeout_commands =
+        xQueueCreate(2, sizeof(panel_display_timeout_t));
+    ESP_ERROR_CHECK(s_display_timeout_commands ? ESP_OK : ESP_ERR_NO_MEM);
     s_timezone_commands = xQueueCreate(2, sizeof(panel_timezone_t));
     ESP_ERROR_CHECK(s_timezone_commands ? ESP_OK : ESP_ERR_NO_MEM);
 
@@ -1288,6 +1316,7 @@ extern "C" void panel_controller_start(void)
         .dashboard_order_saved = dashboard_order_saved,
         .diagnostics_requested = diagnostics_requested,
         .color_scheme_requested = color_scheme_requested,
+        .display_timeout_requested = display_timeout_requested,
         .timezone_requested = timezone_requested,
         .connect_requested = connect_requested,
         .forget_requested = forget_requested,
@@ -1315,6 +1344,23 @@ extern "C" void panel_controller_start(void)
     panel_ui_set_color_scheme(color_scheme_found
                                   ? color_scheme
                                   : PANEL_COLOR_SCHEME_DARK);
+    panel_platform_unlock();
+    panel_display_timeout_t display_timeout =
+        PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
+    bool display_timeout_found = false;
+    const esp_err_t display_timeout_loaded =
+        panel_storage_load_display_timeout(&display_timeout,
+                                           &display_timeout_found);
+    if (display_timeout_loaded != ESP_OK) {
+        ESP_LOGE(kTag, "Loading display preference failed: %s",
+                 esp_err_to_name(display_timeout_loaded));
+        display_timeout = PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
+    }
+    if (!display_timeout_found)
+        display_timeout = PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
+    ESP_ERROR_CHECK(panel_platform_set_display_timeout(display_timeout));
+    panel_platform_lock();
+    panel_ui_set_display_timeout(display_timeout);
     panel_platform_unlock();
     panel_timezone_t timezone = PANEL_TIMEZONE_UTC;
     bool timezone_found = false;

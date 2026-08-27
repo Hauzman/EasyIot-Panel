@@ -70,6 +70,8 @@ typedef struct {
                                   void *context);
     bool (*color_scheme_requested)(panel_color_scheme_t scheme,
                                    void *context);
+    bool (*display_timeout_requested)(panel_display_timeout_t timeout,
+                                      void *context);
     bool (*timezone_requested)(panel_timezone_t timezone, void *context);
     bool (*connect_requested)(const char *ssid, const char *password,
                               void *context);
@@ -82,6 +84,7 @@ typedef struct {
 void panel_ui_set_actions(const panel_ui_actions_t *actions);
 void panel_ui_set_dashboard_available(bool available);
 void panel_ui_set_color_scheme(panel_color_scheme_t scheme);
+void panel_ui_set_display_timeout(panel_display_timeout_t timeout);
 void panel_ui_set_timezone(panel_timezone_t timezone);
 size_t panel_ui_restore_dashboard_cache(
     const panel_dashboard_registry_t *registry);
@@ -116,6 +119,8 @@ void panel_ui_apply_dashboard_order_save_result(bool saved,
                                                 const char *detail);
 void panel_ui_apply_color_scheme_result(panel_color_scheme_t scheme,
                                         bool saved, const char *detail);
+void panel_ui_apply_display_timeout_result(panel_display_timeout_t timeout,
+                                           bool saved, const char *detail);
 void panel_ui_apply_timezone_result(panel_timezone_t timezone,
                                     bool saved, const char *detail);
 

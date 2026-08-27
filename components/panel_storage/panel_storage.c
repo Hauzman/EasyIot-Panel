@@ -13,6 +13,7 @@
 enum {
     WIFI_SCHEMA_VERSION = 1,
     APPEARANCE_SCHEMA_VERSION = 1,
+    DISPLAY_SCHEMA_VERSION = 1,
     TIME_SCHEMA_VERSION = 1,
     DEVICE_SCHEMA_VERSION = 3,
     DASHBOARD_SCHEMA_VERSION = 6,
@@ -20,6 +21,7 @@ enum {
 
 static const char *WIFI_NAMESPACE = "panel_wifi";
 static const char *APPEARANCE_NAMESPACE = "panel_ui";
+static const char *DISPLAY_NAMESPACE = "panel_display";
 static const char *TIME_NAMESPACE = "panel_time";
 static const char *DEVICE_NAMESPACE = "panel_devices";
 static const char *DEVICE_REMOVE_PENDING_KEY = "remove_id";
@@ -238,6 +240,50 @@ esp_err_t panel_storage_save_color_scheme(panel_color_scheme_t scheme)
         nvs_set_u8(handle, "schema", APPEARANCE_SCHEMA_VERSION);
     if (result == ESP_OK)
         result = nvs_set_u8(handle, "scheme", (uint8_t)scheme);
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
+esp_err_t panel_storage_load_display_timeout(panel_display_timeout_t *timeout,
+                                             bool *found)
+{
+    if (!timeout || !found) return ESP_ERR_INVALID_ARG;
+    *timeout = PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
+    *found = false;
+
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(DISPLAY_NAMESPACE, NVS_READONLY, &handle);
+    if (result == ESP_ERR_NVS_NOT_FOUND) return ESP_OK;
+    if (result != ESP_OK) return result;
+
+    uint8_t schema = 0;
+    uint8_t stored = 0;
+    result = nvs_get_u8(handle, "schema", &schema);
+    if (result == ESP_OK && schema == DISPLAY_SCHEMA_VERSION)
+        result = nvs_get_u8(handle, "timeout", &stored);
+    nvs_close(handle);
+
+    if (result == ESP_ERR_NVS_NOT_FOUND || schema != DISPLAY_SCHEMA_VERSION)
+        return ESP_OK;
+    if (result != ESP_OK) return result;
+    const panel_display_timeout_t candidate =
+        (panel_display_timeout_t)stored;
+    if (!panel_display_timeout_valid(candidate)) return ESP_ERR_INVALID_STATE;
+    *timeout = candidate;
+    *found = true;
+    return ESP_OK;
+}
+
+esp_err_t panel_storage_save_display_timeout(panel_display_timeout_t timeout)
+{
+    if (!panel_display_timeout_valid(timeout)) return ESP_ERR_INVALID_ARG;
+    nvs_handle_t handle;
+    ESP_RETURN_ON_ERROR(nvs_open(DISPLAY_NAMESPACE, NVS_READWRITE, &handle),
+                        "panel_storage", "Opening display storage failed");
+    esp_err_t result = nvs_set_u8(handle, "schema", DISPLAY_SCHEMA_VERSION);
+    if (result == ESP_OK)
+        result = nvs_set_u8(handle, "timeout", (uint8_t)timeout);
     if (result == ESP_OK) result = nvs_commit(handle);
     nvs_close(handle);
     return result;

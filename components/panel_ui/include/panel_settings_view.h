@@ -4,6 +4,7 @@
 
 #include "lvgl.h"
 #include "panel_appearance.h"
+#include "panel_display_power.h"
 #include "panel_time.h"
 
 void panel_settings_view_create(bool wifi_online,
@@ -14,5 +15,7 @@ void panel_settings_view_create(bool wifi_online,
                                 lv_event_cb_t wifi_callback,
                                 lv_event_cb_t appearance_callback,
                                 lv_obj_t **appearance_detail,
+                                panel_display_timeout_t display_timeout,
+                                lv_event_cb_t display_callback,
                                 lv_event_cb_t time_callback,
                                 lv_event_cb_t diagnostics_callback);

@@ -3,6 +3,10 @@ project(easyiot_panel_host_tests LANGUAGES C CXX)
 
 enable_testing()
 
+# panel_storage.h exposes the persisted display-timeout type, so storage model
+# suites need this public include even when they do not exercise power policy.
+include_directories(../../components/panel_display_power/include)
+
 add_executable(wifi_policy_test
     test_wifi_policy.cpp
     ../../components/panel_wifi/wifi_policy.c)
@@ -196,6 +200,17 @@ target_compile_options(panel_timezone_test PRIVATE
 set_target_properties(panel_timezone_test PROPERTIES
     C_STANDARD 11 CXX_STANDARD 17)
 add_test(NAME panel_timezone COMMAND panel_timezone_test)
+
+add_executable(panel_display_power_test
+    test_panel_display_power.cpp
+    ../../components/panel_display_power/panel_display_power.c)
+target_include_directories(panel_display_power_test PRIVATE
+    ../../components/panel_display_power/include)
+target_compile_options(panel_display_power_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_display_power_test PROPERTIES
+    C_STANDARD 11 CXX_STANDARD 17)
+add_test(NAME panel_display_power COMMAND panel_display_power_test)
 
 add_executable(panel_ui_policy_test
     test_panel_ui_policy.cpp

@@ -469,6 +469,11 @@
    Any touch or top-button press should wake the display without also firing the
    touched actuator. The official BSP exposes binary backlight control; true PWM
    dimming needs separate implementation and hardware validation on both models.
+   Binary top-button off/wake, suppressed wake touch, persisted Always-on/30 s/
+   1 min/5 min/15 min idle-off presets, state-transition tests, source checks,
+   and the ESP-IDF build are implemented. Keep open until the D1Pro hardware gate
+   proves button off/wake, touch suppression, idle expiry, persistence across
+   restart, and live state continuity while dark; repeat on D1L before release.
 3. [ ] After panel OTA and rollback architecture are proven, investigate whether a
    true ESP-IDF bootloader logo is technically justified. Measure bootloader size,
    display-init duplication, boot delay, corrupted-app recovery, rollback, and

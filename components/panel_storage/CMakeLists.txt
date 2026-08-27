@@ -3,4 +3,4 @@ idf_component_register(
          "device_registry_migration.c"
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "."
-    REQUIRES easyiot_protocol nvs_flash panel_time)
+    REQUIRES easyiot_protocol nvs_flash panel_display_power panel_time)

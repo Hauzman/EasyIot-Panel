@@ -8,6 +8,15 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Added panel display-power management through Seeed's official D1L/D1Pro BSP.
+  The top user button toggles only the LCD backlight; Wi-Fi, local sessions, SSE,
+  and truthful state updates continue running. Settings now offers persisted
+  Always-on, 30-second, 1-minute, 5-minute, and 15-minute idle-off policies.
+  A touch wakes an off display but remains suppressed until release, preventing
+  that wake gesture from activating the control underneath. The settings list is
+  vertically scrollable to retain full-size touch rows. True PWM dimming remains
+  unimplemented because the official BSP exposes binary backlight control only.
+
 - Hardened the local VS Code/Git workflow around external hardware sources and
   selectable serial ports. VS Code no longer presents the pinned Seeed SDK
   submodule as a separate Source Control target. Fixed the multi-port monitor
