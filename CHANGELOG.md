@@ -8,6 +8,8 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+## [0.3.3] - 2026-08-28
+
 - Increased the internal NVS persistence-task stack after physical Diagnostics
   measured only 24 bytes of lifetime headroom following dashboard/profile work.
   The task deliberately remains in internal RAM because flash-backed NVS writes
