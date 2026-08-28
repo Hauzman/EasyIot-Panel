@@ -57,8 +57,11 @@ static QueueHandle_t s_event_queue;
 static esp_timer_handle_t s_retry_timer;
 static esp_timer_handle_t s_portal_timer;
 static panel_wifi_credentials_t s_credentials;
+static panel_wifi_registry_t s_saved_networks;
 static bool s_has_credentials;
 static bool s_save_after_connect;
+static bool s_selecting_saved_network;
+static char s_rejected_ssid[PANEL_WIFI_SSID_MAX_LEN + 1];
 static disconnect_intent_t s_disconnect_intent;
 static uint32_t s_reconnect_attempt;
 static uint8_t s_auth_failure_count;
@@ -79,6 +82,13 @@ static void record_issue(panel_wifi_issue_t issue, bool reconnect)
     portENTER_CRITICAL(&s_diagnostics_mux);
     s_diagnostics.last_issue = issue;
     if (reconnect) ++s_diagnostics.reconnect_count;
+    portEXIT_CRITICAL(&s_diagnostics_mux);
+}
+
+static void record_saved_network_count(uint8_t count)
+{
+    portENTER_CRITICAL(&s_diagnostics_mux);
+    s_diagnostics.saved_network_count = count;
     portEXIT_CRITICAL(&s_diagnostics_mux);
 }
 
@@ -360,7 +370,7 @@ static esp_err_t apply_credentials_and_connect(void)
     return esp_wifi_connect();
 }
 
-static void start_scan(void)
+static esp_err_t start_scan(void)
 {
     const wifi_scan_config_t config = {
         .show_hidden = false,
@@ -377,6 +387,7 @@ static void start_scan(void)
         record_issue(PANEL_WIFI_ISSUE_SCAN, false);
         publish_state(PANEL_WIFI_FAILED, "Network scan failed");
     }
+    return result;
 }
 
 static bool access_point_exists(const panel_wifi_event_t *event,
@@ -390,11 +401,76 @@ static bool access_point_exists(const panel_wifi_event_t *event,
     return false;
 }
 
+static const panel_wifi_credentials_t *saved_network_for_scan(
+    const wifi_ap_record_t *records, uint16_t record_count)
+{
+    const char *visible_ssids[24] = {0};
+    int8_t visible_rssi[24] = {0};
+    for (uint16_t record = 0; record < record_count; ++record) {
+        visible_ssids[record] = (const char *)records[record].ssid;
+        visible_rssi[record] = records[record].rssi;
+    }
+    const int selected = panel_wifi_registry_select_visible(
+        &s_saved_networks, visible_ssids, visible_rssi, record_count,
+        s_rejected_ssid);
+    return selected >= 0 ? &s_saved_networks.networks[selected] : NULL;
+}
+
+static void use_credentials(const panel_wifi_credentials_t *credentials)
+{
+    secure_zero(&s_credentials, sizeof(s_credentials));
+    memcpy(&s_credentials, credentials, sizeof(s_credentials));
+    s_has_credentials = true;
+    s_reconnect_attempt = 0;
+    s_auth_failure_count = 0;
+}
+
+static void connect_saved_network(
+    const panel_wifi_credentials_t *credentials)
+{
+    use_credentials(credentials);
+    s_save_after_connect = false;
+    publish_state(PANEL_WIFI_CONNECTING, "Connecting");
+    if (apply_credentials_and_connect() != ESP_OK) {
+        record_issue(PANEL_WIFI_ISSUE_CONNECT_START, false);
+        publish_state(PANEL_WIFI_FAILED, "Connection could not start");
+    }
+}
+
+static void begin_saved_network_selection(void)
+{
+    if (s_saved_networks.count == 0) {
+        s_selecting_saved_network = false;
+        const esp_err_t portal = start_portal();
+        if (portal != ESP_OK)
+            record_issue(PANEL_WIFI_ISSUE_SETUP_PORTAL, false);
+        publish_state(PANEL_WIFI_UNCONFIGURED,
+                      portal == ESP_OK
+                          ? "Touchscreen or phone setup available"
+                          : "Wi-Fi setup required");
+        (void)start_scan();
+        return;
+    }
+
+    s_selecting_saved_network = true;
+    if (start_scan() == ESP_OK) return;
+
+    // A transient scan-start failure must not strand a panel that still has a
+    // valid credential. Fall back to the most recently saved network.
+    s_selecting_saved_network = false;
+    connect_saved_network(&s_saved_networks.networks[0]);
+}
+
 static void collect_scan_results(void)
 {
     uint16_t record_count = 0;
     esp_err_t result = esp_wifi_scan_get_ap_num(&record_count);
     if (result != ESP_OK) {
+        if (s_selecting_saved_network && s_saved_networks.count > 0) {
+            s_selecting_saved_network = false;
+            connect_saved_network(&s_saved_networks.networks[0]);
+            return;
+        }
         record_issue(PANEL_WIFI_ISSUE_SCAN, false);
         publish_state(PANEL_WIFI_FAILED, "Reading scan results failed");
         return;
@@ -404,8 +480,41 @@ static void collect_scan_results(void)
     uint16_t requested_count = record_count > 24 ? 24 : record_count;
     result = esp_wifi_scan_get_ap_records(&requested_count, records);
     if (result != ESP_OK) {
+        if (s_selecting_saved_network && s_saved_networks.count > 0) {
+            s_selecting_saved_network = false;
+            connect_saved_network(&s_saved_networks.networks[0]);
+            return;
+        }
         record_issue(PANEL_WIFI_ISSUE_SCAN, false);
         publish_state(PANEL_WIFI_FAILED, "Reading scan results failed");
+        return;
+    }
+
+    if (s_selecting_saved_network) {
+        s_selecting_saved_network = false;
+        const panel_wifi_credentials_t *selected =
+            saved_network_for_scan(records, requested_count);
+        if (selected) {
+            connect_saved_network(selected);
+            return;
+        }
+
+        s_has_credentials = false;
+        secure_zero(&s_credentials, sizeof(s_credentials));
+        const esp_err_t portal = start_portal();
+        if (portal != ESP_OK)
+            record_issue(PANEL_WIFI_ISSUE_SETUP_PORTAL, false);
+        if (s_rejected_ssid[0] != '\0') {
+            if (portal == ESP_OK)
+                panel_portal_set_status(PANEL_PORTAL_AUTH_FAILED);
+            publish_state(PANEL_WIFI_AUTH_FAILED,
+                          "Saved network authentication failed");
+        } else {
+            publish_state(PANEL_WIFI_UNCONFIGURED,
+                          portal == ESP_OK
+                              ? "No saved network is available"
+                              : "Wi-Fi setup required");
+        }
         return;
     }
 
@@ -460,12 +569,9 @@ static void schedule_reconnect(panel_wifi_issue_t issue)
 
 static void process_connect_command(const panel_wifi_credentials_t *credentials)
 {
-    secure_zero(&s_credentials, sizeof(s_credentials));
-    memcpy(&s_credentials, credentials, sizeof(s_credentials));
-    s_has_credentials = true;
+    use_credentials(credentials);
     s_save_after_connect = true;
-    s_reconnect_attempt = 0;
-    s_auth_failure_count = 0;
+    secure_zero(s_rejected_ssid, sizeof(s_rejected_ssid));
     (void)esp_timer_stop(s_retry_timer);
     publish_state(PANEL_WIFI_CONNECTING, "Connecting");
 
@@ -503,25 +609,7 @@ static void manager_task(void *context)
 
         switch (message.type) {
         case MESSAGE_WIFI_STARTED:
-            if (s_has_credentials) {
-                publish_state(PANEL_WIFI_CONNECTING, "Connecting");
-                if (apply_credentials_and_connect() != ESP_OK) {
-                    record_issue(PANEL_WIFI_ISSUE_CONNECT_START, false);
-                    if (s_portal_active)
-                        panel_portal_set_status(PANEL_PORTAL_CONNECT_FAILED);
-                    publish_state(PANEL_WIFI_FAILED,
-                                  "Connection could not start");
-                }
-            } else {
-                const esp_err_t portal = start_portal();
-                if (portal != ESP_OK)
-                    record_issue(PANEL_WIFI_ISSUE_SETUP_PORTAL, false);
-                publish_state(PANEL_WIFI_UNCONFIGURED,
-                              portal == ESP_OK
-                                  ? "Touchscreen or phone setup available"
-                                  : "Wi-Fi setup required");
-                start_scan();
-            }
+            begin_saved_network_selection();
             break;
 
         case MESSAGE_WIFI_DISCONNECTED:
@@ -538,10 +626,7 @@ static void manager_task(void *context)
             }
             if (s_disconnect_intent == DISCONNECT_INTENT_FORGET) {
                 s_disconnect_intent = DISCONNECT_INTENT_NONE;
-                (void)start_portal();
-                publish_state(PANEL_WIFI_UNCONFIGURED,
-                              "Wi-Fi setup required");
-                start_scan();
+                begin_saved_network_selection();
                 break;
             }
             if (!s_has_credentials) {
@@ -555,13 +640,12 @@ static void manager_task(void *context)
                         s_save_after_connect, s_auth_failure_count)) {
                     (void)esp_timer_stop(s_retry_timer);
                     record_issue(PANEL_WIFI_ISSUE_AUTHENTICATION, false);
+                    strlcpy(s_rejected_ssid, s_credentials.ssid,
+                            sizeof(s_rejected_ssid));
                     s_has_credentials = false;
                     s_save_after_connect = false;
                     secure_zero(&s_credentials, sizeof(s_credentials));
-                    (void)start_portal();
-                    panel_portal_set_status(PANEL_PORTAL_AUTH_FAILED);
-                    publish_state(PANEL_WIFI_AUTH_FAILED,
-                                  "Authentication failed");
+                    begin_saved_network_selection();
                 } else {
                     schedule_reconnect(PANEL_WIFI_ISSUE_AUTHENTICATION);
                 }
@@ -575,20 +659,29 @@ static void manager_task(void *context)
             (void)esp_timer_stop(s_retry_timer);
             s_reconnect_attempt = 0;
             s_auth_failure_count = 0;
+            secure_zero(s_rejected_ssid, sizeof(s_rejected_ssid));
             char address[IP4ADDR_STRLEN_MAX];
             ip4addr_ntoa_r((const ip4_addr_t *)&message.data.ip, address,
                            sizeof(address));
             stop_portal();
             publish_state(PANEL_WIFI_ONLINE, address);
             if (s_save_after_connect) {
-                const esp_err_t result = panel_storage_save_wifi(&s_credentials);
-                if (result != ESP_OK) {
+                panel_wifi_registry_t updated = {0};
+                esp_err_t result = ESP_ERR_INVALID_STATE;
+                if (panel_wifi_registry_upsert(&s_saved_networks,
+                                               &s_credentials, &updated))
+                    result = panel_storage_save_wifi_networks(&updated);
+                if (result == ESP_OK) {
+                    s_saved_networks = updated;
+                    record_saved_network_count(s_saved_networks.count);
+                } else {
                     record_issue(PANEL_WIFI_ISSUE_CREDENTIAL_STORAGE, false);
                     ESP_LOGE(TAG, "Saving Wi-Fi settings failed: %s",
                              esp_err_to_name(result));
                     publish_state(PANEL_WIFI_FAILED,
                                   "Connected, but saving failed");
                 }
+                secure_zero(&updated, sizeof(updated));
                 s_save_after_connect = false;
             }
             secure_zero(s_credentials.password,
@@ -601,8 +694,11 @@ static void manager_task(void *context)
             break;
 
         case MESSAGE_RETRY:
-            publish_state(PANEL_WIFI_CONNECTING, "Connecting");
-            if (esp_wifi_connect() != ESP_OK) {
+            if (s_saved_networks.count > 1 && s_reconnect_attempt >= 2) {
+                begin_saved_network_selection();
+            } else {
+                publish_state(PANEL_WIFI_CONNECTING, "Connecting");
+                if (esp_wifi_connect() == ESP_OK) break;
                 if (s_portal_active)
                     panel_portal_set_status(PANEL_PORTAL_CONNECT_FAILED);
                 schedule_reconnect(PANEL_WIFI_ISSUE_CONNECT_START);
@@ -610,7 +706,8 @@ static void manager_task(void *context)
             break;
 
         case MESSAGE_COMMAND_SCAN:
-            start_scan();
+            s_selecting_saved_network = false;
+            (void)start_scan();
             break;
 
         case MESSAGE_COMMAND_CONNECT:
@@ -622,16 +719,25 @@ static void manager_task(void *context)
         case MESSAGE_COMMAND_FORGET:
             (void)esp_timer_stop(s_retry_timer);
             s_reconnect_attempt = 0;
-            s_has_credentials = false;
-            s_save_after_connect = false;
             s_auth_failure_count = 0;
-            secure_zero(&s_credentials, sizeof(s_credentials));
-            if (panel_storage_clear_wifi() != ESP_OK) {
+            secure_zero(s_rejected_ssid, sizeof(s_rejected_ssid));
+            panel_wifi_registry_t updated = {0};
+            bool removed = false;
+            if (!panel_wifi_registry_remove(&s_saved_networks,
+                                            s_credentials.ssid, &updated,
+                                            &removed) || !removed ||
+                panel_storage_save_wifi_networks(&updated) != ESP_OK) {
                 record_issue(PANEL_WIFI_ISSUE_CREDENTIAL_STORAGE, false);
                 publish_state(PANEL_WIFI_FAILED,
                               "Could not clear saved network");
                 break;
             }
+            s_saved_networks = updated;
+            record_saved_network_count(s_saved_networks.count);
+            secure_zero(&updated, sizeof(updated));
+            s_has_credentials = false;
+            s_save_after_connect = false;
+            secure_zero(&s_credentials, sizeof(s_credentials));
             wifi_ap_record_t current_ap;
             if (esp_wifi_sta_get_ap_info(&current_ap) == ESP_OK) {
                 s_disconnect_intent = DISCONNECT_INTENT_FORGET;
@@ -640,9 +746,7 @@ static void manager_task(void *context)
                 }
                 s_disconnect_intent = DISCONNECT_INTENT_NONE;
             }
-            (void)start_portal();
-            publish_state(PANEL_WIFI_UNCONFIGURED, "Wi-Fi setup required");
-            start_scan();
+            begin_saved_network_selection();
             break;
 
         case MESSAGE_PORTAL_TIMEOUT:
@@ -658,9 +762,9 @@ static void manager_task(void *context)
 esp_err_t panel_wifi_init(void)
 {
     ESP_RETURN_ON_ERROR(panel_storage_init(), TAG, "Storage init failed");
-    ESP_RETURN_ON_ERROR(panel_storage_load_wifi(&s_credentials,
-                                                &s_has_credentials),
+    ESP_RETURN_ON_ERROR(panel_storage_load_wifi_networks(&s_saved_networks),
                         TAG, "Loading Wi-Fi settings failed");
+    record_saved_network_count(s_saved_networks.count);
 
     s_manager_queue = xQueueCreate(MANAGER_QUEUE_LENGTH,
                                    sizeof(manager_message_t));

@@ -8,6 +8,35 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Increased the internal NVS persistence-task stack after physical Diagnostics
+  measured only 24 bytes of lifetime headroom following dashboard/profile work.
+  The task deliberately remains in internal RAM because flash-backed NVS writes
+  may run while the PSRAM cache is unavailable. The next hardware reading exposed
+  the UI event task as the new minimum at only 244 bytes, so its internal stack is
+  also raised by a bounded 2 KiB. A subsequent full-workload reading exposed the
+  session event bridge at 292 bytes; it receives the same bounded increase. When
+  any measured task remains below the 1024-byte floor, Diagnostics now emits only
+  safe task-name/headroom values to serial so all remaining deficits can be sized
+  in one pass.
+
+- Replaced the single saved Wi-Fi credential with a bounded four-network vault.
+  Existing schema-1 credentials load without destructive migration; every newly
+  submitted password is still persisted only after DHCP succeeds. At startup the
+  panel scans and connects to the strongest available saved network, and after
+  repeated link loss it can select another known network without opening setup.
+  Adding home no longer overwrites office. `Forget this network` removes only the
+  active entry, while duplicate SSIDs update in place and the oldest entry is
+  evicted only when a fifth successfully connected network is saved. Diagnostics
+  reports only the safe bounded count (`N/4 saved`), never network names.
+
+- Recovered about 68 KiB of scarce ESP32-S3 internal RAM by placing bounded,
+  zero-initialized controller/session scratch storage in the D1L/D1Pro's required
+  PSRAM. A build-time memory gate now rejects firmware with less than 160 KiB of
+  shared static D/IRAM remaining or less than 48 KiB of deliberately externalized
+  BSS. The first D1Pro boot measured about 114 KiB internal free after session
+  initialization, up from roughly 46 KiB, without changing the eight-session or
+  nine-control product limits.
+
 - Added truthful RP2040 sensor-link evidence to Diagnostics. The status remains
   absent until the ESP32-S3 has received a valid, range-checked sensor frame,
   reports `LIVE` with the number of fresh sensor channels, changes to `STALE`

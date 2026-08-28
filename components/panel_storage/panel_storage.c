@@ -11,7 +11,7 @@
 #include "nvs_flash.h"
 
 enum {
-    WIFI_SCHEMA_VERSION = 1,
+    WIFI_SCHEMA_VERSION = 2,
     APPEARANCE_SCHEMA_VERSION = 1,
     DISPLAY_SCHEMA_VERSION = 1,
     TIME_SCHEMA_VERSION = 1,
@@ -111,15 +111,10 @@ esp_err_t panel_storage_init(void)
     return result;
 }
 
-esp_err_t panel_storage_load_wifi(panel_wifi_credentials_t *credentials,
-                                  bool *found)
+esp_err_t panel_storage_load_wifi_networks(panel_wifi_registry_t *registry)
 {
-    if (credentials == NULL || found == NULL) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    *found = false;
-    secure_zero(credentials, sizeof(*credentials));
+    if (!registry) return ESP_ERR_INVALID_ARG;
+    secure_zero(registry, sizeof(*registry));
 
     nvs_handle_t handle;
     esp_err_t result = nvs_open(WIFI_NAMESPACE, NVS_READONLY, &handle);
@@ -131,50 +126,61 @@ esp_err_t panel_storage_load_wifi(panel_wifi_credentials_t *credentials,
     }
 
     uint8_t schema = 0;
-    size_t ssid_length = sizeof(credentials->ssid);
-    size_t password_length = sizeof(credentials->password);
     result = nvs_get_u8(handle, "schema", &schema);
     if (result == ESP_OK && schema == WIFI_SCHEMA_VERSION) {
-        result = nvs_get_str(handle, "ssid", credentials->ssid, &ssid_length);
-    }
-    if (result == ESP_OK) {
-        result = nvs_get_str(handle, "password", credentials->password,
-                             &password_length);
+        size_t length = 0;
+        result = nvs_get_blob(handle, "networks", NULL, &length);
+        if (result == ESP_OK && length == sizeof(*registry))
+            result = nvs_get_blob(handle, "networks", registry, &length);
+        else if (result == ESP_OK)
+            result = ESP_ERR_INVALID_SIZE;
+    } else if (result == ESP_OK && schema == 1) {
+        // Schema 1 stored one SSID/password pair. Keep it in memory and write
+        // schema 2 only after a later successful connection; failed boots must
+        // never destroy the only credential copy.
+        size_t ssid_length = sizeof(registry->networks[0].ssid);
+        size_t password_length = sizeof(registry->networks[0].password);
+        result = nvs_get_str(handle, "ssid", registry->networks[0].ssid,
+                             &ssid_length);
+        if (result == ESP_OK)
+            result = nvs_get_str(handle, "password",
+                                 registry->networks[0].password,
+                                 &password_length);
+        if (result == ESP_OK) registry->count = 1;
     }
     nvs_close(handle);
 
-    if (result == ESP_ERR_NVS_NOT_FOUND || schema != WIFI_SCHEMA_VERSION) {
-        secure_zero(credentials, sizeof(*credentials));
+    if (result == ESP_ERR_NVS_NOT_FOUND) {
+        secure_zero(registry, sizeof(*registry));
         return ESP_OK;
     }
-    if (result != ESP_OK || ssid_length <= 1 ||
-        ssid_length > sizeof(credentials->ssid) ||
-        password_length > sizeof(credentials->password)) {
-        secure_zero(credentials, sizeof(*credentials));
-        return result == ESP_OK ? ESP_ERR_INVALID_SIZE : result;
+    if (result != ESP_OK ||
+        (schema != WIFI_SCHEMA_VERSION && schema != 1) ||
+        !panel_wifi_registry_valid(registry)) {
+        secure_zero(registry, sizeof(*registry));
+        return result == ESP_OK ? ESP_ERR_INVALID_STATE : result;
     }
-
-    *found = true;
     return ESP_OK;
 }
 
-esp_err_t panel_storage_save_wifi(const panel_wifi_credentials_t *credentials)
+esp_err_t panel_storage_save_wifi_networks(
+    const panel_wifi_registry_t *registry)
 {
-    if (credentials == NULL || credentials->ssid[0] == '\0') {
-        return ESP_ERR_INVALID_ARG;
-    }
+    if (!panel_wifi_registry_valid(registry)) return ESP_ERR_INVALID_ARG;
+    if (registry->count == 0) return panel_storage_clear_wifi();
 
     nvs_handle_t handle;
     ESP_RETURN_ON_ERROR(nvs_open(WIFI_NAMESPACE, NVS_READWRITE, &handle),
                         "panel_storage", "Opening Wi-Fi storage failed");
 
-    esp_err_t result = nvs_set_u8(handle, "schema", WIFI_SCHEMA_VERSION);
-    if (result == ESP_OK) {
-        result = nvs_set_str(handle, "ssid", credentials->ssid);
-    }
-    if (result == ESP_OK) {
-        result = nvs_set_str(handle, "password", credentials->password);
-    }
+    esp_err_t result = nvs_set_blob(handle, "networks", registry,
+                                    sizeof(*registry));
+    if (result == ESP_OK)
+        result = nvs_set_u8(handle, "schema", WIFI_SCHEMA_VERSION);
+    if (result == ESP_OK) result = nvs_erase_key(handle, "ssid");
+    if (result == ESP_ERR_NVS_NOT_FOUND) result = ESP_OK;
+    if (result == ESP_OK) result = nvs_erase_key(handle, "password");
+    if (result == ESP_ERR_NVS_NOT_FOUND) result = ESP_OK;
     if (result == ESP_OK) {
         result = nvs_commit(handle);
     }

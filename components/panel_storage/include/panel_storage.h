@@ -8,6 +8,7 @@
 #include "panel_appearance.h"
 #include "panel_display_power.h"
 #include "panel_time.h"
+#include "wifi_registry.h"
 #ifdef ESP_PLATFORM
 #include "esp_err.h"
 #else
@@ -18,8 +19,6 @@ typedef int esp_err_t;
 extern "C" {
 #endif
 
-#define PANEL_WIFI_SSID_MAX_LEN 32
-#define PANEL_WIFI_PASSWORD_MAX_LEN 64
 #define PANEL_DEVICE_CREDENTIAL_MAX 8
 #define PANEL_DEVICE_HARDWARE_ID_MAX 32
 #define PANEL_DEVICE_USERNAME_MAX 63
@@ -29,11 +28,6 @@ extern "C" {
 #define PANEL_DEVICE_FIRMWARE_MAX 23
 #define PANEL_DASHBOARD_SELECTION_MAX 9
 #define PANEL_DASHBOARD_PROFILE_MAX 4
-
-typedef struct {
-    char ssid[PANEL_WIFI_SSID_MAX_LEN + 1];
-    char password[PANEL_WIFI_PASSWORD_MAX_LEN + 1];
-} panel_wifi_credentials_t;
 
 typedef struct {
     char hardware_id[PANEL_DEVICE_HARDWARE_ID_MAX + 1];
@@ -160,9 +154,9 @@ size_t panel_saved_device_views(
     panel_saved_device_view_t *views, size_t capacity);
 
 esp_err_t panel_storage_init(void);
-esp_err_t panel_storage_load_wifi(panel_wifi_credentials_t *credentials,
-                                  bool *found);
-esp_err_t panel_storage_save_wifi(const panel_wifi_credentials_t *credentials);
+esp_err_t panel_storage_load_wifi_networks(panel_wifi_registry_t *registry);
+esp_err_t panel_storage_save_wifi_networks(
+    const panel_wifi_registry_t *registry);
 esp_err_t panel_storage_clear_wifi(void);
 esp_err_t panel_storage_load_color_scheme(panel_color_scheme_t *scheme,
                                           bool *found);

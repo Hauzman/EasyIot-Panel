@@ -20,6 +20,18 @@ set_target_properties(wifi_policy_test PROPERTIES
 
 add_test(NAME wifi_policy COMMAND wifi_policy_test)
 
+add_executable(wifi_registry_test
+    test_wifi_registry.cpp
+    ../../components/panel_storage/wifi_registry.c)
+target_include_directories(wifi_registry_test PRIVATE
+    ../../components/panel_storage/include)
+target_compile_options(wifi_registry_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(wifi_registry_test PROPERTIES
+    C_STANDARD 11
+    CXX_STANDARD 17)
+add_test(NAME wifi_registry COMMAND wifi_registry_test)
+
 add_executable(panel_portal_form_test
     test_panel_portal_form.cpp
     ../../components/panel_portal/panel_portal_form.c)

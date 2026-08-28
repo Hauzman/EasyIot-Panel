@@ -1,7 +1,7 @@
 # EasyIot-Panel To Do
 
 - Owner: Alexandru Hauzman
-- Updated: 2026-08-27
+- Updated: 2026-08-28
 - Current checkpoint: v0.3.2
 
 ## Working rules
@@ -119,6 +119,18 @@
 
 ## Recovery and hardware gates (P1)
 
+- [ ] Repeat dashboard/profile save, board removal, timezone/theme/display save,
+  and Diagnostics inspection after raising the internal persistence and UI-event
+  task stacks.
+  Physical evidence on the prior D1Pro image showed only 24 bytes of lifetime
+  `storage` headroom, then only 244 bytes for `ui` after the storage correction.
+  The next image exposed `session` at 292 bytes. The corrected candidate uses
+  7168, 6144, and 8192 bytes respectively and logs all safe task-name/headroom
+  measurements when the floor is violated. Display, timezone, and dashboard-order
+  saves now leave the lowest measured task at `wifi 1104 B`, passing the 1024-byte
+  floor for that workload. Keep open for saved-board removal and the separate
+  access-point off/on recovery path; 1104 bytes is not generous Wi-Fi margin.
+
 1. [ ] Validate corrected wrong-Wi-Fi-password behavior on D1Pro. The software
    now provides separate method, Scan/select, Manual credential, and interruptible
    Connecting/Change-network screens. Authentication or connection failure returns
@@ -138,7 +150,14 @@
    connected. The corrected policy now requires bounded consecutive failures.
    Two controlled D1Pro restarts did not start the portal, including one that
    reproduced `Association refused temporarily`; confirm final online recovery,
-   then repeat the same gate on D1L before closing this item.
+   then repeat the same gate on D1L before closing this item. Moving the panel
+   between home and office exposed that schema 1 retained only the last successful
+   network, so adding home necessarily overwrote office. The current schema-2
+   candidate keeps four bounded credentials, reads schema 1 without destructive
+   migration, chooses the strongest visible saved network at boot, and removes
+   only the active network when Forget is confirmed. Host tests and the firmware
+   build pass. Hardware must add office once, retain home, cold-boot successfully
+   on each LAN, and prove that a failed new password is not persisted.
 2. [ ] Turn the access point off and on; verify visible backoff and recovery without
    rebooting the panel.
 3. [x] Unplug/reboot the EasyIot device; verify offline/reconnecting/stale states and
@@ -247,7 +266,13 @@
    blocks after restore and after a long idle before accepting the current limit.
    Diagnostics now exposes both internal-memory measurements and `active/8`
    session usage without logging device identities; its final 480x480 layout and
-   the soak measurements remain hardware gates.
+   the soak measurements remain hardware gates. The current candidate moves only
+   bounded, zero-initialized, normal-task scratch state into the panels' required
+   PSRAM and adds a build-time memory budget check. Static shared D/IRAM margin
+   increased from 124,641 to 192,729 bytes; the first D1Pro boot improved internal
+   free RAM after session initialization from roughly 46 KiB to 114 KiB. Do not
+   close this item until the restored dashboard, controls, D1Pro sensors, eight
+   concurrent sessions, and a long idle are physically accepted.
 
 ## Selectable dashboard (P2)
 

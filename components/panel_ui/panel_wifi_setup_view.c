@@ -112,7 +112,7 @@ void panel_wifi_setup_view_create_methods(
            PANEL_COLOR_BRAND, scan_callback);
     button(screen, LV_SYMBOL_EDIT "  ENTER MANUALLY", 194,
            PANEL_COLOR_INFO, manual_callback);
-    handles->forget = button(screen, LV_SYMBOL_TRASH "  FORGET SAVED NETWORK",
+    handles->forget = button(screen, LV_SYMBOL_TRASH "  FORGET THIS NETWORK",
                              262, PANEL_COLOR_ERROR, forget_callback);
     handles->status = status(screen,
         "Saved credentials reconnect automatically after startup", 338);

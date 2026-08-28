@@ -51,7 +51,7 @@ begin()
     printf 'Runtime     Local LAN · mDNS · HTTP Digest · SSE\n'
     printf 'Features    Manual endpoint · saved devices · truthful control\n'
     printf 'Capacity    8 device sessions · 9 controls per Wi-Fi profile\n'
-    printf 'Storage     Wi-Fi · device login · 4 dashboard profiles\n'
+    printf 'Storage     4 Wi-Fi networks · device login · 4 dashboard profiles\n'
     printf 'Provision   Touchscreen · temporary WPA2 phone portal\n'
     printf 'Clock       Optional NTP · persisted timezone\n'
     printf 'Display     Top button · persisted idle off\n'

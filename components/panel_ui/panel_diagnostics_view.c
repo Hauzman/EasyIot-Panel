@@ -120,11 +120,15 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
                   : PANEL_COLOR_WARNING;
     add_value(wifi, FIRST_VALUE_Y, "Current state",
               panel_ui_wifi_state_text(diagnostics->wifi_state), wifi_color);
-    snprintf(value, sizeof(value), "%lu",
+    snprintf(value, sizeof(value), "%u/%u saved | %lu retry",
+             (unsigned)diagnostics->wifi_saved_network_count,
+             PANEL_WIFI_CREDENTIAL_MAX,
              (unsigned long)diagnostics->wifi_reconnect_count);
-    add_value(wifi, FIRST_VALUE_Y + VALUE_ROW_HEIGHT, "Reconnects", value,
+    add_value(wifi, FIRST_VALUE_Y + VALUE_ROW_HEIGHT, "Networks", value,
               diagnostics->wifi_reconnect_count ? PANEL_COLOR_WARNING
-                                                : PANEL_COLOR_MUTED);
+                  : diagnostics->wifi_saved_network_count
+                      ? PANEL_COLOR_HEALTHY
+                      : PANEL_COLOR_MUTED);
     add_value(wifi, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2), "Last issue",
               panel_ui_wifi_issue_text(diagnostics->wifi_last_issue),
               diagnostics->wifi_last_issue == PANEL_WIFI_ISSUE_NONE

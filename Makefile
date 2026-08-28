@@ -15,7 +15,7 @@ PORT_SELECT := tools/select_panel_port.py
 PORT_GUARD := tools/panel_port_guard.py
 SELECTED_FLASH_BAUD ?= 115200
 
-.PHONY: help setup setup-python configure reconfigure build build-firmware test source-check metadata check size menuconfig \
+.PHONY: help setup setup-python configure reconfigure build build-firmware memory-check test source-check metadata check size menuconfig \
 	flash-panel monitor-panel flash-monitor-panel \
 	flash-d1pro flash-d1l monitor-d1pro monitor-d1l \
 	flash-monitor-d1pro flash-monitor-d1l export-test export-candidate \
@@ -27,6 +27,7 @@ help:
 	@echo "  make setup-python          Install the native ESP-IDF Python environment"
 	@echo "  make configure             Select the ESP32-S3 target"
 	@echo "  make build                 Build and refresh normal firmware export"
+	@echo "  make memory-check          Enforce internal-RAM and PSRAM BSS budgets"
 	@echo "  make test                  Run all host tests"
 	@echo "  make source-check          Run fast source/security checks"
 	@echo "  make metadata              Validate milestone version consistency"
@@ -82,7 +83,14 @@ build-firmware: check-idf
 	@$(STATUS) begin BUILD "D1L / D1Pro application image"
 	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
 		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) build
+	@$(MAKE) --no-print-directory memory-check
 	@$(STATUS) firmware build/easyiot_panel.bin
+
+memory-check: check-idf
+	@$(STATUS) begin CHECK "Static internal-RAM and PSRAM BSS budgets"
+	@"$(IDF_PYTHON_ENV_PATH)/bin/python" tools/check_memory_budget.py \
+		build/easyiot_panel.map
+	@$(STATUS) success "Firmware memory budgets passed"
 
 test: check-idf
 	@$(STATUS) begin TEST "Bounded host protocol and state suites"

@@ -37,6 +37,7 @@ typedef struct {
     panel_wifi_state_t state;
     uint32_t reconnect_count;
     panel_wifi_issue_t last_issue;
+    uint8_t saved_network_count;
 } panel_wifi_diagnostics_t;
 
 esp_err_t panel_wifi_init(void);

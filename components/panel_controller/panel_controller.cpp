@@ -2,6 +2,7 @@
 
 #include "esp_err.h"
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -359,9 +360,9 @@ void restore_saved_dashboard_sessions()
     // several kilobytes together. This function runs only in ui_event_task, so
     // static scratch ownership prevents a Wi-Fi-online event from exhausting
     // that task's 4 KiB stack.
-    static panel_device_registry_t devices;
-    static panel_dashboard_registry_t dashboard;
-    static panel_dashboard_registry_t unassigned;
+    static EXT_RAM_BSS_ATTR panel_device_registry_t devices;
+    static EXT_RAM_BSS_ATTR panel_dashboard_registry_t dashboard;
+    static EXT_RAM_BSS_ATTR panel_dashboard_registry_t unassigned;
     secure_zero(&devices, sizeof(devices));
     std::memset(&dashboard, 0, sizeof(dashboard));
     std::memset(&unassigned, 0, sizeof(unassigned));
@@ -404,7 +405,7 @@ void restore_saved_dashboard_sessions()
 
 void release_saved_sessions()
 {
-    static panel_device_registry_t devices;
+    static EXT_RAM_BSS_ATTR panel_device_registry_t devices;
     secure_zero(&devices, sizeof(devices));
     xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
     devices = s_device_registry;
@@ -432,7 +433,7 @@ void recover_pending_saved_device_removal()
         secure_zero(hardware_id, sizeof(hardware_id));
         return;
     }
-    static panel_device_registry_t updated_devices;
+    static EXT_RAM_BSS_ATTR panel_device_registry_t updated_devices;
     secure_zero(&updated_devices, sizeof(updated_devices));
     bool device_removed = false;
     bool dashboard_removed = false;
@@ -507,7 +508,7 @@ panel_ui_dashboard_save_request_t dashboard_selection_saved(
         feature_count > PANEL_UI_DASHBOARD_CONTROL_MAX ||
         (feature_count > 0 && !features))
         return PANEL_UI_DASHBOARD_SAVE_INVALID;
-    static dashboard_persist_command_t command;
+    static EXT_RAM_BSS_ATTR dashboard_persist_command_t command;
     secure_zero(&command, sizeof(command));
     xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
     command.network_id = s_dashboard_network_id;
@@ -561,7 +562,7 @@ panel_ui_dashboard_save_request_t dashboard_order_saved(
     if (!s_persistence_commands || order_count > PANEL_DASHBOARD_SELECTION_MAX ||
         (order_count > 0 && !order))
         return PANEL_UI_DASHBOARD_SAVE_INVALID;
-    static dashboard_persist_command_t command;
+    static EXT_RAM_BSS_ATTR dashboard_persist_command_t command;
     secure_zero(&command, sizeof(command));
     command.order_only = true;
     xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
@@ -631,8 +632,8 @@ bool dashboard_identity_order_equal(
 
 void apply_saved_device_removal(dashboard_persist_command_t &command)
 {
-    static panel_device_registry_t previous_devices;
-    static panel_device_registry_t updated_devices;
+    static EXT_RAM_BSS_ATTR panel_device_registry_t previous_devices;
+    static EXT_RAM_BSS_ATTR panel_device_registry_t updated_devices;
     secure_zero(&previous_devices, sizeof(previous_devices));
     secure_zero(&updated_devices, sizeof(updated_devices));
     bool device_removed = false;
@@ -712,9 +713,9 @@ void apply_saved_device_removal(dashboard_persist_command_t &command)
 
 void persistence_task(void *)
 {
-    static dashboard_persist_command_t command;
-    static panel_dashboard_registry_t active_at_save;
-    static panel_dashboard_registry_t effective_update;
+    static EXT_RAM_BSS_ATTR dashboard_persist_command_t command;
+    static EXT_RAM_BSS_ATTR panel_dashboard_registry_t active_at_save;
+    static EXT_RAM_BSS_ATTR panel_dashboard_registry_t effective_update;
     for (;;) {
         panel_color_scheme_t scheme = PANEL_COLOR_SCHEME_DARK;
         if (xQueueReceive(s_appearance_commands, &scheme, 0) == pdTRUE) {
@@ -908,12 +909,23 @@ void diagnostics_requested(panel_ui_diagnostics_t *diagnostics, void *)
     }
     if (diagnostics->internal_task_count == 0)
         diagnostics->internal_task_min_headroom_bytes = 0;
+    if (diagnostics->internal_task_count &&
+        diagnostics->internal_task_min_headroom_bytes < 1024U) {
+        ESP_LOGW(kTag,
+                 "Measured task stack below 1024-byte safety floor");
+        for (const auto &sample : samples) {
+            if (sample.headroom != UINT32_MAX)
+                ESP_LOGW(kTag, "Task stack headroom: %s=%lu B",
+                         sample.name, (unsigned long)sample.headroom);
+        }
+    }
     diagnostics->active_sessions = easyiot_session_active_count();
     panel_wifi_diagnostics_t wifi{};
     panel_wifi_get_diagnostics(&wifi);
     diagnostics->wifi_state = wifi.state;
     diagnostics->wifi_reconnect_count = wifi.reconnect_count;
     diagnostics->wifi_last_issue = wifi.last_issue;
+    diagnostics->wifi_saved_network_count = wifi.saved_network_count;
     easyiot_session_diagnostics_t local{};
     easyiot_session_get_diagnostics(&local);
     diagnostics->local_reconnect_count = local.reconnect_count;
@@ -953,7 +965,7 @@ void forget_requested(void *)
 void ui_event_task(void *)
 {
     panel_wifi_event_t event{};
-    static panel_dashboard_registry_t active_dashboard;
+    static EXT_RAM_BSS_ATTR panel_dashboard_registry_t active_dashboard;
     bool showing_devices = false;
     bool showing_wifi_setup = false;
     for (;;) {
@@ -1042,7 +1054,7 @@ void discovery_event_task(void *)
 {
     // The queue payload is intentionally bounded but large. This task is the
     // sole consumer, so static ownership avoids a multi-kilobyte stack frame.
-    static easyiot_discovery_event_t event;
+    static EXT_RAM_BSS_ATTR easyiot_discovery_event_t event;
     for (;;) {
         if (!easyiot_discovery_receive(&event, portMAX_DELAY)) {
             continue;
@@ -1062,15 +1074,15 @@ void session_event_task(void *)
     easyiot_session_event_t event;
     // This task is the only consumer. Keep the large bounded config model out
     // of its stack and copy it before taking the LVGL lock.
-    static easyiot_config_t config;
-    static easyiot_feature_t
+    static EXT_RAM_BSS_ATTR easyiot_config_t config;
+    static EXT_RAM_BSS_ATTR easyiot_feature_t
         dashboard_features[PANEL_UI_DASHBOARD_CONTROL_MAX];
-    static easyiot_session_request_t active_request;
-    static panel_device_credentials_t credentials;
-    static panel_device_registry_t refreshed;
-    static panel_dashboard_registry_t dashboard_snapshot;
-    static panel_dashboard_registry_t dashboard_cache_update;
-    static panel_dashboard_registry_t dashboard_active_update;
+    static EXT_RAM_BSS_ATTR easyiot_session_request_t active_request;
+    static EXT_RAM_BSS_ATTR panel_device_credentials_t credentials;
+    static EXT_RAM_BSS_ATTR panel_device_registry_t refreshed;
+    static EXT_RAM_BSS_ATTR panel_dashboard_registry_t dashboard_snapshot;
+    static EXT_RAM_BSS_ATTR panel_dashboard_registry_t dashboard_cache_update;
+    static EXT_RAM_BSS_ATTR panel_dashboard_registry_t dashboard_active_update;
     static int64_t last_endpoint_recovery_scan_us;
     for (;;) {
         if (!easyiot_session_receive(&event, portMAX_DELAY)) continue;
@@ -1466,20 +1478,30 @@ extern "C" void panel_controller_start(void)
     s_startup_minimum_end_us = startup_complete_us + 900000;
     s_startup_connection_deadline_us = startup_complete_us + 15000000;
 
+    // Physical Diagnostics measured only 244 bytes of lifetime headroom after
+    // normal dashboard/settings work. Keep this event bridge internal and give
+    // it a bounded margin for the heaviest LVGL event application path.
     const BaseType_t created =
-        xTaskCreate(ui_event_task, "ui_events", 4096, nullptr, 4,
+        xTaskCreate(ui_event_task, "ui_events", 6144, nullptr, 4,
                     &s_ui_event_task);
     ESP_ERROR_CHECK(created == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
     const BaseType_t discovery_created =
         xTaskCreate(discovery_event_task, "discovery_ui", 6144, nullptr, 4,
                     &s_discovery_event_task);
     ESP_ERROR_CHECK(discovery_created == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
+    // Normal multi-device/settings use measured only 292 bytes free. This task
+    // is a controller/UI bridge and remains internal with a bounded 2 KiB
+    // increase; the runtime internal-heap reserve still stays above 64 KiB.
     const BaseType_t session_created =
-        xTaskCreate(session_event_task, "session_ui", 6144, nullptr, 4,
+        xTaskCreate(session_event_task, "session_ui", 8192, nullptr, 4,
                     &s_session_event_task);
     ESP_ERROR_CHECK(session_created == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
+    // NVS writes may disable the external-memory cache, so this task must keep
+    // an internal stack. Hardware diagnostics measured only 24 bytes of
+    // lifetime headroom at 4096 after dashboard/profile work; retain a real
+    // safety margin instead of risking an intermittent storage-time overflow.
     const BaseType_t persistence_created =
-        xTaskCreate(persistence_task, "panel_storage", 4096, nullptr, 3,
+        xTaskCreate(persistence_task, "panel_storage", 7168, nullptr, 3,
                     &s_persistence_task);
     ESP_ERROR_CHECK(persistence_created == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
     const BaseType_t environment_created =
