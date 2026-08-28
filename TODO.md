@@ -100,7 +100,14 @@
    and the ESP-IDF build pass. Keep open until
    D1Pro hardware confirms `NAME ERROR`, `TIMEOUT`, and `REFUSED` through manual
    endpoints without saving a bogus board, then repeat representative failure
-   behavior on D1L.
+   behavior on D1L. Office D1Pro serial evidence on `v0.3.3+35` captured one
+   board repeatedly returning HTTP 200 with the declared 1960/1961-byte
+   `/config` length but 132-150 embedded NUL bytes already present in two
+   ESP-IDF `HTTP_EVENT_ON_DATA` callbacks, beginning at an event boundary inside
+   `wifiMask`. The panel rejected the body and preserved verified state. Current
+   EasyIot source owns a serialized payload before sending, so determine the
+   affected board firmware and reproduce its raw response before assigning the
+   defect to the panel, ESP-IDF Digest transport, or board server.
 5. [x] Validate mDNS identity against authenticated `chipId`/`hardwareId` before
    trusting or persisting the endpoint.
 
@@ -130,6 +137,12 @@
   saves now leave the lowest measured task at `wifi 1104 B`, passing the 1024-byte
   floor for that workload. Keep open for saved-board removal and the separate
   access-point off/on recovery path; 1104 bytes is not generous Wi-Fi margin.
+  On exact `v0.3.3+35`, full board removal/re-add plus dashboard, theme, timezone,
+  and display saves completed without a low-stack warning. Diagnostics retained
+  about 68/58 KiB internal free/largest heap and reported roughly 22 KiB aggregate
+  measured stack headroom with `env_ui 1180 B` lowest. Saved-board removal is
+  accepted; keep the item open only for the separate AP off/on workload and its
+  narrow 156-byte margin above the current floor.
 
 1. [ ] Validate corrected wrong-Wi-Fi-password behavior on D1Pro. The software
    now provides separate method, Scan/select, Manual credential, and interruptible
@@ -159,9 +172,29 @@
    build pass. Hardware must add office once, retain home, cold-boot successfully
    on each LAN, and prove that a failed new password is not persisted.
 2. [ ] Turn the access point off and on; verify visible backoff and recovery without
-   rebooting the panel.
+   rebooting the panel. A software audit found that a boot-time saved-network
+   scan with no visible match opened setup but scheduled no later scan, so an
+   access point returning afterward could leave the panel stranded. The current
+   candidate keeps bounded saved-network scans running, including after the
+   temporary phone portal expires, and host-tests its one/multiple-network retry
+   decisions. Hardware-test both ordinary live link recovery and the stricter
+   cold boot while the access point is off, followed by access-point return with
+   no second panel restart.
 3. [x] Unplug/reboot the EasyIot device; verify offline/reconnecting/stale states and
-   automatic recovery.
+   automatic recovery. On modified D1Pro `v0.3.3+35`, one board displayed
+   `STREAM ERROR` and rebooting that EasyIot board did not restore its session;
+   recovery required restarting the D1Pro as well. The shared USB disturbance
+   also disconnected/rebooted the D1Pro during the attempted observation, so the
+   original stream failure category was not captured. Reproduce with independent
+   board power and serial monitoring before closing this gate. A source audit
+   found a separate concrete restoration defect: malformed boot-time `/config`
+   was labeled `STREAM ERROR`, installed no active session, and same-IP mDNS
+   reconciliation then refused to requeue it. The current candidate distinguishes
+   `CONFIG ERROR`, retries only transient automatic-restore failures with capped
+   5/10/20/30-second backoff, and requeues any discovered saved board that has no
+   active session. D1Pro hardware then restored the complete dashboard and the
+   affected EasyIot board without another panel restart. Authentication/identity
+   failures remain terminal by tested policy rather than retrying continuously.
 4. [x] Physically change the actuator outside the panel and verify the panel follows
    the actual SSE/config state.
 5. [ ] Repeat display/touch/Wi-Fi gates on D1L before claiming both-model support.

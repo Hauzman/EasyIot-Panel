@@ -38,6 +38,7 @@ typedef enum {
     EASYIOT_SESSION_CONNECTION_REFUSED,
     EASYIOT_SESSION_HTTP_ERROR,
     EASYIOT_SESSION_RESPONSE_TOO_LARGE,
+    EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR,
     EASYIOT_SESSION_PROTOCOL_ERROR,
     EASYIOT_SESSION_UNSUPPORTED_FEATURES,
     EASYIOT_SESSION_IDENTITY_MISMATCH,
@@ -95,6 +96,7 @@ typedef struct {
     char username[EASYIOT_SESSION_USERNAME_MAX + 1];
     char password[EASYIOT_SESSION_PASSWORD_MAX + 1];
     bool automatic_restore;
+    uint8_t automatic_restore_attempt;
 } easyiot_session_request_t;
 
 typedef struct {
@@ -143,6 +145,9 @@ bool easyiot_session_reachability_confirmed(
     easyiot_session_refresh_health_t *health);
 bool easyiot_session_protocol_retry_allowed(easyiot_session_state_t state,
                                             uint8_t attempt);
+bool easyiot_session_automatic_restore_retry_allowed(
+    easyiot_session_state_t state);
+uint32_t easyiot_session_automatic_restore_retry_delay_ms(uint8_t attempt);
 bool easyiot_session_http_busy_retry_allowed(uint8_t attempt);
 uint32_t easyiot_session_http_busy_retry_delay_ms(void);
 easyiot_session_issue_t easyiot_session_issue_for_state(

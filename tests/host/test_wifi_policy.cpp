@@ -51,6 +51,17 @@ int main()
         }
     }
 
+    assert(!wifi_policy_retry_should_scan_saved(false, 0, 0));
+    assert(!wifi_policy_retry_should_scan_saved(true, 0, UINT32_MAX));
+    assert(wifi_policy_retry_should_scan_saved(false, 1, 0));
+    assert(wifi_policy_retry_should_scan_saved(false, 4, UINT32_MAX));
+    assert(!wifi_policy_retry_should_scan_saved(true, 1, 0));
+    assert(!wifi_policy_retry_should_scan_saved(true, 1, UINT32_MAX));
+    assert(!wifi_policy_retry_should_scan_saved(true, 2, 0));
+    assert(!wifi_policy_retry_should_scan_saved(true, 4, 1));
+    assert(wifi_policy_retry_should_scan_saved(true, 2, 2));
+    assert(wifi_policy_retry_should_scan_saved(true, 4, UINT32_MAX));
+
     assert(wifi_policy_network_id(nullptr) == 0);
     assert(wifi_policy_network_id("") == 0);
     const uint64_t office = wifi_policy_network_id("office-network");

@@ -367,6 +367,7 @@ static void render_dashboard_control_state(dashboard_control_t *control)
         state == EASYIOT_SESSION_CAPACITY_REACHED ||
         easyiot_session_state_is_unreachable(state) ||
         state == EASYIOT_SESSION_UNSUPPORTED_FEATURES ||
+        state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR ||
         state == EASYIOT_SESSION_PROTOCOL_ERROR;
     const bool reconnecting =
         state == EASYIOT_SESSION_LIVE_CONNECTING ||
@@ -397,6 +398,10 @@ static void render_dashboard_control_state(dashboard_control_t *control)
         } else if (state == EASYIOT_SESSION_UNSUPPORTED_FEATURES) {
             status = "Unsupported";
             color = COLOR_WARNING;
+            show_values = false;
+        } else if (state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR) {
+            status = "Config error";
+            color = COLOR_ERROR;
             show_values = false;
         } else if (state == EASYIOT_SESSION_PROTOCOL_ERROR) {
             status = "Stream error";
@@ -429,6 +434,9 @@ static void render_dashboard_control_state(dashboard_control_t *control)
         } else if (state == EASYIOT_SESSION_UNSUPPORTED_FEATURES) {
             color = COLOR_WARNING;
             action = "Unsupported";
+        } else if (state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR) {
+            color = COLOR_ERROR;
+            action = "Config error";
         } else if (state == EASYIOT_SESSION_PROTOCOL_ERROR) {
             color = COLOR_ERROR;
             action = "Stream error";
@@ -2284,6 +2292,7 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
             event->state == EASYIOT_SESSION_CAPACITY_REACHED ||
             easyiot_session_state_is_unreachable(event->state) ||
             event->state == EASYIOT_SESSION_UNSUPPORTED_FEATURES ||
+            event->state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR ||
             event->state == EASYIOT_SESSION_PROTOCOL_ERROR;
         const bool unblock_device =
             event->state == EASYIOT_SESSION_CONFIG_READY ||
@@ -2312,6 +2321,7 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
         } else if (event->state == EASYIOT_SESSION_CAPACITY_REACHED) {
         } else if (easyiot_session_state_is_unreachable(event->state)) {
         } else if (event->state == EASYIOT_SESSION_UNSUPPORTED_FEATURES) {
+        } else if (event->state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR) {
         } else if (event->state == EASYIOT_SESSION_PROTOCOL_ERROR) {
         } else if (event->state != EASYIOT_SESSION_LIVE_CONNECTING) {
             return;

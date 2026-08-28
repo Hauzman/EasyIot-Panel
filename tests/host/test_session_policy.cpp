@@ -191,7 +191,7 @@ int main()
                 !stream_health.offline_published,
             "a second old failure must not hide a stream that stayed live");
     require(easyiot_session_protocol_retry_allowed(
-                EASYIOT_SESSION_PROTOCOL_ERROR, 0),
+                EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR, 0),
             "the first invalid config response must receive one bounded retry");
     require(easyiot_session_http_busy_retry_allowed(0) &&
                 easyiot_session_http_busy_retry_allowed(
@@ -202,12 +202,37 @@ int main()
     require(easyiot_session_http_busy_retry_delay_ms() == 120,
             "device HTTP busy retry must match the EasyIot WebUI cadence");
     require(!easyiot_session_protocol_retry_allowed(
-                EASYIOT_SESSION_PROTOCOL_ERROR, 1) &&
+                EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR, 1) &&
+                !easyiot_session_protocol_retry_allowed(
+                    EASYIOT_SESSION_PROTOCOL_ERROR, 0) &&
                 !easyiot_session_protocol_retry_allowed(
                     EASYIOT_SESSION_AUTH_FAILED, 0) &&
                 !easyiot_session_protocol_retry_allowed(
                     EASYIOT_SESSION_TIMEOUT, 0),
             "protocol retry must not loop or retry auth and transport failures");
+    require(easyiot_session_automatic_restore_retry_allowed(
+                EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR) &&
+                easyiot_session_automatic_restore_retry_allowed(
+                    EASYIOT_SESSION_TIMEOUT) &&
+                easyiot_session_automatic_restore_retry_allowed(
+                    EASYIOT_SESSION_CONNECTION_REFUSED) &&
+                !easyiot_session_automatic_restore_retry_allowed(
+                    EASYIOT_SESSION_AUTH_FAILED) &&
+                !easyiot_session_automatic_restore_retry_allowed(
+                    EASYIOT_SESSION_IDENTITY_MISMATCH) &&
+                !easyiot_session_automatic_restore_retry_allowed(
+                    EASYIOT_SESSION_UNSUPPORTED_FEATURES),
+            "automatic restore must retry transient failures only");
+    require(easyiot_session_automatic_restore_retry_delay_ms(0) == 5000U &&
+                easyiot_session_automatic_restore_retry_delay_ms(1) ==
+                    10000U &&
+                easyiot_session_automatic_restore_retry_delay_ms(2) ==
+                    20000U &&
+                easyiot_session_automatic_restore_retry_delay_ms(3) ==
+                    30000U &&
+                easyiot_session_automatic_restore_retry_delay_ms(UINT8_MAX) ==
+                    30000U,
+            "automatic restore retry must back off and cap at 30 seconds");
 
     require(easyiot_session_issue_for_state(EASYIOT_SESSION_TIMEOUT) ==
                 EASYIOT_SESSION_ISSUE_TIMEOUT &&

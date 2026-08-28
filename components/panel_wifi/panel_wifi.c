@@ -68,6 +68,7 @@ static uint8_t s_auth_failure_count;
 static panel_wifi_state_t s_state = PANEL_WIFI_UNCONFIGURED;
 static panel_wifi_state_t s_state_before_scan = PANEL_WIFI_UNCONFIGURED;
 static bool s_portal_active;
+static bool s_portal_timed_out;
 static volatile bool s_ignore_portal_scan_done;
 static char s_portal_ssid[PANEL_WIFI_PORTAL_SSID_MAX + 1];
 static char s_portal_code[PANEL_WIFI_PORTAL_CODE_MAX + 1];
@@ -77,11 +78,14 @@ static panel_wifi_diagnostics_t s_diagnostics = {
     .last_issue = PANEL_WIFI_ISSUE_NONE,
 };
 
+static void schedule_reconnect(panel_wifi_issue_t issue);
+
 static void record_issue(panel_wifi_issue_t issue, bool reconnect)
 {
     portENTER_CRITICAL(&s_diagnostics_mux);
     s_diagnostics.last_issue = issue;
-    if (reconnect) ++s_diagnostics.reconnect_count;
+    if (reconnect && s_diagnostics.reconnect_count != UINT32_MAX)
+        ++s_diagnostics.reconnect_count;
     portEXIT_CRITICAL(&s_diagnostics_mux);
 }
 
@@ -372,6 +376,11 @@ static esp_err_t apply_credentials_and_connect(void)
 
 static esp_err_t start_scan(void)
 {
+    // Treat repeated touchscreen requests as one scan. ESP-IDF returns an
+    // error when a second scan is started while the first is active, which
+    // previously made harmless repeated taps look like a failed scan.
+    if (s_state == PANEL_WIFI_SCANNING) return ESP_OK;
+
     const wifi_scan_config_t config = {
         .show_hidden = false,
         .scan_type = WIFI_SCAN_TYPE_ACTIVE,
@@ -432,8 +441,9 @@ static void connect_saved_network(
     s_save_after_connect = false;
     publish_state(PANEL_WIFI_CONNECTING, "Connecting");
     if (apply_credentials_and_connect() != ESP_OK) {
-        record_issue(PANEL_WIFI_ISSUE_CONNECT_START, false);
-        publish_state(PANEL_WIFI_FAILED, "Connection could not start");
+        // Automatic saved-network recovery must survive a transient driver
+        // refusal just as it survives an asynchronous disconnect event.
+        schedule_reconnect(PANEL_WIFI_ISSUE_CONNECT_START);
     }
 }
 
@@ -441,9 +451,12 @@ static void begin_saved_network_selection(void)
 {
     if (s_saved_networks.count == 0) {
         s_selecting_saved_network = false;
-        const esp_err_t portal = start_portal();
-        if (portal != ESP_OK)
-            record_issue(PANEL_WIFI_ISSUE_SETUP_PORTAL, false);
+        esp_err_t portal = ESP_ERR_INVALID_STATE;
+        if (!s_portal_timed_out) {
+            portal = start_portal();
+            if (portal != ESP_OK)
+                record_issue(PANEL_WIFI_ISSUE_SETUP_PORTAL, false);
+        }
         publish_state(PANEL_WIFI_UNCONFIGURED,
                       portal == ESP_OK
                           ? "Touchscreen or phone setup available"
@@ -501,19 +514,38 @@ static void collect_scan_results(void)
 
         s_has_credentials = false;
         secure_zero(&s_credentials, sizeof(s_credentials));
-        const esp_err_t portal = start_portal();
-        if (portal != ESP_OK)
-            record_issue(PANEL_WIFI_ISSUE_SETUP_PORTAL, false);
-        if (s_rejected_ssid[0] != '\0') {
+        esp_err_t portal = ESP_ERR_INVALID_STATE;
+        if (!s_portal_timed_out) {
+            portal = start_portal();
+            if (portal != ESP_OK)
+                record_issue(PANEL_WIFI_ISSUE_SETUP_PORTAL, false);
+        }
+        const bool authentication_failed = s_rejected_ssid[0] != '\0';
+        if (authentication_failed) {
             if (portal == ESP_OK)
                 panel_portal_set_status(PANEL_PORTAL_AUTH_FAILED);
             publish_state(PANEL_WIFI_AUTH_FAILED,
                           "Saved network authentication failed");
         } else {
-            publish_state(PANEL_WIFI_UNCONFIGURED,
-                          portal == ESP_OK
-                              ? "No saved network is available"
-                              : "Wi-Fi setup required");
+            publish_state(PANEL_WIFI_RECONNECTING,
+                          "No saved network is available");
+        }
+        // Do not strand the panel in setup when an access point is temporarily
+        // absent. Keep retrying bounded scans so it can recover when any saved
+        // network returns, even after the phone portal's safety timeout.
+        record_issue(authentication_failed
+                         ? PANEL_WIFI_ISSUE_AUTHENTICATION
+                         : PANEL_WIFI_ISSUE_LINK_LOST,
+                     true);
+        const uint32_t delay_ms =
+            wifi_policy_backoff_ms(s_reconnect_attempt++, esp_random());
+        (void)esp_timer_stop(s_retry_timer);
+        result = esp_timer_start_once(s_retry_timer, delay_ms * 1000ULL);
+        if (result != ESP_OK) {
+            ESP_LOGE(TAG, "Saved-network scan timer failed: %s",
+                     esp_err_to_name(result));
+            record_issue(PANEL_WIFI_ISSUE_RETRY_SCHEDULING, false);
+            publish_state(PANEL_WIFI_FAILED, "Reconnect scheduling failed");
         }
         return;
     }
@@ -569,6 +601,7 @@ static void schedule_reconnect(panel_wifi_issue_t issue)
 
 static void process_connect_command(const panel_wifi_credentials_t *credentials)
 {
+    s_portal_timed_out = false;
     use_credentials(credentials);
     s_save_after_connect = true;
     secure_zero(s_rejected_ssid, sizeof(s_rejected_ssid));
@@ -660,6 +693,7 @@ static void manager_task(void *context)
             s_reconnect_attempt = 0;
             s_auth_failure_count = 0;
             secure_zero(s_rejected_ssid, sizeof(s_rejected_ssid));
+            s_portal_timed_out = false;
             char address[IP4ADDR_STRLEN_MAX];
             ip4addr_ntoa_r((const ip4_addr_t *)&message.data.ip, address,
                            sizeof(address));
@@ -694,7 +728,9 @@ static void manager_task(void *context)
             break;
 
         case MESSAGE_RETRY:
-            if (s_saved_networks.count > 1 && s_reconnect_attempt >= 2) {
+            if (wifi_policy_retry_should_scan_saved(
+                    s_has_credentials, s_saved_networks.count,
+                    s_reconnect_attempt)) {
                 begin_saved_network_selection();
             } else {
                 publish_state(PANEL_WIFI_CONNECTING, "Connecting");
@@ -720,6 +756,7 @@ static void manager_task(void *context)
             (void)esp_timer_stop(s_retry_timer);
             s_reconnect_attempt = 0;
             s_auth_failure_count = 0;
+            s_portal_timed_out = false;
             secure_zero(s_rejected_ssid, sizeof(s_rejected_ssid));
             panel_wifi_registry_t updated = {0};
             bool removed = false;
@@ -750,6 +787,10 @@ static void manager_task(void *context)
             break;
 
         case MESSAGE_PORTAL_TIMEOUT:
+            // The callback can already be queued when DHCP succeeds and stops
+            // the portal timer. Do not let that stale message replace ONLINE.
+            if (!s_portal_active) break;
+            s_portal_timed_out = true;
             stop_portal();
             publish_state(s_has_credentials ? s_state
                                             : PANEL_WIFI_UNCONFIGURED,

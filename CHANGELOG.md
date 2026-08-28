@@ -8,6 +8,24 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Repaired saved-board restoration after a transient local `/config` failure.
+  Automatic restores now retry only transient busy, transport, HTTP, or malformed
+  configuration results with bounded 5/10/20/30-second backoff; authentication,
+  identity, unsupported-feature, and oversized-response failures remain terminal.
+  Discovery also requeues a saved board when no active session exists even if its
+  IP is unchanged. Malformed `/config` is now shown truthfully as `CONFIG ERROR`,
+  distinct from an actual SSE `STREAM ERROR`.
+
+- Prevented saved-network recovery from stopping after a scan found none of the
+  known access points. The panel now continues bounded background scans, can
+  reconnect when a saved access point returns without another reboot, and does
+  not reopen the temporary phone portal after its ten-minute safety timeout.
+  Repeated touchscreen Scan taps now share the in-flight scan instead of showing
+  a false failure, and a stale queued portal-timeout event cannot replace an
+  already-established ONLINE state. A transient ESP-IDF refusal while starting
+  an automatic saved-network connection now enters the same bounded recovery
+  path instead of leaving the panel on a terminal failure screen.
+
 ## [0.3.3] - 2026-08-28
 
 - Increased the internal NVS persistence-task stack after physical Diagnostics

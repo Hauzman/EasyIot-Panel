@@ -46,6 +46,20 @@ bool wifi_policy_auth_failure_is_terminal(uint16_t disconnect_reason,
     return consecutive_failures >= 2;
 }
 
+bool wifi_policy_retry_should_scan_saved(bool has_active_credentials,
+                                         uint8_t saved_network_count,
+                                         uint32_t reconnect_attempt)
+{
+    if (saved_network_count == 0) return false;
+    // With no active credential, esp_wifi_connect() can only retry an empty or
+    // rejected station configuration. A fresh scan is the only useful action.
+    if (!has_active_credentials) return true;
+    // Give the active network two direct retries before looking for another
+    // saved network. A single-network panel keeps using the driver's bounded
+    // reconnect path and avoids unnecessary active scans during brief outages.
+    return saved_network_count > 1 && reconnect_attempt >= 2;
+}
+
 uint64_t wifi_policy_network_id(const char *ssid)
 {
     if (!ssid || !ssid[0]) return 0;

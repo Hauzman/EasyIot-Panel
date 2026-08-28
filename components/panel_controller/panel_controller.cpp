@@ -198,7 +198,7 @@ bool request_device_session(const easyiot_discovered_device_t *device,
         ESP_LOGE(kTag, "Device authentication request rejected: %s",
                  esp_err_to_name(result));
         easyiot_session_event_t event{};
-        event.state = EASYIOT_SESSION_PROTOCOL_ERROR;
+        event.state = EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR;
         std::strncpy(event.detail, "Authentication request was rejected",
                      sizeof(event.detail) - 1);
         panel_ui_apply_session_event(&event);
@@ -241,7 +241,10 @@ void reconcile_discovered_endpoints(const easyiot_discovery_event_t *event)
             active_found ? active.port : credentials.port,
             discovered_host, device->port);
         secure_zero(&active, sizeof(active));
-        if (!endpoint_matches) {
+        // A failed automatic /config restore has no active session. Requeue it
+        // even when mDNS reports the same endpoint; endpoint equality alone is
+        // not evidence that authentication/configuration succeeded.
+        if (!active_found || !endpoint_matches) {
             const esp_err_t queued = queue_device_session(
                 device, credentials.username, credentials.password, true);
             if (queued != ESP_OK)

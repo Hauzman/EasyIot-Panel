@@ -31,6 +31,7 @@ enum {
     SSE_KEEPALIVE_INTERVAL_SECONDS = 10,
     SSE_KEEPALIVE_PROBE_COUNT = 3,
     METADATA_REFRESH_INTERVAL_MS = 15000,
+    RESTORE_RETRY_POLL_INTERVAL_MS = 1000,
     CONFIG_BUSY_RETRY_WINDOW_MS = 2000,
 };
 
@@ -80,6 +81,11 @@ typedef struct {
     bool active;
 } session_slot_t;
 typedef struct {
+    easyiot_session_request_t request;
+    int64_t due_us;
+    bool active;
+} restore_retry_t;
+typedef struct {
     easyiot_sse_parser_t parser;
     uint32_t generation;
     uint8_t slot_index;
@@ -92,10 +98,102 @@ static const char *TAG = "easyiot_session";
 static QueueHandle_t s_commands, s_events;
 static SemaphoreHandle_t s_slots_mutex;
 static session_slot_t *s_slots;
+static restore_retry_t *s_restore_retries;
 static char *s_response_data;
 static easyiot_config_t s_parsed_config;
 static portMUX_TYPE s_diagnostics_mux = portMUX_INITIALIZER_UNLOCKED;
 static easyiot_session_diagnostics_t s_diagnostics;
+static void secure_zero(void *memory, size_t length);
+
+static bool restore_request_matches(const easyiot_session_request_t *left,
+                                    const easyiot_session_request_t *right)
+{
+    if (left->advertised_hardware_id[0] &&
+        right->advertised_hardware_id[0])
+        return strcmp(left->advertised_hardware_id,
+                      right->advertised_hardware_id) == 0;
+    return easyiot_session_endpoint_matches(left->host, left->port,
+                                            right->host, right->port);
+}
+
+static void clear_restore_retry_locked(
+    const easyiot_session_request_t *request)
+{
+    for (size_t index = 0; index < EASYIOT_SESSION_ACTIVE_MAX; ++index) {
+        restore_retry_t *retry = &s_restore_retries[index];
+        if (!retry->active || !restore_request_matches(&retry->request,
+                                                       request))
+            continue;
+        secure_zero(&retry->request, sizeof(retry->request));
+        retry->due_us = 0;
+        retry->active = false;
+    }
+}
+
+static void clear_restore_retry(const easyiot_session_request_t *request)
+{
+    if (!request || !s_slots_mutex || !s_restore_retries) return;
+    xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+    clear_restore_retry_locked(request);
+    xSemaphoreGive(s_slots_mutex);
+}
+
+static void schedule_restore_retry(const easyiot_session_request_t *request)
+{
+    if (!request || !request->automatic_restore || !s_slots_mutex ||
+        !s_restore_retries)
+        return;
+    xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+    int available = -1;
+    for (size_t index = 0; index < EASYIOT_SESSION_ACTIVE_MAX; ++index) {
+        if (s_restore_retries[index].active &&
+            restore_request_matches(&s_restore_retries[index].request,
+                                    request)) {
+            available = (int)index;
+            break;
+        }
+        if (available < 0 && !s_restore_retries[index].active)
+            available = (int)index;
+    }
+    if (available >= 0) {
+        restore_retry_t *retry = &s_restore_retries[available];
+        secure_zero(&retry->request, sizeof(retry->request));
+        retry->request = *request;
+        const uint32_t delay_ms =
+            easyiot_session_automatic_restore_retry_delay_ms(
+                request->automatic_restore_attempt);
+        if (retry->request.automatic_restore_attempt < UINT8_MAX)
+            ++retry->request.automatic_restore_attempt;
+        retry->due_us = esp_timer_get_time() + (int64_t)delay_ms * 1000;
+        retry->active = true;
+        ESP_LOGW(TAG, "Automatic device restore retry %u scheduled in %u ms",
+                 (unsigned)retry->request.automatic_restore_attempt,
+                 (unsigned)delay_ms);
+    } else {
+        ESP_LOGW(TAG, "Automatic device restore retry capacity reached");
+    }
+    xSemaphoreGive(s_slots_mutex);
+}
+
+static bool take_due_restore_retry(easyiot_session_request_t *request)
+{
+    if (!request || !s_slots_mutex || !s_restore_retries) return false;
+    bool found = false;
+    const int64_t now = esp_timer_get_time();
+    xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+    for (size_t index = 0; index < EASYIOT_SESSION_ACTIVE_MAX; ++index) {
+        restore_retry_t *retry = &s_restore_retries[index];
+        if (!retry->active || retry->due_us > now) continue;
+        *request = retry->request;
+        secure_zero(&retry->request, sizeof(retry->request));
+        retry->due_us = 0;
+        retry->active = false;
+        found = true;
+        break;
+    }
+    xSemaphoreGive(s_slots_mutex);
+    return found;
+}
 
 static void log_memory(const char *stage)
 {
@@ -765,26 +863,26 @@ static easyiot_session_state_t fetch_config_once(
         log_invalid_config_shape(&response, status,
                                  EASYIOT_PARSE_MALFORMED_JSON);
         *detail = "Device configuration is invalid";
-        return EASYIOT_SESSION_PROTOCOL_ERROR;
+        return EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR;
     }
     const easyiot_config_payload_kind_t payload_kind =
         easyiot_config_payload_kind(response.data, config_length);
     if (payload_kind == EASYIOT_CONFIG_PAYLOAD_EMPTY) {
         ESP_LOGW(TAG, "Local config rejected: empty response");
         *detail = "Device returned an empty configuration";
-        return EASYIOT_SESSION_PROTOCOL_ERROR;
+        return EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR;
     }
     if (payload_kind == EASYIOT_CONFIG_PAYLOAD_OTHER) {
         ESP_LOGW(TAG, "Local config rejected: non-JSON response");
         *detail = "Device returned a non-JSON configuration";
-        return EASYIOT_SESSION_PROTOCOL_ERROR;
+        return EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR;
     }
     easyiot_parse_result_t parsed =
         easyiot_parse_config(response.data, config_length, output);
     if (parsed != EASYIOT_PARSE_OK) {
         log_invalid_config_shape(&response, status, parsed);
         *detail = "Device configuration is invalid";
-        return EASYIOT_SESSION_PROTOCOL_ERROR;
+        return EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR;
     }
     if (normalized == EASYIOT_CONFIG_NORMALIZE_REMOVED_SEPARATOR_NUL)
         ESP_LOGW(TAG,
@@ -822,9 +920,15 @@ static void process_config(easyiot_session_request_t *request)
     easyiot_session_state_t state =
         fetch_config(request, &s_parsed_config, &detail, true);
     if (state != EASYIOT_SESSION_CONFIG_READY) {
+        if (request->automatic_restore &&
+            easyiot_session_automatic_restore_retry_allowed(state))
+            schedule_restore_retry(request);
+        else
+            clear_restore_retry(request);
         publish_config(request, request->advertised_hardware_id, state, detail);
         return;
     }
+    clear_restore_retry(request);
     size_t controls = 0;
     for (size_t i = 0; i < s_parsed_config.feature_count; ++i)
         if (s_parsed_config.features[i].milestone_binary_control) ++controls;
@@ -1087,8 +1191,25 @@ static void metadata_refresh_task(void *context)
 {
     (void)context;
     size_t cursor = 0;
+    TickType_t last_metadata_refresh = xTaskGetTickCount();
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(METADATA_REFRESH_INTERVAL_MS));
+        vTaskDelay(pdMS_TO_TICKS(RESTORE_RETRY_POLL_INTERVAL_MS));
+        easyiot_session_request_t retry = {0};
+        if (take_due_restore_retry(&retry)) {
+            session_command_t command = {.type = COMMAND_LOAD_CONFIG};
+            command.data.config = retry;
+            if (xQueueSend(s_commands, &command, 0) != pdTRUE) {
+                ESP_LOGW(TAG, "Automatic restore queue is full");
+                schedule_restore_retry(&retry);
+            }
+            secure_zero(&command, sizeof(command));
+            secure_zero(&retry, sizeof(retry));
+        }
+        const TickType_t now = xTaskGetTickCount();
+        if ((now - last_metadata_refresh) <
+            pdMS_TO_TICKS(METADATA_REFRESH_INTERVAL_MS))
+            continue;
+        last_metadata_refresh = now;
         char id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1] = {0};
         if (!copy_next_active_id(&cursor, id, sizeof(id))) continue;
         session_command_t command = {.type = COMMAND_REFRESH_METADATA};
@@ -1174,7 +1295,8 @@ static void sse_task(void *context)
 
 esp_err_t easyiot_session_init(void)
 {
-    if (s_commands || s_events || s_slots_mutex || s_slots || s_response_data)
+    if (s_commands || s_events || s_slots_mutex || s_slots ||
+        s_restore_retries || s_response_data)
         return ESP_ERR_INVALID_STATE;
     log_memory("before session init");
     s_commands = xQueueCreate(COMMAND_QUEUE_LENGTH, sizeof(session_command_t));
@@ -1186,13 +1308,20 @@ esp_err_t easyiot_session_init(void)
     if (!s_slots)
         s_slots = heap_caps_calloc(EASYIOT_SESSION_ACTIVE_MAX,
                                    sizeof(session_slot_t), MALLOC_CAP_8BIT);
+    s_restore_retries = heap_caps_calloc(EASYIOT_SESSION_ACTIVE_MAX,
+                                         sizeof(restore_retry_t),
+                                         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_restore_retries)
+        s_restore_retries = heap_caps_calloc(EASYIOT_SESSION_ACTIVE_MAX,
+                                             sizeof(restore_retry_t),
+                                             MALLOC_CAP_8BIT);
     s_response_data = heap_caps_calloc(1, EASYIOT_CONFIG_MAX_BYTES + 1,
                                        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_response_data)
         s_response_data = heap_caps_calloc(1, EASYIOT_CONFIG_MAX_BYTES + 1,
                                            MALLOC_CAP_8BIT);
     ESP_RETURN_ON_FALSE(s_commands && s_events && s_slots_mutex && s_slots &&
-                            s_response_data,
+                            s_restore_retries && s_response_data,
                         ESP_ERR_NO_MEM, TAG, "Creating session resources failed");
     ESP_RETURN_ON_FALSE(create_session_task(
                             session_task, "easyiot_http", SESSION_TASK_STACK,
@@ -1292,6 +1421,12 @@ esp_err_t easyiot_session_release(const char *hardware_id)
             EASYIOT_SESSION_HARDWARE_ID_MAX)
         return ESP_ERR_INVALID_ARG;
     if (!s_slots_mutex) return ESP_ERR_INVALID_STATE;
+
+    easyiot_session_request_t retry_key = {0};
+    strlcpy(retry_key.advertised_hardware_id, hardware_id,
+            sizeof(retry_key.advertised_hardware_id));
+    clear_restore_retry(&retry_key);
+    secure_zero(&retry_key, sizeof(retry_key));
 
     TaskHandle_t sse_task = NULL;
     xSemaphoreTake(s_slots_mutex, portMAX_DELAY);

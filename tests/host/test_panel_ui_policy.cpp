@@ -91,6 +91,15 @@ int main()
     require(std::strcmp(unsupported.text, "UNSUPPORTED") == 0 &&
                 unsupported.role == PANEL_STATUS_WARNING,
             "valid boards without supported features need their own status");
+    const panel_session_status_t config_error =
+        panel_ui_session_status(EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR);
+    const panel_session_status_t stream_error =
+        panel_ui_session_status(EASYIOT_SESSION_PROTOCOL_ERROR);
+    require(std::strcmp(config_error.text, "CONFIG ERROR") == 0 &&
+                std::strcmp(stream_error.text, "STREAM ERROR") == 0 &&
+                config_error.role == PANEL_STATUS_ERROR &&
+                stream_error.role == PANEL_STATUS_ERROR,
+            "config parsing and live-stream failures must remain distinct");
     require(std::strcmp(panel_ui_wifi_state_text(PANEL_WIFI_ONLINE),
                         "ONLINE") == 0,
             "online Wi-Fi diagnostics must be explicit");

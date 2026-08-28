@@ -57,6 +57,8 @@ panel_session_status_t panel_ui_session_status(easyiot_session_state_t state)
         return (panel_session_status_t){"WRONG DEVICE", PANEL_STATUS_ERROR};
     case EASYIOT_SESSION_UNSUPPORTED_FEATURES:
         return (panel_session_status_t){"UNSUPPORTED", PANEL_STATUS_WARNING};
+    case EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR:
+        return (panel_session_status_t){"CONFIG ERROR", PANEL_STATUS_ERROR};
     case EASYIOT_SESSION_PROTOCOL_ERROR:
     default:
         return (panel_session_status_t){"STREAM ERROR", PANEL_STATUS_ERROR};

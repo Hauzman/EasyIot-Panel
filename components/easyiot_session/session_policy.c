@@ -146,7 +146,28 @@ bool easyiot_session_reachability_confirmed(
 bool easyiot_session_protocol_retry_allowed(easyiot_session_state_t state,
                                             uint8_t attempt)
 {
-    return state == EASYIOT_SESSION_PROTOCOL_ERROR && attempt == 0;
+    return state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR && attempt == 0;
+}
+
+bool easyiot_session_automatic_restore_retry_allowed(
+    easyiot_session_state_t state)
+{
+    return state == EASYIOT_SESSION_BUSY ||
+           state == EASYIOT_SESSION_OFFLINE ||
+           state == EASYIOT_SESSION_TIMEOUT ||
+           state == EASYIOT_SESSION_NAME_RESOLUTION_FAILED ||
+           state == EASYIOT_SESSION_CONNECTION_REFUSED ||
+           state == EASYIOT_SESSION_HTTP_ERROR ||
+           state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR;
+}
+
+uint32_t easyiot_session_automatic_restore_retry_delay_ms(uint8_t attempt)
+{
+    static const uint32_t delays[] = {5000U, 10000U, 20000U, 30000U};
+    const size_t index = attempt < (sizeof(delays) / sizeof(delays[0]))
+                             ? attempt
+                             : (sizeof(delays) / sizeof(delays[0])) - 1U;
+    return delays[index];
 }
 
 bool easyiot_session_http_busy_retry_allowed(uint8_t attempt)
@@ -181,6 +202,7 @@ easyiot_session_issue_t easyiot_session_issue_for_state(
         return EASYIOT_SESSION_ISSUE_HTTP;
     case EASYIOT_SESSION_RESPONSE_TOO_LARGE:
         return EASYIOT_SESSION_ISSUE_RESPONSE;
+    case EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR:
     case EASYIOT_SESSION_PROTOCOL_ERROR:
         return EASYIOT_SESSION_ISSUE_PROTOCOL;
     case EASYIOT_SESSION_UNSUPPORTED_FEATURES:
