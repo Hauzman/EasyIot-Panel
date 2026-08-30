@@ -1,7 +1,7 @@
 # EasyIot-Panel To Do
 
 - Owner: Alexandru Hauzman
-- Updated: 2026-08-28
+- Updated: 2026-08-30
 - Current checkpoint: v0.3.3
 
 ## Working rules
@@ -143,6 +143,13 @@
   measured stack headroom with `env_ui 1180 B` lowest. Saved-board removal is
   accepted; keep the item open only for the separate AP off/on workload and its
   narrow 156-byte margin above the current floor.
+  A later home-network cold boot exposed that the saved-network scan/selection
+  path was deeper than the office direct-reconnect path and overflowed the
+  Wi-Fi manager's 6144-byte stack. Serial captured the exact `panel_wifi` stack
+  overflow. The task now has 8192 bytes; exact `v0.3.3+36` completed a controlled
+  home restart, reused the saved credential, obtained DHCP, and remained stable.
+  Recheck the Diagnostics minimum after normal home-dashboard use; the explicit
+  AP off/on gate remains open.
 
 1. [ ] Validate corrected wrong-Wi-Fi-password behavior on D1Pro. The software
    now provides separate method, Scan/select, Manual credential, and interruptible

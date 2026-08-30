@@ -19,7 +19,12 @@
 enum {
     MANAGER_QUEUE_LENGTH = 16,
     EVENT_QUEUE_LENGTH = 6,
-    MANAGER_TASK_STACK = 6144,
+    // Saved-network startup can scan several visible APs before selecting the
+    // strongest known network.  That path is deeper than the direct reconnect
+    // path and overflowed the former 6 KiB stack on a real home-network boot.
+    // Keep this task internal (Wi-Fi APIs may run while flash/cache state is
+    // constrained) and provide a measured safety margin for both paths.
+    MANAGER_TASK_STACK = 8192,
     PORTAL_TIMEOUT_MINUTES = 10,
 };
 

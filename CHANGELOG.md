@@ -8,6 +8,14 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Prevented a home-network cold-boot restart loop caused by the saved-network
+  scan/selection path overflowing the Wi-Fi manager's former 6 KiB internal
+  stack. The task now has an 8 KiB measured safety margin and remains in internal
+  RAM. The corrected D1Pro image reused the newly saved home credential after a
+  controlled restart, obtained DHCP, restored normal operation, and remained
+  stable without another stack overflow; NVS was preserved and RP2040 was
+  untouched.
+
 - Repaired saved-board restoration after a transient local `/config` failure.
   Automatic restores now retry only transient busy, transport, HTTP, or malformed
   configuration results with bounded 5/10/20/30-second backoff; authentication,
