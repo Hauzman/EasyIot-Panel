@@ -8,6 +8,16 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Simplified the VS Code workspace to one supported firmware workflow. The
+  visible toolbar now contains only Build, selectable-port Flash, Flash +
+  Monitor, and Monitor actions backed by the guarded Make targets. Conflicting
+  desktop CMake Run/Debug controls and the ESP-IDF extension status controls are
+  disabled for this workspace, preventing host execution of the ESP32 ELF and
+  broken extension-side port detection. Fixed D1L/D1Pro port tasks and separate
+  export buttons were removed from the task list; advanced Make targets remain
+  available in a terminal. The source checker now rejects missing button targets,
+  fixed USB paths, RP2040 ports, or re-enabled conflicting controls.
+
 - Kept periodic board-metadata refreshes from presenting EasyIot's transient
   HTTP 409 feature-access lease as a persistent panel problem. Background BUSY
   responses now defer silently to the next bounded round-robin pass and do not

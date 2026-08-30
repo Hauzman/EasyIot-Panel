@@ -669,6 +669,11 @@
    `make export-candidate` requires a clean tree. Both create dated app-only and
    full ESP32-S3 images with verified SHA-256 metadata in Git-ignored owned
    directories; the RP2040 and panel NVS are explicitly excluded.
+15. [x] Reduce VS Code to the supported guarded workflow: one default normal
+   Build task and visible selectable-port Flash, Flash + Monitor, and Monitor
+   buttons. Disable the conflicting desktop CMake and ESP-IDF extension controls
+   in this workspace, retain advanced commands as terminal Make targets, and
+   enforce the button/port safety rules through `make source-check`.
 
 ## Optional OnOfre account integration (P3 / blocked)
 

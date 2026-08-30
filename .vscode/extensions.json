@@ -1,6 +1,8 @@
 {
   "recommendations": [
-    "espressif.esp-idf-extension",
     "spencerwmiles.vscode-task-buttons"
+  ],
+  "unwantedRecommendations": [
+    "espressif.esp-idf-extension"
   ]
 }

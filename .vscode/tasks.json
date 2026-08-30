@@ -6,7 +6,13 @@
       "type": "shell",
       "command": "make build",
       "group": { "kind": "build", "isDefault": true },
-      "problemMatcher": ["$gcc"]
+      "problemMatcher": ["$gcc"],
+      "presentation": {
+        "reveal": "always",
+        "focus": false,
+        "panel": "dedicated",
+        "clear": true
+      }
     },
     {
       "label": "EasyIot Panel: Test",
@@ -16,88 +22,48 @@
       "problemMatcher": ["$gcc"]
     },
     {
-      "label": "EasyIot Panel: Validate Metadata",
-      "type": "shell",
-      "command": "make metadata",
-      "problemMatcher": []
-    },
-    {
-      "label": "EasyIot Panel: Check",
+      "label": "EasyIot Panel: Full Check",
       "type": "shell",
       "command": "make check",
-      "problemMatcher": ["$gcc"]
-    },
-    {
-      "label": "EasyIot Panel: Export test firmware",
-      "type": "shell",
-      "command": "make export-test",
-      "problemMatcher": ["$gcc"]
-    },
-    {
-      "label": "EasyIot Panel: Export candidate firmware",
-      "type": "shell",
-      "command": "make export-candidate",
       "problemMatcher": ["$gcc"]
     },
     {
       "label": "EasyIot Panel: Flash connected panel (select port)",
       "type": "shell",
       "command": "make flash-panel",
-      "problemMatcher": ["$gcc"]
+      "problemMatcher": ["$gcc"],
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated",
+        "clear": true
+      }
     },
     {
       "label": "EasyIot Panel: Flash + Monitor connected panel (select port)",
       "type": "shell",
       "command": "make flash-monitor-panel",
       "isBackground": true,
-      "problemMatcher": ["$gcc"]
+      "problemMatcher": ["$gcc"],
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated",
+        "clear": true
+      }
     },
     {
       "label": "EasyIot Panel: Monitor connected panel (select port)",
       "type": "shell",
       "command": "make monitor-panel",
       "isBackground": true,
-      "problemMatcher": []
-    },
-    {
-      "label": "EasyIot Panel: Flash D1Pro",
-      "type": "shell",
-      "command": "make flash-d1pro",
-      "problemMatcher": ["$gcc"]
-    },
-    {
-      "label": "EasyIot Panel: Flash D1L",
-      "type": "shell",
-      "command": "make flash-d1l",
-      "problemMatcher": ["$gcc"]
-    },
-    {
-      "label": "EasyIot Panel: Monitor D1Pro",
-      "type": "shell",
-      "command": "make monitor-d1pro",
-      "isBackground": true,
-      "problemMatcher": []
-    },
-    {
-      "label": "EasyIot Panel: Monitor D1L",
-      "type": "shell",
-      "command": "make monitor-d1l",
-      "isBackground": true,
-      "problemMatcher": []
-    },
-    {
-      "label": "EasyIot Panel: Flash + Monitor D1Pro",
-      "type": "shell",
-      "command": "make flash-monitor-d1pro",
-      "isBackground": true,
-      "problemMatcher": ["$gcc"]
-    },
-    {
-      "label": "EasyIot Panel: Flash + Monitor D1L",
-      "type": "shell",
-      "command": "make flash-monitor-d1l",
-      "isBackground": true,
-      "problemMatcher": ["$gcc"]
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated",
+        "clear": true
+      }
     },
     {
       "label": "EasyIot Panel: Menuconfig",

@@ -1,8 +1,8 @@
 {
   "cmake.cmakePath": "${workspaceFolder}/tools/run_cmake.sh",
-  "cmake.configureOnOpen": true,
+  "cmake.configureOnOpen": false,
   "cmake.configureOnEdit": false,
-  "cmake.automaticReconfigure": true,
+  "cmake.automaticReconfigure": false,
   "cmake.generator": "Ninja",
   "cmake.defaultVariants": {
     "buildType": {
@@ -16,15 +16,18 @@
       }
     }
   },
-  "cmake.options.statusBarVisibility": "visible",
+  "cmake.options.statusBarVisibility": "hidden",
   "git.detectSubmodules": false,
-  "idf.extensionActivationMode": "always",
-  "idf.enableStatusBar": true,
-  "idf.flashType": "UART",
-  "idf.flashBaudRate": "460800",
+  "idf.extensionActivationMode": "never",
+  "idf.enableStatusBar": false,
   "idf.notificationMode": "Output",
   "VsCodeTaskButtons.showCounter": false,
   "VsCodeTaskButtons.tasks": [
+    {
+      "label": "$(tools) Build",
+      "task": "EasyIot Panel: Build",
+      "tooltip": "Build, check memory, and refresh the versioned normal firmware image"
+    },
     {
       "label": "$(zap) Flash Panel",
       "task": "EasyIot Panel: Flash connected panel (select port)",
