@@ -148,8 +148,11 @@
   Wi-Fi manager's 6144-byte stack. Serial captured the exact `panel_wifi` stack
   overflow. The task now has 8192 bytes; exact `v0.3.3+36` completed a controlled
   home restart, reused the saved credential, obtained DHCP, and remained stable.
-  Recheck the Diagnostics minimum after normal home-dashboard use; the explicit
-  AP off/on gate remains open.
+  After normal home-dashboard use, Diagnostics reported `env_ui 1168 B` as the
+  new minimum, so Wi-Fi is no longer the limiting task and the measured floor
+  still passes. The D1Pro then completed the explicit AP off/on gate without a
+  panic or panel restart and controlled a saved board ON/OFF after automatic
+  DHCP recovery. D1L parity remains open.
 
 1. [ ] Validate corrected wrong-Wi-Fi-password behavior on D1Pro. The software
    now provides separate method, Scan/select, Manual credential, and interruptible
@@ -186,7 +189,10 @@
    temporary phone portal expires, and host-tests its one/multiple-network retry
    decisions. Hardware-test both ordinary live link recovery and the stricter
    cold boot while the access point is off, followed by access-point return with
-   no second panel restart.
+   no second panel restart. D1Pro ordinary AP off/on is accepted: serial evidence
+   showed no panic/reboot, DHCP returned automatically, and a saved dashboard
+   control worked ON/OFF afterward. The cold-boot-with-AP-off case and D1L parity
+   remain open.
 3. [x] Unplug/reboot the EasyIot device; verify offline/reconnecting/stale states and
    automatic recovery. On modified D1Pro `v0.3.3+35`, one board displayed
    `STREAM ERROR` and rebooting that EasyIot board did not restore its session;
@@ -510,8 +516,10 @@
    validation before release.
    A bounded round-robin metadata refresh now checks one active board every 15
    seconds because the current SSE API does not announce renamed features. It
-   publishes only changed snapshots and must be hardware-tested with multiple
-   devices before release.
+   publishes only changed snapshots. EasyIot HTTP 409 means its non-blocking
+   feature-access lease is busy; background refresh now defers that response
+   silently without replacing Diagnostics, while foreground BUSY handling remains
+   explicit and bounded. Multi-device soak testing remains required before release.
 3. [ ] Add every verified EasyIot feature family with family-specific behavior.
    A garden board must show every returned `GARDEN_VALVE` independently (four
    valves when four are configured); the parser has a regression fixture, but a

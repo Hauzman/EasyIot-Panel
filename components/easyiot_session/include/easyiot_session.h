@@ -88,6 +88,13 @@ typedef enum {
     EASYIOT_SESSION_REFRESH_FAILURE_OFFLINE,
 } easyiot_session_refresh_failure_result_t;
 
+typedef enum {
+    EASYIOT_SESSION_BACKGROUND_REFRESH_ACCEPT,
+    EASYIOT_SESSION_BACKGROUND_REFRESH_DEFER,
+    EASYIOT_SESSION_BACKGROUND_REFRESH_REACHABILITY_FAILURE,
+    EASYIOT_SESSION_BACKGROUND_REFRESH_REPORT_FAILURE,
+} easyiot_session_background_refresh_action_t;
+
 typedef struct {
     char host[EASYIOT_SESSION_HOST_MAX + 1];
     uint16_t port;
@@ -143,6 +150,8 @@ easyiot_session_refresh_failure_result_t easyiot_session_refresh_failed(
     easyiot_session_refresh_health_t *health, uint32_t started_epoch);
 bool easyiot_session_reachability_confirmed(
     easyiot_session_refresh_health_t *health);
+easyiot_session_background_refresh_action_t
+easyiot_session_background_refresh_action(easyiot_session_state_t state);
 bool easyiot_session_protocol_retry_allowed(easyiot_session_state_t state,
                                             uint8_t attempt);
 bool easyiot_session_automatic_restore_retry_allowed(

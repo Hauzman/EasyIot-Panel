@@ -8,6 +8,13 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Kept periodic board-metadata refreshes from presenting EasyIot's transient
+  HTTP 409 feature-access lease as a persistent panel problem. Background BUSY
+  responses now defer silently to the next bounded round-robin pass and do not
+  overwrite the last diagnostic issue. Foreground login and control operations
+  retain their bounded two-second BUSY retry and explicit failure reporting;
+  transport failures still feed the two-sample offline/recovery policy.
+
 - Prevented a home-network cold-boot restart loop caused by the saved-network
   scan/selection path overflowing the Wi-Fi manager's former 6 KiB internal
   stack. The task now has an 8 KiB measured safety margin and remains in internal

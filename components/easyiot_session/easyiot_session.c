@@ -1114,10 +1114,20 @@ static void process_metadata_refresh(const char *id)
     const easyiot_session_state_t state =
         fetch_config(&request, &s_parsed_config, &detail, false);
     secure_zero(&request, sizeof(request));
-    if (state != EASYIOT_SESSION_CONFIG_READY) {
+    const easyiot_session_background_refresh_action_t action =
+        easyiot_session_background_refresh_action(state);
+    if (action == EASYIOT_SESSION_BACKGROUND_REFRESH_DEFER) {
+        /* The board deliberately returned HTTP 409 because its feature model
+         * is in use. The round-robin scheduler will try this board again; do
+         * not spam the normal log or replace truthful Diagnostics evidence. */
+        ESP_LOGD(TAG, "Background metadata refresh deferred by device");
+        return;
+    }
+    if (action != EASYIOT_SESSION_BACKGROUND_REFRESH_ACCEPT) {
         ESP_LOGW(TAG, "Background metadata refresh skipped: %s",
                  detail ? detail : "unknown error");
-        if (easyiot_session_state_is_unreachable(state)) {
+        if (action ==
+            EASYIOT_SESSION_BACKGROUND_REFRESH_REACHABILITY_FAILURE) {
             xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
             session_slot_t *slot = &s_slots[slot_index];
             if (slot->active && slot->generation == generation) {

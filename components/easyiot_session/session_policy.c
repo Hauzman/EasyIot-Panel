@@ -143,6 +143,21 @@ bool easyiot_session_reachability_confirmed(
     return recovered;
 }
 
+easyiot_session_background_refresh_action_t
+easyiot_session_background_refresh_action(easyiot_session_state_t state)
+{
+    if (state == EASYIOT_SESSION_CONFIG_READY)
+        return EASYIOT_SESSION_BACKGROUND_REFRESH_ACCEPT;
+    /* HTTP 409 is the EasyIot feature-access lease refusing a non-blocking
+     * snapshot. A periodic refresh must yield to that foreground/device work;
+     * it is neither lost reachability nor a durable user-facing issue. */
+    if (state == EASYIOT_SESSION_BUSY)
+        return EASYIOT_SESSION_BACKGROUND_REFRESH_DEFER;
+    if (easyiot_session_state_is_unreachable(state))
+        return EASYIOT_SESSION_BACKGROUND_REFRESH_REACHABILITY_FAILURE;
+    return EASYIOT_SESSION_BACKGROUND_REFRESH_REPORT_FAILURE;
+}
+
 bool easyiot_session_protocol_retry_allowed(easyiot_session_state_t state,
                                             uint8_t attempt)
 {

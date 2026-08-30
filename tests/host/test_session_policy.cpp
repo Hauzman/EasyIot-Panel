@@ -163,6 +163,28 @@ int main()
     require(easyiot_session_reachability_confirmed(&health) &&
                 health.failure_count == 0 && !health.offline_published,
             "fresh reachability must clear offline evidence");
+    require(easyiot_session_background_refresh_action(
+                EASYIOT_SESSION_CONFIG_READY) ==
+                EASYIOT_SESSION_BACKGROUND_REFRESH_ACCEPT,
+            "a valid background snapshot must be accepted");
+    require(easyiot_session_background_refresh_action(
+                EASYIOT_SESSION_BUSY) ==
+                EASYIOT_SESSION_BACKGROUND_REFRESH_DEFER,
+            "device 409 must silently defer periodic metadata work");
+    require(easyiot_session_background_refresh_action(
+                EASYIOT_SESSION_TIMEOUT) ==
+                EASYIOT_SESSION_BACKGROUND_REFRESH_REACHABILITY_FAILURE &&
+                easyiot_session_background_refresh_action(
+                    EASYIOT_SESSION_CONNECTION_REFUSED) ==
+                    EASYIOT_SESSION_BACKGROUND_REFRESH_REACHABILITY_FAILURE,
+            "transport failures must still feed bounded offline evidence");
+    require(easyiot_session_background_refresh_action(
+                EASYIOT_SESSION_AUTH_FAILED) ==
+                EASYIOT_SESSION_BACKGROUND_REFRESH_REPORT_FAILURE &&
+                easyiot_session_background_refresh_action(
+                    EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR) ==
+                EASYIOT_SESSION_BACKGROUND_REFRESH_REPORT_FAILURE,
+            "authentication and protocol failures must remain diagnostic");
     require(easyiot_session_refresh_failed(&health, first_refresh) ==
                 EASYIOT_SESSION_REFRESH_FAILURE_STALE &&
                 health.failure_count == 0,
