@@ -8,6 +8,15 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Prevented an automatic saved-network scan from invalidating a corrected
+  touchscreen credential while the station was still associating. Scan results
+  are now generation-tagged, and a manual connection supersedes any older scan.
+  A newly submitted credential must also persist successfully before the phone
+  portal closes or the panel reports ONLINE. On D1L, a deliberate wrong-password
+  attempt returned to correction, the corrected password connected without the
+  former `ESP_ERR_INVALID_STATE` save failure, and a controlled reset reused it
+  automatically without reopening setup.
+
 - Simplified the VS Code workspace to one supported firmware workflow. The
   visible toolbar now contains only Build, selectable-port Flash, Flash +
   Monitor, and Monitor actions backed by the guarded Make targets. Conflicting

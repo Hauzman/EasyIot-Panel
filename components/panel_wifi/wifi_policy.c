@@ -60,6 +60,18 @@ bool wifi_policy_retry_should_scan_saved(bool has_active_credentials,
     return saved_network_count > 1 && reconnect_attempt >= 2;
 }
 
+uint32_t wifi_policy_next_scan_generation(uint32_t current_generation)
+{
+    return current_generation == UINT32_MAX ? UINT32_C(1)
+                                            : current_generation + 1U;
+}
+
+bool wifi_policy_scan_result_is_current(uint32_t result_generation,
+                                        uint32_t active_generation)
+{
+    return result_generation != 0 && result_generation == active_generation;
+}
+
 uint64_t wifi_policy_network_id(const char *ssid)
 {
     if (!ssid || !ssid[0]) return 0;

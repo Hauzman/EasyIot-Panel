@@ -15,6 +15,9 @@ bool wifi_policy_auth_failure_is_terminal(uint16_t disconnect_reason,
 bool wifi_policy_retry_should_scan_saved(bool has_active_credentials,
                                          uint8_t saved_network_count,
                                          uint32_t reconnect_attempt);
+uint32_t wifi_policy_next_scan_generation(uint32_t current_generation);
+bool wifi_policy_scan_result_is_current(uint32_t result_generation,
+                                        uint32_t active_generation);
 uint64_t wifi_policy_network_id(const char *ssid);
 
 #ifdef __cplusplus

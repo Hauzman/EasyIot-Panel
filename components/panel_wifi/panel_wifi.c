@@ -51,6 +51,7 @@ typedef struct {
     union {
         uint16_t disconnect_reason;
         esp_ip4_addr_t ip;
+        uint32_t scan_generation;
         panel_wifi_credentials_t credentials;
     } data;
 } manager_message_t;
@@ -66,6 +67,8 @@ static panel_wifi_registry_t s_saved_networks;
 static bool s_has_credentials;
 static bool s_save_after_connect;
 static bool s_selecting_saved_network;
+static volatile uint32_t s_active_scan_generation;
+static volatile uint32_t s_inflight_scan_generation;
 static char s_rejected_ssid[PANEL_WIFI_SSID_MAX_LEN + 1];
 static disconnect_intent_t s_disconnect_intent;
 static uint32_t s_reconnect_attempt;
@@ -178,6 +181,7 @@ static void wifi_event_handler(void *context, esp_event_base_t base,
             return;
         }
         message.type = MESSAGE_SCAN_DONE;
+        message.data.scan_generation = s_inflight_scan_generation;
     } else {
         return;
     }
@@ -393,6 +397,10 @@ static esp_err_t start_scan(void)
     if (s_state != PANEL_WIFI_SCANNING) {
         s_state_before_scan = s_state;
     }
+    const uint32_t generation =
+        wifi_policy_next_scan_generation(s_active_scan_generation);
+    s_active_scan_generation = generation;
+    s_inflight_scan_generation = generation;
     const esp_err_t result = esp_wifi_scan_start(&config, false);
     if (result == ESP_OK) {
         publish_state(PANEL_WIFI_SCANNING, "Searching for networks");
@@ -606,6 +614,12 @@ static void schedule_reconnect(panel_wifi_issue_t issue)
 
 static void process_connect_command(const panel_wifi_credentials_t *credentials)
 {
+    // A manual correction supersedes any automatic saved-network scan already
+    // in flight. Its delayed SCAN_DONE must never clear or replace the newly
+    // submitted credential while the station is associating.
+    s_selecting_saved_network = false;
+    s_active_scan_generation =
+        wifi_policy_next_scan_generation(s_active_scan_generation);
     s_portal_timed_out = false;
     use_credentials(credentials);
     s_save_after_connect = true;
@@ -702,8 +716,6 @@ static void manager_task(void *context)
             char address[IP4ADDR_STRLEN_MAX];
             ip4addr_ntoa_r((const ip4_addr_t *)&message.data.ip, address,
                            sizeof(address));
-            stop_portal();
-            publish_state(PANEL_WIFI_ONLINE, address);
             if (s_save_after_connect) {
                 panel_wifi_registry_t updated = {0};
                 esp_err_t result = ESP_ERR_INVALID_STATE;
@@ -719,16 +731,30 @@ static void manager_task(void *context)
                              esp_err_to_name(result));
                     publish_state(PANEL_WIFI_FAILED,
                                   "Connected, but saving failed");
+                    if (s_portal_active)
+                        panel_portal_set_status(
+                            PANEL_PORTAL_CONNECT_FAILED);
                 }
                 secure_zero(&updated, sizeof(updated));
                 s_save_after_connect = false;
+                if (result != ESP_OK) {
+                    secure_zero(s_credentials.password,
+                                sizeof(s_credentials.password));
+                    break;
+                }
             }
+            stop_portal();
+            publish_state(PANEL_WIFI_ONLINE, address);
             secure_zero(s_credentials.password,
                         sizeof(s_credentials.password));
             break;
         }
 
         case MESSAGE_SCAN_DONE:
+            if (!wifi_policy_scan_result_is_current(
+                    message.data.scan_generation,
+                    s_active_scan_generation))
+                break;
             collect_scan_results();
             break;
 

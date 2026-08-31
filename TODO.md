@@ -179,8 +179,11 @@
    candidate keeps four bounded credentials, reads schema 1 without destructive
    migration, chooses the strongest visible saved network at boot, and removes
    only the active network when Forget is confirmed. Host tests and the firmware
-   build pass. Hardware must add office once, retain home, cold-boot successfully
-   on each LAN, and prove that a failed new password is not persisted.
+   build pass. D1L now also passes the deliberate wrong-password correction gate:
+   the failed attempt opened correction, the corrected password connected without
+   the former credential-save failure, and a controlled reset reused it without
+   reopening setup. Hardware must still add office once, retain home, cold-boot
+   successfully on each LAN, and complete the D1L AP off/on recovery gate.
 2. [ ] Turn the access point off and on; verify visible backoff and recovery without
    rebooting the panel. A software audit found that a boot-time saved-network
    scan with no visible match opened setup but scheduled no later scan, so an
