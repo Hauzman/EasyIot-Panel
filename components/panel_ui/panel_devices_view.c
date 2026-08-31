@@ -35,6 +35,7 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
                                panel_devices_view_handles_t *handles)
 {
     lv_obj_t *screen = lv_scr_act();
+    handles->active_tab = active_tab;
     panel_theme_apply_screen(screen);
     panel_widget_header(screen, show_back, back_callback,
                         wifi_online ? "ONLINE" : "OFFLINE",
@@ -45,13 +46,13 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
     panel_widget_page_heading(
         screen,
         discover ? LV_SYMBOL_PLUS "  ADD BOARD"
-                 : LV_SYMBOL_DIRECTORY "  DASHBOARD BOARDS",
+                 : LV_SYMBOL_DIRECTORY "  MY BOARDS",
         discover ? "New boards on this Wi-Fi network"
-                 : "Saved boards and selected controls");
+                 : "Saved boards and their selected controls");
     if (discover) {
         button(screen, PAGE_MARGIN, 108, 286, LV_SYMBOL_REFRESH "  RESCAN",
                PANEL_COLOR_BRAND, rescan_callback);
-        button(screen, 310, 108, 154, "ADDRESS", PANEL_COLOR_MUTED,
+        button(screen, 310, 108, 154, "MANUAL", PANEL_COLOR_MUTED,
                manual_callback);
     } else {
         button(screen, PAGE_MARGIN, 108, PAGE_WIDTH,
@@ -63,7 +64,7 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
 
     handles->status = panel_widget_label(
         screen, discover ? "Searching for EasyIot devices"
-                         : "Saved dashboard boards",
+                         : "Saved boards",
         &lv_font_montserrat_14,
         PANEL_COLOR_INFO);
     lv_obj_set_pos(handles->status, PAGE_MARGIN, 157);
@@ -216,7 +217,10 @@ void panel_devices_view_render(
     }
     if (item_count == 0) {
         lv_obj_t *empty = panel_widget_label(
-            handles->list, "No boards in this view",
+            handles->list,
+            handles->active_tab == PANEL_DEVICES_TAB_DISCOVER
+                ? "No new boards found"
+                : "No saved boards",
             panel_theme_font_body(), PANEL_COLOR_MUTED);
         lv_obj_set_width(empty, PAGE_WIDTH - 32);
         lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);

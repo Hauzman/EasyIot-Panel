@@ -1637,8 +1637,12 @@ static void settings_back_event(lv_event_t *event)
 
 static void settings_devices_event(lv_event_t *event)
 {
-    if (lv_event_get_code(event) == LV_EVENT_CLICKED && !s_appearance_pending)
+    if (lv_event_get_code(event) == LV_EVENT_CLICKED && !s_appearance_pending) {
+        s_devices_tab = dashboard_return_available()
+                            ? PANEL_DEVICES_TAB_DASHBOARD
+                            : PANEL_DEVICES_TAB_DISCOVER;
         panel_ui_create_device_discovery(NULL);
+    }
 }
 
 static void settings_wifi_event(lv_event_t *event)
@@ -1849,7 +1853,7 @@ static void navigation_add_board_event(lv_event_t *event)
         s_actions.device_scan_requested(s_actions.context);
 }
 
-static void navigation_dashboard_boards_event(lv_event_t *event)
+static void navigation_my_boards_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
     s_devices_tab = PANEL_DEVICES_TAB_DASHBOARD;
@@ -1872,7 +1876,7 @@ static void navigation_menu_event(lv_event_t *event)
         .dashboard = navigation_dashboard_event,
         .arrange_controls = navigation_arrange_event,
         .add_board = navigation_add_board_event,
-        .dashboard_boards = navigation_dashboard_boards_event,
+        .my_boards = navigation_my_boards_event,
         .settings = navigation_settings_event,
     };
     s_navigation_overlay =
@@ -2205,7 +2209,7 @@ void panel_ui_apply_discovery_event(const easyiot_discovery_event_t *event)
     if (event->state != EASYIOT_DISCOVERY_RESULTS) {
         // Never leave the previous mDNS snapshot tappable while a new query is
         // running or after it failed. Saved endpoints remain available only in
-        // Dashboard boards as explicit last-authenticated fallbacks.
+        // My boards retains explicit last-authenticated fallbacks.
         s_device_count = 0;
         memset(s_device_discovered, 0, sizeof(s_device_discovered));
         (void)merge_saved_devices();

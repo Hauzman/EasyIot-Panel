@@ -13,6 +13,7 @@ typedef enum {
 } panel_devices_tab_t;
 
 typedef struct {
+    panel_devices_tab_t active_tab;
     lv_obj_t *header_status;
     lv_obj_t *status;
     lv_obj_t *list;

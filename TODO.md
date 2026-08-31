@@ -299,7 +299,9 @@
    clearance and every description remains readable. D1Pro review confirmed that
    `Free heap`, `Last issue`, and `Dashboard` should move upward inside their
    cards; the grouped UI refinement now does this in software and awaits the
-   next combined D1Pro/D1L visual review.
+   next combined D1Pro/D1L visual review. The clearer Dashboard, Arrange controls,
+   Add board, My boards, and Settings drawer copy plus its board routes, Back
+   behavior, and close action are now physically accepted on the connected panel.
 2. [x] Establish reusable header, card, spacing, typography, scrolling, and status
    patterns before adding more protocol feature families.
 3. [ ] Hardware-test the complete navigation and touch flow on D1Pro and D1L,
@@ -339,7 +341,7 @@
    Tapping a saved/active dashboard board must never silently route through the
    credential form; request credentials only when authentication is genuinely
    missing or rejected. Keep removal recoverable and require confirmation.
-   The split `ADD BOARD` / `DASHBOARD` views and main navigation drawer are now
+   The split `ADD BOARD` / `MY BOARDS` views and main navigation drawer are now
    implemented. A recoverable removal confirmation now makes the scope explicit:
    dashboard controls are removed, while the board and saved login remain. Keep
    this item open until the complete touch/layout flow is accepted on hardware.
@@ -353,9 +355,11 @@
    controls; the red action removed the saved board, exposed it again under Add
    Board, required credentials on re-add, and restored the re-added board and
    controls after restart. Keep the broader item open for the remaining complete
-   device-management touch/layout acceptance.
+   device-management touch/layout acceptance. Current physical review found the
+   `LIVE` status badge overlapping the eye/remove-dashboard action in My boards;
+   correct the saved-row geometry in the grouped visual-layout pass.
    The drawer is now focused on
-   Dashboard, Add board, Dashboard boards, and Settings; duplicate Wi-Fi and
+   Dashboard, Add board, My boards, and Settings; duplicate Wi-Fi and
    Diagnostics routes were removed because both already live under Settings. The
    header Wi-Fi icon remains status-only until physical evidence justifies a direct
    recovery shortcut; Diagnostics is not a primary quick action.
@@ -408,7 +412,7 @@
    Add a persisted dashboard visibility option to hide controls whose owning
    board is currently offline without deleting their saved selections. Hidden
    controls must return automatically in their original order after confirmed
-   reconnection; Settings/Dashboard boards must still expose them so the user can
+   reconnection; Settings/My boards must still expose them so the user can
    distinguish a temporary outage from an intentionally removed control.
    Home testing exposed a capacity defect in the current implementation: offline
    office selections remain in the global nine-entry registry, so seven preserved

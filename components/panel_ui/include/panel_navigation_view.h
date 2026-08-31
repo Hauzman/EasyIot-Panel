@@ -13,7 +13,7 @@ typedef struct {
     lv_event_cb_t dashboard;
     lv_event_cb_t arrange_controls;
     lv_event_cb_t add_board;
-    lv_event_cb_t dashboard_boards;
+    lv_event_cb_t my_boards;
     lv_event_cb_t settings;
 } panel_navigation_callbacks_t;
 

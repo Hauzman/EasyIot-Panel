@@ -136,7 +136,7 @@ bool panel_ui_device_row_visible(bool discover_view, bool discovered,
                                  bool saved)
 {
     /* Add board is exclusively for new local discoveries. Saved boards remain
-     * available in Dashboard boards even when they are not currently found. */
+     * available in My boards even when they are not currently found. */
     return discover_view ? discovered && !saved : saved;
 }
 

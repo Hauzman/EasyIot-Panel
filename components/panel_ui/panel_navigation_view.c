@@ -152,8 +152,8 @@ lv_obj_t *panel_navigation_view_create(
                       callbacks->arrange_controls);
     navigation_button(drawer, 220, "Add board", LV_SYMBOL_PLUS, false,
                       callbacks->add_board);
-    navigation_button(drawer, 284, "Dashboard boards", LV_SYMBOL_DIRECTORY,
-                      false, callbacks->dashboard_boards);
+    navigation_button(drawer, 284, "My boards", LV_SYMBOL_DIRECTORY,
+                      false, callbacks->my_boards);
     navigation_button(drawer, 348, "Settings", LV_SYMBOL_SETTINGS, false,
                       callbacks->settings);
 

@@ -151,9 +151,9 @@ int main()
     require(!panel_ui_device_row_visible(true, false, true),
             "Add board must not show a saved board missing from discovery");
     require(panel_ui_device_row_visible(false, false, true),
-            "Dashboard boards must retain an undiscovered saved board");
+            "My boards must retain an undiscovered saved board");
     require(!panel_ui_device_row_visible(false, true, false),
-            "Dashboard boards must not show an unsaved discovery");
+            "My boards must not show an unsaved discovery");
     require(panel_ui_saved_board_visible(true, true, false,
                                          PANEL_STATUS_NEUTRAL, false),
             "a discovered saved board must be visible by default");

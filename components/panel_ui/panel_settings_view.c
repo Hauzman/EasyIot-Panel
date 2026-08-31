@@ -76,8 +76,8 @@ void panel_settings_view_create(bool wifi_online,
     lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_AUTO);
 
     panel_widget_section_heading(content, "CONNECTIVITY", 4);
-    create_row(content, 32, LV_SYMBOL_DIRECTORY, "Devices",
-               "Find and manage local EasyIot boards",
+    create_row(content, 32, LV_SYMBOL_DIRECTORY, "Boards",
+               "Add or manage local EasyIot boards",
                devices_callback, NULL);
     create_row(content, 94, LV_SYMBOL_WIFI, "Wi-Fi",
                "Network setup, reconnect, and recovery",

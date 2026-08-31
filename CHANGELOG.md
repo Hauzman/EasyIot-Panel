@@ -8,6 +8,14 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Clarified board-management navigation without changing device or dashboard
+  behavior. The drawer now distinguishes `Add board` from `My boards`; Settings
+  uses `Boards`, the manual endpoint action is labelled `Manual`, and empty states
+  say whether no new or no saved boards exist. Opening Boards from Settings now
+  predictably enters saved-board management when a dashboard exists. Physical
+  testing accepted the drawer labels, all three board-management routes, Back to
+  Dashboard, and drawer close without a restart.
+
 - Prevented an automatic saved-network scan from invalidating a corrected
   touchscreen credential while the station was still associating. Scan results
   are now generation-tagged, and a manual connection supersedes any older scan.
