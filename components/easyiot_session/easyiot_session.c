@@ -921,10 +921,20 @@ static void process_config(easyiot_session_request_t *request)
         fetch_config(request, &s_parsed_config, &detail, true);
     if (state != EASYIOT_SESSION_CONFIG_READY) {
         if (request->automatic_restore &&
-            easyiot_session_automatic_restore_retry_allowed(state))
+            easyiot_session_automatic_restore_retry_allowed(
+                state, request->automatic_restore_attempt))
             schedule_restore_retry(request);
-        else
+        else {
             clear_restore_retry(request);
+            if (request->automatic_restore &&
+                state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR &&
+                request->automatic_restore_attempt >=
+                    EASYIOT_SESSION_CONFIG_RESTORE_RETRY_MAX)
+                ESP_LOGW(TAG,
+                         "Automatic restore stopped after %u malformed "
+                         "configuration retries",
+                         (unsigned)request->automatic_restore_attempt);
+        }
         publish_config(request, request->advertised_hardware_id, state, detail);
         return;
     }

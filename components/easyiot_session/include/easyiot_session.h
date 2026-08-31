@@ -106,6 +106,11 @@ typedef struct {
     uint8_t automatic_restore_attempt;
 } easyiot_session_request_t;
 
+/* A malformed saved-board snapshot receives four delayed restore attempts
+ * after its initial request. Transport failures remain eligible for ongoing
+ * low-rate recovery because reachability can return without user action. */
+#define EASYIOT_SESSION_CONFIG_RESTORE_RETRY_MAX 4U
+
 typedef struct {
     easyiot_session_state_t state;
     char hardware_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
@@ -155,7 +160,7 @@ easyiot_session_background_refresh_action(easyiot_session_state_t state);
 bool easyiot_session_protocol_retry_allowed(easyiot_session_state_t state,
                                             uint8_t attempt);
 bool easyiot_session_automatic_restore_retry_allowed(
-    easyiot_session_state_t state);
+    easyiot_session_state_t state, uint8_t attempt);
 uint32_t easyiot_session_automatic_restore_retry_delay_ms(uint8_t attempt);
 bool easyiot_session_http_busy_retry_allowed(uint8_t attempt);
 uint32_t easyiot_session_http_busy_retry_delay_ms(void);

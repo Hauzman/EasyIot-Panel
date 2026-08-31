@@ -165,15 +165,16 @@ bool easyiot_session_protocol_retry_allowed(easyiot_session_state_t state,
 }
 
 bool easyiot_session_automatic_restore_retry_allowed(
-    easyiot_session_state_t state)
+    easyiot_session_state_t state, uint8_t attempt)
 {
+    if (state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR)
+        return attempt < EASYIOT_SESSION_CONFIG_RESTORE_RETRY_MAX;
     return state == EASYIOT_SESSION_BUSY ||
            state == EASYIOT_SESSION_OFFLINE ||
            state == EASYIOT_SESSION_TIMEOUT ||
            state == EASYIOT_SESSION_NAME_RESOLUTION_FAILED ||
            state == EASYIOT_SESSION_CONNECTION_REFUSED ||
-           state == EASYIOT_SESSION_HTTP_ERROR ||
-           state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR;
+           state == EASYIOT_SESSION_HTTP_ERROR;
 }
 
 uint32_t easyiot_session_automatic_restore_retry_delay_ms(uint8_t attempt)

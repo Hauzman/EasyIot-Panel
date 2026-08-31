@@ -233,18 +233,25 @@ int main()
                     EASYIOT_SESSION_TIMEOUT, 0),
             "protocol retry must not loop or retry auth and transport failures");
     require(easyiot_session_automatic_restore_retry_allowed(
-                EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR) &&
+                EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR, 0) &&
                 easyiot_session_automatic_restore_retry_allowed(
-                    EASYIOT_SESSION_TIMEOUT) &&
+                    EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR,
+                    EASYIOT_SESSION_CONFIG_RESTORE_RETRY_MAX - 1) &&
+                !easyiot_session_automatic_restore_retry_allowed(
+                    EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR,
+                    EASYIOT_SESSION_CONFIG_RESTORE_RETRY_MAX) &&
                 easyiot_session_automatic_restore_retry_allowed(
-                    EASYIOT_SESSION_CONNECTION_REFUSED) &&
+                    EASYIOT_SESSION_TIMEOUT, UINT8_MAX) &&
+                easyiot_session_automatic_restore_retry_allowed(
+                    EASYIOT_SESSION_CONNECTION_REFUSED, UINT8_MAX) &&
                 !easyiot_session_automatic_restore_retry_allowed(
-                    EASYIOT_SESSION_AUTH_FAILED) &&
+                    EASYIOT_SESSION_AUTH_FAILED, 0) &&
                 !easyiot_session_automatic_restore_retry_allowed(
-                    EASYIOT_SESSION_IDENTITY_MISMATCH) &&
+                    EASYIOT_SESSION_IDENTITY_MISMATCH, 0) &&
                 !easyiot_session_automatic_restore_retry_allowed(
-                    EASYIOT_SESSION_UNSUPPORTED_FEATURES),
-            "automatic restore must retry transient failures only");
+                    EASYIOT_SESSION_UNSUPPORTED_FEATURES, 0),
+            "automatic restore must bound malformed snapshots without "
+            "stopping transient transport recovery");
     require(easyiot_session_automatic_restore_retry_delay_ms(0) == 5000U &&
                 easyiot_session_automatic_restore_retry_delay_ms(1) ==
                     10000U &&

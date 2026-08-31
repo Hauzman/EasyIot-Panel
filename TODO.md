@@ -211,6 +211,13 @@
    active session. D1Pro hardware then restored the complete dashboard and the
    affected EasyIot board without another panel restart. Authentication/identity
    failures remain terminal by tested policy rather than retrying continuously.
+   A persistently malformed saved-board response now stops after four delayed
+   restore attempts instead of continuing at 30-second intervals forever; a new
+   manual/discovery request can still start a fresh bounded attempt. Host policy
+   tests pass. Hardware then captured the affected board's fourth malformed
+   response, the explicit automatic-restore stop, and no fifth retry during the
+   following 45 seconds. A healthy dashboard control still completed ON and OFF,
+   accepting the malformed-response retry-bound sub-gate.
 4. [x] Physically change the actuator outside the panel and verify the panel follows
    the actual SSE/config state.
 5. [ ] Repeat display/touch/Wi-Fi gates on D1L before claiming both-model support.

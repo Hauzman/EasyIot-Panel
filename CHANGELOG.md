@@ -43,12 +43,16 @@ validated until the relevant acceptance gate is recorded.
   untouched.
 
 - Repaired saved-board restoration after a transient local `/config` failure.
-  Automatic restores now retry only transient busy, transport, HTTP, or malformed
-  configuration results with bounded 5/10/20/30-second backoff; authentication,
+  Automatic restores now retry busy, transport, and HTTP failures with capped
+  5/10/20/30-second backoff. A malformed configuration receives only four delayed
+  restore attempts instead of repeating every 30 seconds forever; authentication,
   identity, unsupported-feature, and oversized-response failures remain terminal.
   Discovery also requeues a saved board when no active session exists even if its
   IP is unchanged. Malformed `/config` is now shown truthfully as `CONFIG ERROR`,
-  distinct from an actual SSE `STREAM ERROR`.
+  distinct from an actual SSE `STREAM ERROR`. Hardware captured the affected board
+  returning a 1,949-byte corrupted response, the fourth retry stopping explicitly,
+  and no new retry during the following 45 seconds. A healthy dashboard control
+  still completed ON and OFF afterward.
 
 - Prevented saved-network recovery from stopping after a scan found none of the
   known access points. The panel now continues bounded background scans, can
