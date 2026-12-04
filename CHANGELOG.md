@@ -8,6 +8,30 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Print the Onofre project summary once per terminal task, with separate
+  headings for build, memory check, export, flash, and monitor stages. The
+  boot log identifies the application as Onofre EasyIot Panel.
+
+- Target D1S, D1L, and D1Pro with one GX-display build. Use Seeed's D1/D1S
+  board profile to skip unused LoRa initialization. The D1S showed four fresh
+  local sensor channels and restored two boards with two controls each after
+  restart. D1S-originated commands and a shared-profile retest on D1L remain
+  pending. The D1Pro retest is deferred until a working touchscreen is available.
+
+- Open Dashboard after Wi-Fi setup even with an empty control list. The local
+  environment card appears when readings arrive, and Add board opens discovery
+  from the empty dashboard. Arrange controls is disabled until a control exists.
+  D1S testing confirmed the empty Dashboard, all four local readings, and Back
+  navigation from discovery.
+
+- Give saved boards a separate action column, 44-pixel touch targets, and a
+  count of selected dashboard controls. Removal confirmations stay bound to the
+  selected hardware ID even if a scan reorders the list. Board list updates
+  preserve scroll position and live control state. Add board distinguishes a
+  scan in progress, a failed scan, and no new boards. D1S testing confirmed the
+  selected-control counts and that Dashboard reflects changes made while My
+  boards is open. The removal-confirmation reorder case is host-tested.
+
 - Clarified board-management navigation without changing device or dashboard
   behavior. The drawer now distinguishes `Add board` from `My boards`; Settings
   uses `Boards`, the manual endpoint action is labelled `Manual`, and empty states
@@ -107,14 +131,15 @@ validated until the relevant acceptance gate is recorded.
   absent until the ESP32-S3 has received a valid, range-checked sensor frame,
   reports `LIVE` with the number of fresh sensor channels, changes to `STALE`
   when every previously observed channel expires, and returns to `LIVE` on a
-  later valid frame. This keeps D1L Diagnostics free of an invented D1Pro status
-  and does not require RP2040 firmware changes.
+  later valid frame. A D1L with an attached sensor can report link health once
+  it receives valid readings. This uses the existing RP2040 firmware.
 
-- Made the D1Pro environment strip consistent across reboot and hot-unplug.
-  Any validated sensor channel now exposes the strip, missing or stale channels
-  render as muted `--`, all four fresh channels report `LOCAL`, a mixed set
-  reports `PARTIAL`, and only an entirely expired observed set reports `STALE`.
-  A D1L boot with no valid sensor evidence remains hidden.
+- Made the environment strip adapt to the sensors it receives. The first valid
+  reading reveals the strip. Columns reflow around observed channels, and stale
+  readings show muted `--`. Status is `LOCAL` when all observed channels are
+  fresh, `PARTIAL` when some have expired, and `STALE` when all have expired.
+  The updated presentation is built and host-tested. On-screen validation is
+  pending.
 
 - Added runtime stack-headroom evidence for the internal-RAM investigation.
   Diagnostics now combines internal free/largest-block values on one row and

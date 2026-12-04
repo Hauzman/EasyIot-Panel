@@ -1,6 +1,8 @@
-# EasyIot-Panel D1L baseline for ESP-IDF 5.1.x.
+# EasyIot-Panel SenseCAP Indicator baseline for ESP-IDF 5.1.x.
 CONFIG_IDF_TARGET="esp32s3"
-CONFIG_LCD_BOARD_SENSECAP_INDICATOR_D1L=y
+# Both Seeed profiles use the same LCD wiring. The D1/D1S profile skips the
+# LoRa radio initialization, which EasyIot-Panel does not use on any model.
+CONFIG_LCD_BOARD_SENSECAP_INDICATOR_D1=y
 CONFIG_SENSECAP_INDICATOR_SCREEN_GX=y
 CONFIG_LCD_EVB_SCREEN_ROTATION_0=y
 

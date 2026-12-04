@@ -19,6 +19,7 @@ typedef struct {
 typedef struct {
     lv_obj_t *card;
     lv_obj_t *status;
+    lv_obj_t *names[4];
     lv_obj_t *values[4];
 } panel_dashboard_environment_handles_t;
 
@@ -46,6 +47,7 @@ void panel_dashboard_view_create(
     panel_color_scheme_t color_scheme,
     lv_event_cb_t settings_callback, lv_event_cb_t theme_callback,
     lv_event_cb_t tile_callback, lv_event_cb_t tile_long_press_callback,
+    lv_event_cb_t empty_add_board_callback,
     panel_dashboard_tile_handles_t *handles, lv_obj_t **wifi_badge,
     lv_obj_t **health_badge, lv_obj_t **theme_button,
     panel_dashboard_environment_handles_t *environment_handles);

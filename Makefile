@@ -19,7 +19,25 @@ SELECTED_FLASH_BAUD ?= 115200
 	flash-panel monitor-panel flash-monitor-panel \
 	flash-d1pro flash-d1l monitor-d1pro monitor-d1l \
 	flash-monitor-d1pro flash-monitor-d1l export-test export-candidate \
-	verify-test-export verify-candidate-export
+	verify-test-export verify-candidate-export panel-task-header
+
+.DEFAULT_GOAL := help
+
+# Make visits this shared prerequisite once, even when a task runs several
+# stages or the caller requests multiple goals in one command.
+setup setup-python configure reconfigure build build-firmware memory-check \
+	test source-check metadata export-test export-candidate size \
+	flash-panel monitor-panel flash-monitor-panel flash-d1pro flash-d1l \
+	monitor-d1pro monitor-d1l: | panel-task-header
+
+panel-task-header:
+	@$(STATUS) header
+
+define verify_memory_budget
+	@$(STATUS) stage MEMORY "Static internal-RAM and PSRAM BSS budgets"
+	@"$(IDF_PYTHON_ENV_PATH)/bin/python" tools/check_memory_budget.py build/easyiot_panel.map
+	@$(STATUS) success "Firmware memory budgets passed"
+endef
 
 help:
 	@echo "EasyIot-Panel developer commands"
@@ -49,14 +67,14 @@ help:
 	@echo "  make flash-monitor-d1l     Flash, then monitor D1L"
 
 setup:
-	@$(STATUS) begin SETUP "Initialize pinned dependencies"
+	@$(STATUS) stage SETUP "Initialize pinned dependencies"
 	git submodule update --init --recursive
 	@$(STATUS) success "Dependencies initialized"
 
 setup-python: check-idf-path
 	@test -n "$(IDF_PYTHON_ENV_PATH)" || \
 		{ echo "Set IDF_PYTHON_ENV_PATH in panel.local.mk"; exit 1; }
-	@$(STATUS) begin SETUP "Native ESP-IDF Python environment"
+	@$(STATUS) stage SETUP "Native ESP-IDF Python environment"
 	@env PATH="$(NATIVE_PATH)" \
 		IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
 		"$(HOST_PYTHON)" "$(IDF_PATH)/tools/idf_tools.py" \
@@ -64,36 +82,33 @@ setup-python: check-idf-path
 	@$(STATUS) success "Native ESP-IDF Python environment is ready"
 
 configure: check-idf
-	@$(STATUS) begin CONFIGURE "ESP32-S3 target"
+	@$(STATUS) stage CONFIGURE "ESP32-S3 target"
 	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
 		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) set-target esp32s3
 	@$(STATUS) success "ESP32-S3 target configured"
 
 reconfigure: check-idf
-	@$(STATUS) begin RECONFIGURE "Refresh ESP-IDF build files"
+	@$(STATUS) stage RECONFIGURE "Refresh ESP-IDF build files"
 	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
 		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) reconfigure
 	@$(STATUS) success "Build files refreshed"
 
 build: build-firmware
-	@$(STATUS) begin EXPORT "Refresh versioned normal firmware images"
+	@$(STATUS) stage EXPORT "Refresh versioned normal firmware images"
 	@"$(HOST_PYTHON)" tools/export_panel_firmware.py publish --channel firmware
 
 build-firmware: check-idf
-	@$(STATUS) begin BUILD "D1L / D1Pro application image"
+	@$(STATUS) stage BUILD "D1S / D1L / D1Pro application image"
 	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
 		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) build
-	@$(MAKE) --no-print-directory memory-check
+	$(verify_memory_budget)
 	@$(STATUS) firmware build/easyiot_panel.bin
 
 memory-check: check-idf
-	@$(STATUS) begin CHECK "Static internal-RAM and PSRAM BSS budgets"
-	@"$(IDF_PYTHON_ENV_PATH)/bin/python" tools/check_memory_budget.py \
-		build/easyiot_panel.map
-	@$(STATUS) success "Firmware memory budgets passed"
+	$(verify_memory_budget)
 
 test: check-idf
-	@$(STATUS) begin TEST "Bounded host protocol and state suites"
+	@$(STATUS) stage TEST "Bounded host protocol and state suites"
 	@IDF_PATH="$(IDF_PATH)" "$(HOST_CMAKE)" -S tests/host \
 		-B "$(HOST_BUILD_DIR)" -G Ninja \
 		-DCMAKE_MAKE_PROGRAM="$(HOST_NINJA)"
@@ -103,12 +118,12 @@ test: check-idf
 	@$(STATUS) success "All host tests passed"
 
 source-check:
-	@$(STATUS) begin CHECK "Source hygiene and credential-safe logging"
+	@$(STATUS) stage CHECK "Source hygiene and credential-safe logging"
 	@"$(HOST_PYTHON)" tools/check_project.py
 	@$(STATUS) success "Source checks passed"
 
 metadata: source-check
-	@$(STATUS) begin METADATA "Milestone version consistency"
+	@$(STATUS) stage METADATA "Milestone version consistency"
 	@"$(HOST_CMAKE)" -P tools/check_project_metadata.cmake
 	@"$(HOST_PYTHON)" tools/generate_light_logo.py --check
 	@$(STATUS) success "Project metadata is consistent"
@@ -116,11 +131,11 @@ metadata: source-check
 check: metadata test build-firmware
 
 export-test: check
-	@$(STATUS) begin EXPORT "Versioned test firmware images"
+	@$(STATUS) stage EXPORT "Versioned test firmware images"
 	@"$(HOST_PYTHON)" tools/export_panel_firmware.py publish --channel test
 
 export-candidate: check
-	@$(STATUS) begin EXPORT "Clean-source candidate firmware images"
+	@$(STATUS) stage EXPORT "Clean-source candidate firmware images"
 	@"$(HOST_PYTHON)" tools/export_panel_firmware.py publish --channel candidate
 
 verify-test-export:
@@ -130,7 +145,7 @@ verify-candidate-export:
 	@"$(HOST_PYTHON)" tools/export_panel_firmware.py verify --channel candidate
 
 size: check-idf
-	@$(STATUS) begin SIZE "ESP32-S3 memory usage"
+	@$(STATUS) stage SIZE "ESP32-S3 memory usage"
 	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
 		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) size
 	@$(STATUS) firmware build/easyiot_panel.bin

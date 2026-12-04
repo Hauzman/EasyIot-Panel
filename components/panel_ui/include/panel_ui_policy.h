@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "easyiot_discovery.h"
 #include "easyiot_session.h"
 #include "panel_wifi_state.h"
 
@@ -39,6 +40,8 @@ bool panel_ui_format_uptime(uint32_t total_seconds, char *output,
                             size_t output_size);
 bool panel_ui_device_row_visible(bool discover_view, bool discovered,
                                  bool saved);
+size_t panel_ui_device_index_by_id(const easyiot_discovered_device_t *devices,
+                                   size_t device_count, const char *hardware_id);
 bool panel_ui_saved_board_visible(bool saved, bool discovered,
                                   bool session_known,
                                   panel_status_role_t session_role,

@@ -196,7 +196,7 @@ static void touch_read(lv_indev_drv_t *driver, lv_indev_data_t *data)
     if (input.pressed && touch.deliver_press) {
         const board_res_desc_t *board = bsp_board_get_description();
 
-        // The official D1L LVGL port reverses both touch axes at rotation 0.
+        // Seeed's Indicator LVGL port reverses both touch axes at rotation 0.
         // Clamp defensively because raw controller coordinates are not trusted.
         int32_t x = board->LCD_WIDTH - (int32_t)input.x;
         int32_t y = board->LCD_HEIGHT - (int32_t)input.y;
@@ -263,7 +263,12 @@ static void lvgl_task(void *context)
 
 esp_err_t panel_platform_init(void)
 {
-    ESP_RETURN_ON_ERROR(bsp_board_init(), TAG, "D1L board initialization failed");
+    // Keep the SDK's board warnings and errors, and report successful startup
+    // once using the application name.
+    esp_log_level_set("bsp boards", ESP_LOG_WARN);
+    ESP_RETURN_ON_ERROR(bsp_board_init(), TAG,
+                        "Panel board initialization failed");
+    ESP_LOGI(TAG, "EasyIot Panel board initialized");
 
     lv_init();
     s_lvgl_mutex = xSemaphoreCreateMutex();

@@ -194,7 +194,7 @@ int main()
     valid[PANEL_ENVIRONMENT_CO2] = true;
     valid[PANEL_ENVIRONMENT_TVOC] = true;
     assert(panel_environment_availability(valid, stale) ==
-           PANEL_ENVIRONMENT_AVAILABILITY_PARTIAL);
+           PANEL_ENVIRONMENT_AVAILABILITY_LOCAL);
     stale[PANEL_ENVIRONMENT_CO2] = true;
     stale[PANEL_ENVIRONMENT_TVOC] = true;
     assert(panel_environment_availability(valid, stale) ==

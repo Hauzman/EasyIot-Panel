@@ -10,8 +10,12 @@
 
 enum {
     ENVIRONMENT_Y = 354,
+    EMPTY_ADD_BOARD_Y = 74,
+    EMPTY_ADD_BOARD_HEIGHT = 54,
+    EMPTY_ENVIRONMENT_Y = 144,
     ENVIRONMENT_HEIGHT = 108,
     ENVIRONMENT_VALUE_COUNT = 4,
+    ENVIRONMENT_CONTENT_WIDTH = 440,
     HEADER_HEALTH_X = 201,
     HEADER_HEALTH_WIDTH = 80,
     HEADER_WIFI_X = 288,
@@ -358,10 +362,35 @@ void panel_dashboard_view_set_environment(
             panel_theme_color(local ? PANEL_COLOR_HEALTHY
                                     : PANEL_COLOR_WARNING), 0);
     }
+    size_t visible_count = 0;
+    for (size_t index = 0; index < ENVIRONMENT_VALUE_COUNT; ++index)
+        if (environment->valid[index]) ++visible_count;
+    const lv_coord_t column_width =
+        visible_count > 0
+            ? (lv_coord_t)(ENVIRONMENT_CONTENT_WIDTH / visible_count)
+            : ENVIRONMENT_CONTENT_WIDTH;
+    size_t visible_index = 0;
     for (size_t index = 0; index < ENVIRONMENT_VALUE_COUNT; ++index) {
-        if (!handles->values[index]) continue;
+        if (!handles->names[index] || !handles->values[index]) continue;
+        if (!environment->valid[index]) {
+            lv_obj_add_flag(handles->names[index], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(handles->values[index], LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        const lv_coord_t x = (lv_coord_t)(visible_index * column_width);
+        ++visible_index;
+        lv_obj_clear_flag(handles->names[index], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(handles->values[index], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_pos(handles->names[index], x, 29);
+        lv_obj_set_width(handles->names[index], column_width);
+        lv_obj_set_style_text_align(handles->names[index],
+                                    LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_pos(handles->values[index], x, 52);
+        lv_obj_set_width(handles->values[index], column_width);
+        lv_obj_set_style_text_align(handles->values[index],
+                                    LV_TEXT_ALIGN_CENTER, 0);
         char text[24];
-        if (!environment->valid[index] || environment->stale[index] ||
+        if (environment->stale[index] ||
             !panel_environment_format_value(
                 (panel_environment_kind_t)index,
                 environment->values[index], text, sizeof(text)))
@@ -369,8 +398,7 @@ void panel_dashboard_view_set_environment(
         lv_label_set_text(handles->values[index], text);
         lv_obj_set_style_text_color(
             handles->values[index],
-            panel_theme_color(!environment->valid[index] ||
-                                      environment->stale[index]
+            panel_theme_color(environment->stale[index]
                              ? PANEL_COLOR_MUTED
                              : s_environment_colors[index]), 0);
     }
@@ -381,6 +409,7 @@ void panel_dashboard_view_create(
     panel_color_scheme_t color_scheme,
     lv_event_cb_t settings_callback, lv_event_cb_t theme_callback,
     lv_event_cb_t tile_callback, lv_event_cb_t tile_long_press_callback,
+    lv_event_cb_t empty_add_board_callback,
     panel_dashboard_tile_handles_t *handles, lv_obj_t **wifi_badge,
     lv_obj_t **health_badge, lv_obj_t **theme_button,
     panel_dashboard_environment_handles_t *environment_handles)
@@ -411,6 +440,19 @@ void panel_dashboard_view_create(
     lv_label_set_long_mode(*health_badge, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_pad_hor(*health_badge, 4, 0);
     lv_obj_set_style_text_align(*health_badge, LV_TEXT_ALIGN_CENTER, 0);
+
+    if (empty_add_board_callback) {
+        lv_obj_t *button = lv_btn_create(screen);
+        lv_obj_set_size(button, 204, EMPTY_ADD_BOARD_HEIGHT);
+        lv_obj_align(button, LV_ALIGN_TOP_MID, 0, EMPTY_ADD_BOARD_Y);
+        panel_widget_style_primary_button(button);
+        lv_obj_add_event_cb(button, empty_add_board_callback,
+                            LV_EVENT_CLICKED, NULL);
+        lv_obj_t *label = lv_label_create(button);
+        lv_label_set_text(label, LV_SYMBOL_PLUS "  Add board");
+        lv_obj_set_style_text_font(label, panel_theme_font_body(), 0);
+        lv_obj_center(label);
+    }
 
     for (size_t index = 0; index < tile_count; ++index) {
         if (tiles[index].slot == 0 || tiles[index].slot > 9) continue;
@@ -493,7 +535,9 @@ void panel_dashboard_view_create(
 
     if (!environment_handles) return;
     environment_handles->card = lv_obj_create(screen);
-    lv_obj_set_pos(environment_handles->card, 10, ENVIRONMENT_Y);
+    lv_obj_set_pos(environment_handles->card, 10,
+                   empty_add_board_callback ? EMPTY_ENVIRONMENT_Y
+                                            : ENVIRONMENT_Y);
     lv_obj_set_size(environment_handles->card, 460, ENVIRONMENT_HEIGHT);
     panel_theme_style_surface(environment_handles->card, false);
     lv_obj_set_style_pad_all(environment_handles->card, 8, 0);
@@ -511,10 +555,10 @@ void panel_dashboard_view_create(
 
     for (size_t index = 0; index < ENVIRONMENT_VALUE_COUNT; ++index) {
         const lv_coord_t x = (lv_coord_t)(index * 110);
-        lv_obj_t *name = panel_widget_label(
+        environment_handles->names[index] = panel_widget_label(
             environment_handles->card, s_environment_names[index],
             &lv_font_montserrat_14, PANEL_COLOR_MUTED);
-        lv_obj_set_pos(name, x, 29);
+        lv_obj_set_pos(environment_handles->names[index], x, 29);
         environment_handles->values[index] = panel_widget_label(
             environment_handles->card, "--", panel_theme_font_body(),
             PANEL_COLOR_TEXT);

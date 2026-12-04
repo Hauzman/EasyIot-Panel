@@ -1,6 +1,8 @@
 # EasyIot-Panel
 
-Local-only touchscreen control panel for EasyIot devices on the same Wi-Fi network, targeting both the Seeed Studio SenseCAP Indicator D1L and D1Pro from one codebase. The project remains useful with either panel deployed independently. The shared image includes a hardware-validated compact D1Pro environmental strip.
+Local-only touchscreen control panel for EasyIot devices on the same Wi-Fi
+network. The shared ESP32-S3 image targets Seeed Studio SenseCAP Indicator D1S,
+D1L, and D1Pro. Each panel keeps its own settings.
 
 ## Current scope
 
@@ -25,18 +27,24 @@ Saved-board rows distinguish numeric `IP` endpoints from `Hostname` endpoints.
 They show current mDNS firmware when discovered and otherwise show the last mDNS
 firmware observed during a successful authenticated identity check; older records
 truthfully remain `FW unknown` until they reconnect.
+**My boards** also shows how many controls from each board are selected for the
+current dashboard. Use the eye action to remove those controls or the trash
+action to remove the board and its saved login. Both actions confirm the
+selected board before applying the change. **Add board** shows scan progress,
+failure, or the new boards found on the current Wi-Fi network. Live state
+continues to update while either list is open.
 Settings provides persisted Dark and Light appearance modes. The verified dark
 palette remains the default, and a theme is applied only after its local NVS save
 succeeds.
 
-Display, touch, startup, Wi-Fi, discovery, two-control operation, cross-panel SSE
-updates, and EasyIot-device disconnect/recovery have been exercised on physical
-D1Pro and D1L panels. The new shared UI shell and manual endpoint route are built
-and host-tested but still need visual/touch acceptance on hardware. Multiple
-simultaneous device sessions and dashboard selection persistence are software-
-implemented but still need complete multi-board hardware acceptance. Additional
-additional EasyIot sensor families, remote-climate hardware validation, rotation, power
-management, and OTA remain later milestones.
+Earlier builds exercised display, touch, Wi-Fi, discovery, dashboard controls,
+and SSE on physical D1L and D1Pro panels. The current shared build boots and
+connects to Wi-Fi on the D1S. It showed all four local readings, reflected an
+external control change made while My boards was open, and restored two boards
+with four controls after a restart. D1S-originated commands still need a
+hardware check. The D1L
+needs a retest on the shared build. The D1Pro retest is deferred until a
+working touchscreen is available.
 
 ## Architecture
 
@@ -54,18 +62,20 @@ management, and OTA remain later milestones.
   dedicated 64 KiB NVS partition, isolating dashboard capacity and recovery from
   Wi-Fi and board credentials in default NVS.
 - `components/panel_environment/` owns the bounded streaming COBS parser and the
-  official D1Pro ESP32-to-RP2040 UART sensor link. The dashboard strip remains
-  hidden until the complete four-reading D1Pro set arrives, so a partial/stray
-  frame cannot expose it on D1L.
+  SenseCAP ESP32-to-RP2040 UART sensor link. The dashboard hides the strip
+  until it receives a valid reading and shows only observed sensor channels.
 - `components/panel_wifi/` and `panel_platform/` isolate Wi-Fi policy and the
   official Seeed display/touch BSP integration.
 - `components/panel_portal/` owns the bounded temporary WPA2 phone-setup HTTP,
-  form-decoding, and wildcard-DNS path. It is local provisioning infrastructure,
-  not CloudIO or account adoption, and remains hardware-unverified.
+  form-decoding, and wildcard-DNS path. Earlier D1Pro testing verified successful
+  setup and reconnect after reboot. See [TODO](TODO.md) for the remaining portal
+  checks.
 
-The RP2040 firmware is unchanged. On D1Pro, the ESP32 reads temperature, humidity,
-CO2, and tVOC through Seeed's official UART2/COBS interface. This project never
-flashes the RP2040 as part of its normal build or flash workflow.
+The ESP32 reads local sensors through Seeed's UART2/COBS interface. Earlier
+D1Pro testing verified temperature, humidity, CO₂, and TVOC. A D1L with an
+attached sensor reported temperature and humidity. The D1S sensor readings
+still need verification in EasyIot-Panel. The normal flash workflow targets
+the ESP32-S3 only.
 
 ## Visual language
 
@@ -79,11 +89,16 @@ Menlo files will not be copied. The HTML layout is not scraped.
 
 ## Requirements
 
-- SenseCAP Indicator D1L or D1Pro
+- SenseCAP Indicator D1S, D1L, or D1Pro with the GX display configuration
 - ESP-IDF 5.1.1 (the validated baseline)
 - Git submodules initialized
 
 ## Build
+
+The shared build uses Seeed's `D1/D1S` board profile for the common display and
+touch hardware. That profile skips LoRa initialization. If an existing local
+`sdkconfig` still selects the old profile, run `make menuconfig` and select
+**Board Configuration → Select LCD Board → SenseCAP Indicator D1/D1S**.
 
 The easiest local commands are:
 
@@ -117,7 +132,7 @@ project monitor rather than replacing it.
 stale macOS port names: they use the only connected `/dev/cu.usbserial-*` port
 automatically or show a numbered selector when a hub exposes several. The
 selector never lists an RP2040 `/dev/cu.usbmodem*` interface and generic flashing
-uses a conservative 115200 baud for either panel model. Named D1Pro/D1L tasks
+uses a conservative 115200 baud across the panel models. Named D1Pro/D1L tasks
 remain available for stable bench wiring.
 The workspace routes VS Code CMake Tools through `tools/run_cmake.sh`, which
 loads the pinned ESP-IDF environment from the Git-ignored `panel.local.mk`.
@@ -146,8 +161,9 @@ Wire Cutter-style `v<version>+<Git commit count>` build identity without adding
 a Debug/Release channel; source-tree
 cleanliness is reported separately. `make check` runs this guard,
 all host tests, and the full ESP-IDF firmware build without flashing hardware.
-Build/test/flash tasks print a credential-safe Onofre summary and retain the full
-ESP-IDF/Ninja output. Successful builds finish with the exact binary size,
+Build, test, and flash tasks print the Onofre project summary once per invocation,
+followed by short stage headings. They retain the full ESP-IDF/Ninja output.
+Successful builds finish with the exact binary size,
 partition headroom, SHA-256, and an explicit reminder that RP2040 firmware is
 unchanged. The Makefile deliberately starts ESP-IDF with the native Apple Silicon
 Homebrew tool path, avoiding accidental Intel/Rosetta tools in `/usr/local/bin`.
@@ -204,21 +220,22 @@ components retain ESP-IDF's standard warning policy.
 
 ## Hardware validation
 
-After a clean build, flash and monitor with the device's ESP32-S3 USB port:
+After a clean build, use the guarded task to select the panel's ESP32-S3 port:
 
 ```sh
-idf.py -p PORT flash monitor
+make flash-monitor-panel
 ```
 
 On an unconfigured panel, select or manually enter the SSID, enter the password
 using the on-screen keyboard, close it with the checkmark, and press `CONNECT`.
 The same screen may expose a temporary `EasyIot-Panel-XXXX` WPA2 network and
-one-time setup code for phone provisioning. That portal is software-complete but
-must not be treated as accepted until its D1Pro phone gate in `TODO.md` passes.
-Credentials must never appear in logs and are persisted only after the panel
-receives an IP address. The connected D1Pro passes the touchscreen flow and
-reconnects after reboot; repeat hardware gate A and gate B later on the D1L before
-claiming both-model validation.
+one-time setup code for phone provisioning. Credentials are persisted only
+after the panel receives an IP address. The panel opens Dashboard after joining
+Wi-Fi. The dashboard can show local sensor readings before any control is
+saved, and **Add board** opens discovery. For the D1S, check readings on
+Dashboard, test a control in both directions, then restart once to confirm
+Wi-Fi and dashboard recovery. The [current checklist](TODO.md) records which
+models have passed each check.
 
 Host-test the platform-independent Wi-Fi policy and EasyIot parser after
 exporting the ESP-IDF 5.1.x environment so `IDF_PATH` is available:

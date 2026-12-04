@@ -229,6 +229,7 @@ add_executable(panel_ui_policy_test
     ../../components/panel_ui/panel_ui_policy.c)
 target_include_directories(panel_ui_policy_test PRIVATE
     ../../components/panel_ui/include
+    ../../components/easyiot_discovery/include
     ../../components/easyiot_session/include
     ../../components/panel_wifi/include)
 target_compile_options(panel_ui_policy_test PRIVATE

@@ -2,23 +2,6 @@
 
 set -eu
 
-project_version=$(sed -n '1{s/^[[:space:]]*//;s/[[:space:]]*$//;p;}' version.txt)
-build_number=$(git rev-list --count HEAD 2>/dev/null || printf '0')
-firmware_version="${project_version}+${build_number}"
-if [ -f sdkconfig ] &&
-   grep -q '^CONFIG_EASYIOT_PANEL_VERBOSE_DIAGNOSTICS=y$' sdkconfig; then
-    diagnostics_mode='verbose redacted tracing'
-else
-    diagnostics_mode='safe (verbose off)'
-fi
-if git diff --quiet --ignore-submodules -- 2>/dev/null &&
-   git diff --cached --quiet --ignore-submodules -- 2>/dev/null &&
-   [ -z "$(git ls-files --others --exclude-standard 2>/dev/null)" ]; then
-    source_state=clean
-else
-    source_state=modified
-fi
-
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
     brand='\033[38;5;118m'
     healthy='\033[38;5;48m'
@@ -31,23 +14,41 @@ else
     reset=''
 fi
 
+read_build_metadata()
+{
+    project_version=$(sed -n '1{s/^[[:space:]]*//;s/[[:space:]]*$//;p;}' version.txt)
+    build_number=$(git rev-list --count HEAD 2>/dev/null || printf '0')
+    firmware_version="${project_version}+${build_number}"
+    if git diff --quiet --ignore-submodules -- 2>/dev/null &&
+       git diff --cached --quiet --ignore-submodules -- 2>/dev/null &&
+       [ -z "$(git ls-files --others --exclude-standard 2>/dev/null)" ]; then
+        source_state=clean
+    else
+        source_state=modified
+    fi
+}
+
 rule()
 {
     printf '%b%s%b\n' "$muted" \
         '────────────────────────────────────────────────────────' "$reset"
 }
 
-begin()
+header()
 {
-    action=${1:-TASK}
-    detail=${2:-Local firmware workflow}
+    read_build_metadata
+    if [ -f sdkconfig ] &&
+       grep -q '^CONFIG_EASYIOT_PANEL_VERBOSE_DIAGNOSTICS=y$' sdkconfig; then
+        diagnostics_mode='verbose redacted tracing'
+    else
+        diagnostics_mode='safe (verbose off)'
+    fi
     printf '\n'
     rule
     printf '%bONOFRE  EASYIOT PANEL%b\n' "$brand" "$reset"
-    printf 'Action      %s\n' "$action"
     printf 'Firmware    v%s\n' "${firmware_version:-unknown}"
     printf 'Source      %s\n' "$source_state"
-    printf 'Target      ESP32-S3 · SenseCAP Indicator D1L / D1Pro\n'
+    printf 'Target      ESP32-S3 · SenseCAP Indicator D1S / D1L / D1Pro\n'
     printf 'Runtime     Local LAN · mDNS · HTTP Digest · SSE\n'
     printf 'Features    Manual endpoint · saved devices · truthful control\n'
     printf 'Capacity    8 device sessions · 9 controls per Wi-Fi profile\n'
@@ -55,11 +56,15 @@ begin()
     printf 'Provision   Touchscreen · temporary WPA2 phone portal\n'
     printf 'Clock       Optional NTP · persisted timezone\n'
     printf 'Display     Top button · persisted idle off\n'
-    printf 'Sensors     EasyIot climate SSE · D1Pro RP2040/COBS\n'
+    printf 'Sensors     EasyIot climate SSE · local RP2040/COBS\n'
     printf 'Diagnostics %s\n' "$diagnostics_mode"
     printf 'Disabled    Cloud · OTA · RP2040 firmware changes\n'
-    printf 'Operation   %s\n' "$detail"
     rule
+}
+
+stage()
+{
+    printf '\n%b%s%b  %s\n' "$brand" "${1:-TASK}" "$reset" "${2:-}"
 }
 
 success()
@@ -74,6 +79,7 @@ firmware()
         printf 'Firmware image not found: %s\n' "$image" >&2
         exit 1
     fi
+    read_build_metadata
     embedded_version=$(dd if="$image" bs=1 skip=48 count=32 2>/dev/null | \
         tr -d '\000')
     if [ "$embedded_version" != "$firmware_version" ]; then
@@ -111,22 +117,21 @@ device()
     action=${1:-DEVICE}
     model=${2:-Unknown}
     port=${3:-Not configured}
-    begin "$action" "$model ESP32-S3"
-    printf 'Panel       %s\n' "$model"
+    stage "$action" "$model ESP32-S3"
     printf 'Port        %s\n' "$port"
     printf 'RP2040      protected (usbmodem ports rejected)\n'
-    rule
 }
 
 command=${1:-}
 shift || true
 case "$command" in
-    begin) begin "$@" ;;
+    header) header ;;
+    stage) stage "$@" ;;
     success) success "$@" ;;
     firmware) firmware "$@" ;;
     device) device "$@" ;;
     *)
-        printf 'Usage: %s {begin|success|firmware|device} ...\n' "$0" >&2
+        printf 'Usage: %s {header|stage|success|firmware|device} ...\n' "$0" >&2
         exit 2
         ;;
 esac

@@ -1,7 +1,7 @@
 # EasyIot-Panel To Do
 
 - Owner: Alexandru Hauzman
-- Updated: 2026-08-30
+- Updated: 2026-12-04
 - Current checkpoint: v0.3.3
 
 ## Working rules
@@ -21,6 +21,28 @@
   failures.
 
 # Active milestone: one device, one truthful actuator
+
+## Current hardware checks
+
+- [x] Boot the shared `v0.3.3+42` image and connect the D1S to Wi-Fi.
+- [x] Check the D1S local sensor link in **Settings → Diagnostics**. It reported
+  `RP2040 LIVE 4/4`, confirming all four channels are fresh.
+- [x] Confirm the D1S opens Dashboard after reconnect with zero saved controls.
+  All four local sensor readings and **Add board** are visible.
+- [x] Confirm Back from discovery returns to the empty Dashboard with sensor
+  readings still visible.
+- [x] Confirm a change from iOS or the board UI while **My boards** is open
+  reaches Dashboard. After a restart the D1S rejoined saved Wi-Fi in about
+  6.5 seconds and restored both live boards with two controls each.
+- [ ] Verify a D1S-originated command on the physical board and its WebUI or iOS.
+- [ ] Check a saved board with zero controls, long labels, and scroll position
+  across refreshes. The D1S showed two live boards with two controls each.
+  Open a removal confirmation, let discovery refresh, then verify
+  the dialog still refers to the same board. Cancel if removal is unnecessary.
+- [ ] Retest display, touch, Wi-Fi reconnect, and one saved control on the D1L
+  with this shared image.
+- [ ] Retest the shared image on D1Pro when a working touchscreen is available.
+  The old D1Pro still has no touch after restoring Seeed's factory firmware.
 
 ## Discovery and endpoint setup (P1)
 
@@ -220,7 +242,7 @@
    accepting the malformed-response retry-bound sub-gate.
 4. [x] Physically change the actuator outside the panel and verify the panel follows
    the actual SSE/config state.
-5. [ ] Repeat display/touch/Wi-Fi gates on D1L before claiming both-model support.
+5. [ ] Complete the shared-image model checks listed under Current hardware checks.
 6. [x] Measure the intermittent short SSE reconnects seen on D1Pro after the
    schema-3 recovery test. The small amber refresh icon clears automatically and
    two boards continue synchronizing, but recurring reconnects are real transport
@@ -355,9 +377,14 @@
    controls; the red action removed the saved board, exposed it again under Add
    Board, required credentials on re-add, and restored the re-added board and
    controls after restart. Keep the broader item open for the remaining complete
-   device-management touch/layout acceptance. Current physical review found the
-   `LIVE` status badge overlapping the eye/remove-dashboard action in My boards;
-   correct the saved-row geometry in the grouped visual-layout pass.
+   device-management touch/layout acceptance. Earlier hardware review found
+   the `LIVE` badge overlapping the eye action in My boards. The new row
+   gives text and actions separate columns and shows the selected-control
+   count. Both confirmations resolve the selected hardware ID after a
+   potential scan reorder. Unchanged live updates leave the list alone and
+   actual state still reaches Dashboard. Add board retains the latest scan
+   across screens and distinguishes searching, failure, and zero new boards.
+   Verify these flows using the current D1S hardware checklist.
    The drawer is now focused on
    Dashboard, Add board, My boards, and Settings; duplicate Wi-Fi and
    Diagnostics routes were removed because both already live under Settings. The
@@ -553,22 +580,19 @@
    parse bounded JSON SSE values and start at `Waiting for data`. Keep this item
    open until a real EasyIot climate sensor validates live, reconnect, and offline
    behavior.
-4. [x] Add a compact D1Pro environment area for its built-in temperature,
-   humidity, CO2, and tVOC through Seeed's existing ESP32-to-RP2040 UART/COBS
-   protocol. The bounded streaming parser, stale state, hidden-on-D1L behavior,
-   and host tests are implemented. Real D1Pro values, independent hot-unplug
-   expiry (`--`/`STALE` for temperature and humidity while CO2/tVOC remain live),
-   and automatic hot-replug recovery to `LOCAL` are hardware-validated. D1L
-   fail-closed behavior still requires physical validation. A reboot with the
-   external temperature/humidity sensor absent exposed a presentation mismatch:
-   CO2/tVOC continued as `RP2040 LIVE 2/4` but the dashboard hid the environment
-   strip. The next combined image shows any validated subset, labels mixed
-   availability `PARTIAL`, renders missing/stale channels as muted `--`, and keeps
-   a no-evidence D1L boot hidden. Physical acceptance remains pending.
-5. [ ] Keep D1L and D1Pro in one codebase; either panel must work independently.
-   Seeed's official SDK groups both as the same D1L/D1Pro ESP32 board target, so use
-   one firmware image and independent per-panel settings. Keep the environment
-   strip dormant unless valid RP2040 sensor frames are received.
+4. [x] Add a compact environment area for local temperature, humidity, CO₂, and
+   TVOC through Seeed's ESP32-to-RP2040 UART/COBS protocol. Earlier D1Pro testing
+   verified readings, independent expiry on hot-unplug, and recovery on replug.
+   The D1L reported temperature and humidity with its external sensor attached.
+   The current build shows only observed channels. A stale channel keeps its
+   position with `--`. The card reports `LOCAL` when all observed channels are
+   fresh, `PARTIAL` when some have expired, and `STALE` when all have expired.
+   The card stays hidden until the first valid reading. Visual verification of
+   the updated layout is pending on D1L and D1S.
+5. [ ] Validate the single GX-display image on D1S, D1L, and D1Pro. It uses
+   Seeed's D1/D1S profile to skip unused LoRa initialization. Each panel keeps
+   its own settings. The D1S first boot and Wi-Fi connection passed. See the
+   current hardware checks for remaining acceptance.
 6. [ ] Add an optional sensor-history graph after live sensor families are
    hardware-accepted. Long-pressing a read-only sensor tile should open its graph;
    normal taps and actuator long-press behavior must remain unambiguous. Start with

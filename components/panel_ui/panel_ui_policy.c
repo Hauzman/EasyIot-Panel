@@ -132,6 +132,15 @@ bool panel_ui_format_uptime(uint32_t total_seconds, char *output,
     return true;
 }
 
+size_t panel_ui_device_index_by_id(const easyiot_discovered_device_t *devices,
+                                   size_t device_count, const char *hardware_id)
+{
+    if (!devices || !hardware_id || !hardware_id[0]) return SIZE_MAX;
+    for (size_t index = 0; index < device_count; ++index)
+        if (strcmp(devices[index].hardware_id, hardware_id) == 0) return index;
+    return SIZE_MAX;
+}
+
 bool panel_ui_device_row_visible(bool discover_view, bool discovered,
                                  bool saved)
 {

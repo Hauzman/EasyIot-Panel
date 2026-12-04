@@ -55,7 +55,12 @@ static void navigation_button(lv_obj_t *drawer, lv_coord_t y,
     lv_obj_set_style_transform_zoom(button, 250, LV_STATE_PRESSED);
     lv_obj_set_style_pad_all(button, 0, 0);
     lv_obj_clear_flag(button, LV_OBJ_FLAG_EVENT_BUBBLE);
-    if (callback) lv_obj_add_event_cb(button, callback, LV_EVENT_CLICKED, NULL);
+    if (callback) {
+        lv_obj_add_event_cb(button, callback, LV_EVENT_CLICKED, NULL);
+    } else {
+        lv_obj_add_state(button, LV_STATE_DISABLED);
+        lv_obj_set_style_opa(button, LV_OPA_50, LV_STATE_DISABLED);
+    }
 
     navigation_icon(button, symbol,
                     active ? PANEL_COLOR_BRAND : PANEL_COLOR_MUTED);

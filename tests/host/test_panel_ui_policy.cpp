@@ -154,6 +154,22 @@ int main()
             "My boards must retain an undiscovered saved board");
     require(!panel_ui_device_row_visible(false, true, false),
             "My boards must not show an unsaved discovery");
+    easyiot_discovered_device_t rows[2]{};
+    std::strcpy(rows[0].hardware_id, "board-a");
+    std::strcpy(rows[1].hardware_id, "board-b");
+    char confirmed_id[sizeof(rows[0].hardware_id)]{};
+    std::strcpy(confirmed_id, rows[0].hardware_id);
+    require(panel_ui_device_index_by_id(rows, 2, confirmed_id) == 0,
+            "a confirmation must locate its selected board");
+    const easyiot_discovered_device_t first = rows[0];
+    rows[0] = rows[1];
+    rows[1] = first;
+    require(panel_ui_device_index_by_id(rows, 2, confirmed_id) == 1,
+            "reordering the list must not retarget a confirmation");
+    require(panel_ui_device_index_by_id(rows, 1, confirmed_id) == SIZE_MAX &&
+                panel_ui_device_index_by_id(rows, 2, "") == SIZE_MAX &&
+                panel_ui_device_index_by_id(nullptr, 2, confirmed_id) == SIZE_MAX,
+            "removed, unidentified, or missing boards must fail closed");
     require(panel_ui_saved_board_visible(true, true, false,
                                          PANEL_STATUS_NEUTRAL, false),
             "a discovered saved board must be visible by default");

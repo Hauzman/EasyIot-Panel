@@ -1021,18 +1021,9 @@ void ui_event_task(void *)
             panel_ui_set_dashboard_available(dashboard_selected);
             (void)panel_ui_restore_dashboard_cache(&active_dashboard);
         }
-        if (event.state == PANEL_WIFI_ONLINE && dashboard_profile_changed &&
-            showing_devices) {
-            if (dashboard_selected)
-                panel_ui_create_dashboard();
-            else
-                panel_ui_create_device_discovery(nullptr);
-            showing_wifi_setup = false;
-        } else if (event.state == PANEL_WIFI_ONLINE && !showing_devices) {
-            if (dashboard_selected)
-                panel_ui_create_dashboard();
-            else
-                panel_ui_create_device_discovery(nullptr);
+        if (event.state == PANEL_WIFI_ONLINE &&
+            (!showing_devices || dashboard_profile_changed)) {
+            panel_ui_create_dashboard();
             showing_devices = true;
             showing_wifi_setup = false;
         } else if (needs_setup && !showing_wifi_setup) {
@@ -1330,7 +1321,7 @@ extern "C" void panel_controller_start(void)
 {
     const esp_app_desc_t *app = esp_app_get_description();
     ESP_LOGI(kTag,
-             "Firmware v%s | ESP32-S3 | SenseCAP D1L/D1Pro | diagnostics %s",
+             "Onofre EasyIot Panel v%s | ESP32-S3 | diagnostics %s",
              app->version,
 #ifdef CONFIG_EASYIOT_PANEL_VERBOSE_DIAGNOSTICS
              "VERBOSE (redacted)"

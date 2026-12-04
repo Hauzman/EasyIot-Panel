@@ -7,7 +7,24 @@
 #include "panel_theme.h"
 #include "panel_ui_widgets.h"
 
-enum { PAGE_MARGIN = 16, PAGE_WIDTH = 448 };
+enum {
+    PAGE_MARGIN = 16,
+    PAGE_WIDTH = 448,
+    LIST_BORDER_WIDTH = 1,
+    ROW_WIDTH = PAGE_WIDTH - 2 * LIST_BORDER_WIDTH,
+    ROW_HEIGHT = 84,
+    ROW_TEXT_X = 52,
+    ROW_TEXT_GAP = 10,
+    ROW_RIGHT_INSET = 10,
+    ROW_ACTION_SIZE = 44,
+    ROW_ACTION_GAP = 8,
+    ROW_ARROW_WIDTH = 24,
+    ROW_COUNT_WIDTH = 96,
+    SAVED_TEXT_WIDTH = ROW_WIDTH - ROW_TEXT_X - ROW_TEXT_GAP -
+                       ROW_RIGHT_INSET - 2 * ROW_ACTION_SIZE - ROW_ACTION_GAP,
+    DISCOVERY_TEXT_WIDTH = ROW_WIDTH - ROW_TEXT_X - ROW_TEXT_GAP -
+                           ROW_RIGHT_INSET - ROW_ARROW_WIDTH,
+};
 
 static lv_obj_t *button(lv_obj_t *screen, lv_coord_t x, lv_coord_t y,
                         lv_coord_t width,
@@ -78,7 +95,7 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
     lv_obj_set_style_pad_row(handles->list, 1, 0);
     lv_obj_set_style_bg_color(handles->list,
                               panel_theme_color(PANEL_COLOR_DIVIDER), 0);
-    lv_obj_set_style_border_width(handles->list, 1, 0);
+    lv_obj_set_style_border_width(handles->list, LIST_BORDER_WIDTH, 0);
     lv_obj_set_style_border_color(handles->list,
                                   panel_theme_color(PANEL_COLOR_DIVIDER), 0);
     lv_obj_set_style_radius(handles->list, 8, 0);
@@ -97,24 +114,46 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
     lv_obj_align(empty, LV_ALIGN_TOP_MID, 0, 28);
 }
 
+static void row_action(lv_obj_t *row, lv_coord_t right_inset,
+                       const char *symbol, panel_color_t color,
+                       lv_event_cb_t callback, size_t source_index)
+{
+    lv_obj_t *action = lv_btn_create(row);
+    lv_obj_set_size(action, ROW_ACTION_SIZE, ROW_ACTION_SIZE);
+    lv_obj_align(action, LV_ALIGN_RIGHT_MID, -right_inset, 0);
+    panel_widget_style_button(action, color);
+    lv_obj_clear_flag(action, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_add_event_cb(action, callback, LV_EVENT_CLICKED,
+                        (void *)(uintptr_t)source_index);
+    lv_obj_t *icon = panel_widget_label(
+        action, symbol, panel_theme_font_body(), color);
+    lv_obj_center(icon);
+}
+
 void panel_devices_view_render(
     const panel_devices_view_handles_t *handles,
     const panel_devices_view_item_t *items, size_t item_count,
+    const char *empty_text,
     lv_event_cb_t row_callback, lv_event_cb_t dashboard_remove_callback,
     lv_event_cb_t saved_remove_callback,
     lv_obj_t **row_status_handles)
 {
     if (!handles || !handles->list) return;
+    const lv_coord_t scroll_y = lv_obj_get_scroll_y(handles->list);
     lv_obj_clean(handles->list);
     for (size_t index = 0; index < item_count; ++index) {
         const panel_devices_view_item_t *item = &items[index];
         const easyiot_discovered_device_t *device = item->device;
         const bool on_dashboard = item->dashboard_control_count > 0;
-        const bool has_saved_remove = saved_remove_callback != NULL;
+        const bool saved_view =
+            handles->active_tab == PANEL_DEVICES_TAB_DASHBOARD;
+        const lv_coord_t text_width =
+            saved_view ? SAVED_TEXT_WIDTH : DISCOVERY_TEXT_WIDTH;
         lv_obj_t *row = lv_obj_create(handles->list);
-        lv_obj_set_size(row, LV_PCT(100), 76);
+        lv_obj_set_size(row, LV_PCT(100), ROW_HEIGHT);
         lv_obj_set_flex_grow(row, 0);
         lv_obj_set_style_radius(row, 0, 0);
+        lv_obj_set_style_pad_all(row, 0, 0);
         lv_obj_set_style_bg_color(row,
                                   panel_theme_color(PANEL_COLOR_SURFACE_RAISED), 0);
         lv_obj_set_style_border_width(row, 0, 0);
@@ -130,11 +169,11 @@ void panel_devices_view_render(
         panel_widget_icon_plate(
             row, LV_SYMBOL_HOME,
             on_dashboard ? PANEL_COLOR_HEALTHY : PANEL_COLOR_BRAND,
-            8, 19, 34);
+            8, (ROW_HEIGHT - 34) / 2, 34);
         lv_obj_t *name = panel_widget_label(
             row, device->instance, panel_theme_font_body(), PANEL_COLOR_TEXT);
-        lv_obj_set_pos(name, 52, 9);
-        lv_obj_set_width(name, has_saved_remove ? 190 : 204);
+        lv_obj_set_pos(name, ROW_TEXT_X, 7);
+        lv_obj_set_width(name, text_width);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
 
         char status[48];
@@ -161,14 +200,26 @@ void panel_devices_view_render(
             row, status, panel_theme_font_caption(), status_color);
         panel_theme_style_badge(row_status_handles[item->source_index],
                                 status_color);
-        lv_obj_set_pos(row_status_handles[item->source_index],
-                       has_saved_remove ? 250 : 270, 11);
-        lv_obj_set_width(row_status_handles[item->source_index],
-                         has_saved_remove ? 98 : 124);
-        lv_obj_set_style_text_align(row_status_handles[item->source_index],
-                                    LV_TEXT_ALIGN_RIGHT, 0);
-        lv_label_set_long_mode(row_status_handles[item->source_index],
-                               LV_LABEL_LONG_DOT);
+        lv_obj_t *badge = row_status_handles[item->source_index];
+        lv_obj_set_pos(badge, ROW_TEXT_X, 52);
+        lv_obj_set_width(badge, LV_SIZE_CONTENT);
+        lv_obj_set_style_max_width(
+            badge, saved_view ? text_width - ROW_COUNT_WIDTH - ROW_TEXT_GAP
+                              : text_width, 0);
+        lv_label_set_long_mode(badge, LV_LABEL_LONG_DOT);
+
+        if (saved_view) {
+            char selected[24];
+            snprintf(selected, sizeof(selected), "%u control%s",
+                     (unsigned)item->dashboard_control_count,
+                     item->dashboard_control_count == 1 ? "" : "s");
+            lv_obj_t *count = panel_widget_label(
+                row, selected, panel_theme_font_caption(), PANEL_COLOR_MUTED);
+            lv_obj_set_pos(count, ROW_TEXT_X + text_width - ROW_COUNT_WIDTH, 56);
+            lv_obj_set_width(count, ROW_COUNT_WIDTH);
+            lv_obj_set_style_text_align(count, LV_TEXT_ALIGN_RIGHT, 0);
+            lv_label_set_long_mode(count, LV_LABEL_LONG_DOT);
+        }
 
         char endpoint[152];
         const char *host = device->ipv4[0] ? device->ipv4 : device->hostname;
@@ -178,52 +229,36 @@ void panel_devices_view_render(
             snprintf(endpoint, sizeof(endpoint), "Endpoint unavailable");
         lv_obj_t *metadata = panel_widget_label(
             row, endpoint, panel_theme_font_caption(), PANEL_COLOR_MUTED);
-        lv_obj_set_pos(metadata, 52, 40);
-        lv_obj_set_width(metadata, has_saved_remove ? 296 : 338);
+        lv_obj_set_pos(metadata, ROW_TEXT_X, 32);
+        lv_obj_set_width(metadata, text_width);
         lv_label_set_long_mode(metadata, LV_LABEL_LONG_DOT);
         if (on_dashboard && dashboard_remove_callback) {
-            lv_obj_t *remove = lv_btn_create(row);
-            lv_obj_set_size(remove, 42, 42);
-            lv_obj_align(remove, LV_ALIGN_RIGHT_MID,
-                         saved_remove_callback ? -50 : -4, 0);
-            panel_widget_style_button(remove, PANEL_COLOR_WARNING);
-            lv_obj_clear_flag(remove, LV_OBJ_FLAG_EVENT_BUBBLE);
-            lv_obj_add_event_cb(remove, dashboard_remove_callback,
-                                LV_EVENT_CLICKED,
-                                (void *)(uintptr_t)item->source_index);
-            lv_obj_t *label = panel_widget_label(
-                remove, LV_SYMBOL_EYE_CLOSE, panel_theme_font_body(),
-                PANEL_COLOR_WARNING);
-            lv_obj_center(label);
+            row_action(row,
+                       ROW_RIGHT_INSET + ROW_ACTION_SIZE + ROW_ACTION_GAP,
+                       LV_SYMBOL_EYE_CLOSE, PANEL_COLOR_WARNING,
+                       dashboard_remove_callback, item->source_index);
         }
         if (saved_remove_callback) {
-            lv_obj_t *remove = lv_btn_create(row);
-            lv_obj_set_size(remove, 42, 42);
-            lv_obj_align(remove, LV_ALIGN_RIGHT_MID, -4, 0);
-            panel_widget_style_button(remove, PANEL_COLOR_ERROR);
-            lv_obj_clear_flag(remove, LV_OBJ_FLAG_EVENT_BUBBLE);
-            lv_obj_add_event_cb(remove, saved_remove_callback,
-                                LV_EVENT_CLICKED,
-                                (void *)(uintptr_t)item->source_index);
-            lv_obj_t *label = panel_widget_label(
-                remove, LV_SYMBOL_TRASH, panel_theme_font_body(),
-                PANEL_COLOR_ERROR);
-            lv_obj_center(label);
-        } else if (!dashboard_remove_callback && row_callback) {
+            row_action(row, ROW_RIGHT_INSET, LV_SYMBOL_TRASH,
+                       PANEL_COLOR_ERROR, saved_remove_callback,
+                       item->source_index);
+        } else if (!saved_view && row_callback) {
             lv_obj_t *arrow = panel_widget_label(
-                row, ">", &lv_font_montserrat_20, PANEL_COLOR_BRAND);
-            lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -10, 0);
+                row, LV_SYMBOL_RIGHT, &lv_font_montserrat_20,
+                PANEL_COLOR_BRAND);
+            lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -ROW_RIGHT_INSET, 0);
         }
     }
     if (item_count == 0) {
         lv_obj_t *empty = panel_widget_label(
-            handles->list,
-            handles->active_tab == PANEL_DEVICES_TAB_DISCOVER
-                ? "No new boards found"
-                : "No saved boards",
+            handles->list, empty_text,
             panel_theme_font_body(), PANEL_COLOR_MUTED);
         lv_obj_set_width(empty, PAGE_WIDTH - 32);
         lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(empty, LV_ALIGN_TOP_MID, 0, 28);
+    }
+    if (scroll_y > 0) {
+        lv_obj_update_layout(handles->list);
+        lv_obj_scroll_to_y(handles->list, scroll_y, LV_ANIM_OFF);
     }
 }

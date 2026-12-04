@@ -179,7 +179,7 @@ panel_environment_availability_t panel_environment_availability(
     }
     if (observed == 0) return PANEL_ENVIRONMENT_AVAILABILITY_NONE;
     if (fresh == 0) return PANEL_ENVIRONMENT_AVAILABILITY_STALE;
-    if (fresh < PANEL_ENVIRONMENT_KIND_COUNT)
+    if (fresh < observed)
         return PANEL_ENVIRONMENT_AVAILABILITY_PARTIAL;
     return PANEL_ENVIRONMENT_AVAILABILITY_LOCAL;
 }
