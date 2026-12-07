@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "panel_device_metadata.h"
 #include "panel_theme.h"
@@ -10,19 +11,13 @@
 enum {
     PAGE_MARGIN = 16,
     PAGE_WIDTH = 448,
-    LIST_BORDER_WIDTH = 1,
-    ROW_WIDTH = PAGE_WIDTH - 2 * LIST_BORDER_WIDTH,
-    ROW_HEIGHT = 84,
+    ROW_WIDTH = PAGE_WIDTH,
+    ROW_HEIGHT = 58,
     ROW_TEXT_X = 45,
     ROW_TEXT_GAP = 10,
     ROW_RIGHT_INSET = 10,
-    ROW_ACTION_SIZE = 44,
-    ROW_ACTION_GAP = 8,
     ROW_ARROW_WIDTH = 24,
-    ROW_COUNT_WIDTH = 96,
-    SAVED_TEXT_WIDTH = ROW_WIDTH - ROW_TEXT_X - ROW_TEXT_GAP -
-                       ROW_RIGHT_INSET - 2 * ROW_ACTION_SIZE - ROW_ACTION_GAP,
-    DISCOVERY_TEXT_WIDTH = ROW_WIDTH - ROW_TEXT_X - ROW_TEXT_GAP -
+    ROW_TEXT_WIDTH = ROW_WIDTH - ROW_TEXT_X - ROW_TEXT_GAP -
                            ROW_RIGHT_INSET - ROW_ARROW_WIDTH,
 };
 
@@ -133,7 +128,7 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
         button(screen, PAGE_MARGIN + PAGE_WIDTH - 108, 174, 108,
                LV_SYMBOL_REFRESH "  Rescan", PANEL_COLOR_BRAND, rescan_callback);
     } else {
-        button(screen, PAGE_MARGIN, 114, PAGE_WIDTH,
+        button(screen, 258, 111, 206,
                show_offline_saved ? LV_SYMBOL_EYE_CLOSE "  Hide offline boards"
                                   : LV_SYMBOL_EYE_OPEN "  Show offline boards",
                show_offline_saved ? PANEL_COLOR_INFO : PANEL_COLOR_MUTED,
@@ -145,23 +140,19 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
                          : "Saved boards",
         &lv_font_montserrat_14,
         PANEL_COLOR_INFO);
-    lv_obj_set_pos(handles->status, PAGE_MARGIN + 2, discover ? 187 : 168);
-    lv_obj_set_width(handles->status, discover ? PAGE_WIDTH - 120 : PAGE_WIDTH);
+    lv_obj_set_pos(handles->status, PAGE_MARGIN + 2, discover ? 187 : 125);
+    lv_obj_set_width(handles->status, discover ? PAGE_WIDTH - 120 : 228);
 
     handles->list = lv_obj_create(screen);
-    const lv_coord_t list_y = discover ? 222 : 192;
+    const lv_coord_t list_y = discover ? 222 : 161;
     lv_obj_set_pos(handles->list, PAGE_MARGIN, list_y);
     lv_obj_set_size(handles->list, PAGE_WIDTH, 480 - PAGE_MARGIN - list_y);
     lv_obj_set_flex_flow(handles->list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(handles->list, 0, 0);
     lv_obj_set_style_pad_row(handles->list, discover ? 3 : 1, 0);
-    lv_obj_set_style_bg_color(handles->list,
-                              panel_theme_color(PANEL_COLOR_SURFACE), 0);
-    lv_obj_set_style_bg_opa(handles->list, discover ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(handles->list, discover ? 0 : LIST_BORDER_WIDTH, 0);
-    lv_obj_set_style_border_color(handles->list,
-                                  panel_theme_color(PANEL_COLOR_DIVIDER), 0);
-    lv_obj_set_style_radius(handles->list, 14, 0);
+    lv_obj_set_style_bg_opa(handles->list, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(handles->list, 0, 0);
+    lv_obj_set_style_radius(handles->list, 0, 0);
     lv_obj_set_scrollbar_mode(handles->list, LV_SCROLLBAR_MODE_ACTIVE);
     lv_obj_set_style_bg_color(handles->list,
                               panel_theme_color(PANEL_COLOR_MUTED),
@@ -170,33 +161,11 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
                             LV_PART_SCROLLBAR);
 }
 
-static void row_action(lv_obj_t *row, lv_coord_t right_inset,
-                       const char *symbol, panel_color_t color,
-                       lv_event_cb_t callback, size_t source_index)
-{
-    lv_obj_t *action = lv_btn_create(row);
-    lv_obj_set_size(action, ROW_ACTION_SIZE, ROW_ACTION_SIZE);
-    lv_obj_align(action, LV_ALIGN_RIGHT_MID, -right_inset, 0);
-    panel_theme_style_surface(action, true);
-    lv_obj_set_style_radius(action, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(action, panel_theme_color(PANEL_COLOR_SUNK), 0);
-    lv_obj_set_style_bg_color(action, panel_theme_color(PANEL_COLOR_HOVER),
-                              LV_STATE_PRESSED);
-    lv_obj_clear_flag(action, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_add_event_cb(action, callback, LV_EVENT_CLICKED,
-                        (void *)(uintptr_t)source_index);
-    lv_obj_t *icon = panel_widget_label(
-        action, symbol, panel_theme_font_body(), color);
-    lv_obj_center(icon);
-}
-
 void panel_devices_view_render(
     const panel_devices_view_handles_t *handles,
     const panel_devices_view_item_t *items, size_t item_count,
     const char *empty_text,
-    lv_event_cb_t row_callback, lv_event_cb_t dashboard_remove_callback,
-    lv_event_cb_t saved_remove_callback,
-    lv_obj_t **row_status_handles)
+    lv_event_cb_t row_callback)
 {
     if (!handles || !handles->list) return;
     const lv_coord_t scroll_y = lv_obj_get_scroll_y(handles->list);
@@ -204,21 +173,17 @@ void panel_devices_view_render(
     for (size_t index = 0; index < item_count; ++index) {
         const panel_devices_view_item_t *item = &items[index];
         const easyiot_discovered_device_t *device = item->device;
-        const bool on_dashboard = item->dashboard_control_count > 0;
-        const bool saved_view =
-            handles->active_tab == PANEL_DEVICES_TAB_DASHBOARD;
-        const lv_coord_t text_width =
-            saved_view ? SAVED_TEXT_WIDTH : DISCOVERY_TEXT_WIDTH;
-        const bool show_status = saved_view || item->session_known;
-        const lv_coord_t height = show_status ? ROW_HEIGHT : 58;
+        const bool saved_view = handles->active_tab == PANEL_DEVICES_TAB_DASHBOARD;
         lv_obj_t *row = lv_obj_create(handles->list);
-        lv_obj_set_size(row, LV_PCT(100), height);
+        lv_obj_set_size(row, LV_PCT(100), ROW_HEIGHT);
         lv_obj_set_flex_grow(row, 0);
         lv_obj_set_style_radius(row, saved_view ? 0 : 10, 0);
         lv_obj_set_style_pad_all(row, 0, 0);
         lv_obj_set_style_bg_color(row,
                                   panel_theme_color(PANEL_COLOR_SURFACE_RAISED), 0);
-        lv_obj_set_style_border_width(row, 0, 0);
+        lv_obj_set_style_border_width(row, saved_view ? 1 : 0, 0);
+        lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_border_color(row, panel_theme_color(PANEL_COLOR_DIVIDER), 0);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
         if (row_callback) {
             lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
@@ -231,49 +196,26 @@ void panel_devices_view_render(
         panel_widget_board_icon(row);
         lv_obj_t *name = panel_widget_label(
             row, device->instance, panel_theme_font_body(), PANEL_COLOR_TEXT);
-        lv_obj_set_pos(name, ROW_TEXT_X, show_status ? 7 : 8);
-        lv_obj_set_size(name, text_width, 20);
+        lv_obj_set_pos(name, ROW_TEXT_X, 6);
+        lv_coord_t name_width = ROW_TEXT_WIDTH;
+        const char *issue = NULL;
+        panel_color_t issue_color = PANEL_COLOR_MUTED;
+        if (item->session_known && item->session_status.role != PANEL_STATUS_HEALTHY) {
+            issue = item->session_status.text;
+            if (item->session_status.role == PANEL_STATUS_ERROR) issue_color = PANEL_COLOR_ERROR;
+            else if (item->session_status.role == PANEL_STATUS_WARNING) issue_color = PANEL_COLOR_WARNING;
+        } else if (saved_view && !item->discovered && !item->session_known) {
+            issue = "SAVED OFFLINE";
+        }
+        if (issue) {
+            lv_obj_t *label = panel_widget_label(row, issue, panel_theme_font_caption(), issue_color);
+            const lv_coord_t width = lv_txt_get_width(issue, strlen(issue), panel_theme_font_caption(),
+                                                      0, LV_TEXT_FLAG_NONE);
+            name_width -= width + ROW_TEXT_GAP;
+            lv_obj_set_pos(label, ROW_TEXT_X + name_width + ROW_TEXT_GAP, 9);
+        }
+        lv_obj_set_size(name, name_width, 22);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
-
-        if (show_status) {
-            const char *status = "SAVED";
-            panel_color_t status_color =
-                item->discovered ? PANEL_COLOR_INFO : PANEL_COLOR_WARNING;
-            if (item->session_known) {
-                status = item->session_status.text;
-                switch (item->session_status.role) {
-                case PANEL_STATUS_HEALTHY: status_color = PANEL_COLOR_HEALTHY; break;
-                case PANEL_STATUS_WARNING: status_color = PANEL_COLOR_WARNING; break;
-                case PANEL_STATUS_ERROR: status_color = PANEL_COLOR_ERROR; break;
-                default: status_color = PANEL_COLOR_MUTED; break;
-                }
-            }
-            lv_obj_t *badge = panel_widget_label(
-                row, status, panel_theme_font_caption(), status_color);
-            row_status_handles[item->source_index] = badge;
-            panel_theme_style_badge(badge, status_color);
-            lv_obj_set_pos(badge, ROW_TEXT_X, 52);
-            lv_obj_set_width(badge, LV_SIZE_CONTENT);
-            lv_obj_set_style_max_width(
-                badge, saved_view ? text_width - ROW_COUNT_WIDTH - ROW_TEXT_GAP
-                                  : text_width, 0);
-            lv_label_set_long_mode(badge, LV_LABEL_LONG_DOT);
-        } else {
-            row_status_handles[item->source_index] = NULL;
-        }
-
-        if (saved_view) {
-            char selected[24];
-            snprintf(selected, sizeof(selected), "%u control%s",
-                     (unsigned)item->dashboard_control_count,
-                     item->dashboard_control_count == 1 ? "" : "s");
-            lv_obj_t *count = panel_widget_label(
-                row, selected, panel_theme_font_caption(), PANEL_COLOR_MUTED);
-            lv_obj_set_pos(count, ROW_TEXT_X + text_width - ROW_COUNT_WIDTH, 56);
-            lv_obj_set_width(count, ROW_COUNT_WIDTH);
-            lv_obj_set_style_text_align(count, LV_TEXT_ALIGN_RIGHT, 0);
-            lv_label_set_long_mode(count, LV_LABEL_LONG_DOT);
-        }
 
         char endpoint[152];
         const char *host = device->ipv4[0] ? device->ipv4 : device->hostname;
@@ -282,21 +224,12 @@ void panel_devices_view_render(
                 endpoint, sizeof(endpoint)))
             snprintf(endpoint, sizeof(endpoint), "Endpoint unavailable");
         lv_obj_t *metadata = panel_widget_label(
-            row, endpoint, panel_theme_font_caption(), PANEL_COLOR_MUTED);
-        lv_obj_set_pos(metadata, ROW_TEXT_X, show_status ? 32 : 30);
-        lv_obj_set_size(metadata, text_width, 18);
+            row, endpoint, panel_theme_font_caption(),
+            issue ? PANEL_COLOR_MUTED : PANEL_COLOR_BRAND);
+        lv_obj_set_pos(metadata, ROW_TEXT_X, 31);
+        lv_obj_set_size(metadata, ROW_TEXT_WIDTH, 18);
         lv_label_set_long_mode(metadata, LV_LABEL_LONG_DOT);
-        if (on_dashboard && dashboard_remove_callback) {
-            row_action(row,
-                       ROW_RIGHT_INSET + ROW_ACTION_SIZE + ROW_ACTION_GAP,
-                       LV_SYMBOL_EYE_CLOSE, PANEL_COLOR_WARNING,
-                       dashboard_remove_callback, item->source_index);
-        }
-        if (saved_remove_callback) {
-            row_action(row, ROW_RIGHT_INSET, LV_SYMBOL_TRASH,
-                       PANEL_COLOR_ERROR, saved_remove_callback,
-                       item->source_index);
-        } else if (!saved_view && row_callback) {
+        if (row_callback) {
             lv_obj_t *arrow = panel_widget_label(
                 row, LV_SYMBOL_RIGHT, &lv_font_montserrat_20,
                 PANEL_COLOR_BRAND);
@@ -316,4 +249,101 @@ void panel_devices_view_render(
         lv_obj_update_layout(handles->list);
         lv_obj_scroll_to_y(handles->list, scroll_y, LV_ANIM_OFF);
     }
+}
+
+static void board_info_row(lv_obj_t *parent, lv_coord_t y, const char *label,
+                           const char *value)
+{
+    lv_obj_t *key = panel_widget_label(parent, label, panel_theme_font_caption(),
+                                       PANEL_COLOR_MUTED);
+    lv_obj_set_pos(key, 14, y);
+    lv_obj_t *text = panel_widget_label(parent, value && value[0] ? value : "Unknown",
+                                       panel_theme_font_caption(), PANEL_COLOR_TEXT);
+    lv_obj_set_pos(text, 140, y);
+    lv_obj_set_width(text, PAGE_WIDTH - 158);
+    lv_obj_set_style_text_align(text, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_label_set_long_mode(text, LV_LABEL_LONG_DOT);
+}
+
+lv_obj_t *panel_board_detail_view_create(
+    const easyiot_discovered_device_t *device, bool discovered,
+    const easyiot_feature_t *const *features, size_t count,
+    lv_event_cb_t back, lv_event_cb_t choose,
+    lv_event_cb_t remove_controls, lv_event_cb_t remove_board)
+{
+    lv_obj_t *screen = lv_scr_act();
+    panel_theme_apply_screen(screen);
+    button(screen, PAGE_MARGIN, 6, 48, LV_SYMBOL_LEFT, PANEL_COLOR_TEXT, back);
+    lv_obj_t *title = panel_widget_label(screen, device->instance,
+        panel_theme_font_title(), PANEL_COLOR_BRAND);
+    lv_obj_set_pos(title, 72, 12);
+    lv_obj_set_width(title, 336);
+    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+
+    lv_obj_t *body = lv_obj_create(screen);
+    lv_obj_remove_style_all(body);
+    lv_obj_set_pos(body, PAGE_MARGIN, 60);
+    lv_obj_set_size(body, PAGE_WIDTH, 412);
+    lv_obj_set_scroll_dir(body, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(body, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_t *heading = panel_widget_label(body, "Features on Home",
+        panel_theme_font_body(), PANEL_COLOR_TEXT);
+    lv_obj_set_pos(heading, 2, 0);
+    lv_coord_t y = 31;
+    const lv_coord_t card_width = (PAGE_WIDTH - 8) / 2;
+    for (size_t i = 0; i < count; ++i) {
+        lv_obj_t *card = lv_obj_create(body);
+        lv_obj_set_size(card, card_width, 52);
+        lv_obj_set_pos(card, (i % 2) * (card_width + 8), y + (i / 2) * 58);
+        panel_theme_style_surface(card, true);
+        lv_obj_set_style_pad_all(card, 0, 0);
+        lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_t *icon = panel_widget_label(card, panel_widget_feature_symbol(features[i]),
+            panel_theme_font_body(), PANEL_COLOR_BRAND);
+        lv_obj_align(icon, LV_ALIGN_LEFT_MID, 12, 0);
+        lv_obj_t *name = panel_widget_label(card, features[i]->name,
+            panel_theme_font_body(), PANEL_COLOR_TEXT);
+        lv_obj_set_width(name, card_width - 52);
+        lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+        lv_obj_align(name, LV_ALIGN_LEFT_MID, 40, 0);
+    }
+    if (count) y += ((count + 1) / 2) * 58;
+    else {
+        lv_obj_t *empty = panel_widget_label(body, "No controls selected",
+            panel_theme_font_caption(), PANEL_COLOR_MUTED);
+        lv_obj_set_pos(empty, 2, y);
+        y += 28;
+    }
+    button(body, 0, y, remove_controls ? card_width : PAGE_WIDTH,
+           "Choose controls", PANEL_COLOR_BRAND, choose);
+    if (remove_controls)
+        button(body, card_width + 8, y, card_width, "Clear Home selection",
+               PANEL_COLOR_MUTED, remove_controls);
+    y += 60;
+    lv_obj_t *info_title = panel_widget_label(body, "Board info",
+        panel_theme_font_body(), PANEL_COLOR_TEXT);
+    lv_obj_set_pos(info_title, 2, y);
+    y += 30;
+    lv_obj_t *info = lv_obj_create(body);
+    lv_obj_set_pos(info, 0, y);
+    lv_obj_set_size(info, PAGE_WIDTH, 100);
+    panel_theme_style_surface(info, false);
+    lv_obj_set_style_pad_all(info, 0, 0);
+    lv_obj_clear_flag(info, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    board_info_row(info, 10, "Device ID", device->hardware_id);
+    board_info_row(info, 40, discovered ? "Firmware" : "Last known FW", device->firmware);
+    const char *host = device->ipv4[0] ? device->ipv4 : device->hostname;
+    char address[80];
+    if (host[0] && device->port && device->port != 80)
+        snprintf(address, sizeof(address), "%s:%u", host, (unsigned)device->port);
+    else snprintf(address, sizeof(address), "%s", host);
+    board_info_row(info, 70, discovered ? (panel_device_host_is_ipv4(host) ? "IP address" : "Hostname")
+                                        : "Last address", address);
+    y += 112;
+    button(body, 0, y, PAGE_WIDTH, "Remove from panel", PANEL_COLOR_ERROR, remove_board);
+    lv_obj_t *feedback = panel_widget_label(body, "", panel_theme_font_caption(),
+                                            PANEL_COLOR_MUTED);
+    lv_obj_set_pos(feedback, 2, y + 48);
+    return feedback;
 }

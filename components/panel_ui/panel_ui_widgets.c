@@ -2,6 +2,7 @@
 
 #include "onofre_logo.h"
 #include "panel_theme.h"
+#include "panel_feature_visual.h"
 
 enum {
     SCREEN_WIDTH = 480,
@@ -213,4 +214,17 @@ lv_obj_t *panel_widget_footer_hint(lv_obj_t *screen, const char *text)
     lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -12);
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
     return label;
+}
+
+const char *panel_widget_feature_symbol(const easyiot_feature_t *feature)
+{
+    switch (panel_feature_visual_for(feature)) {
+    case PANEL_FEATURE_VISUAL_LIGHT: return LV_SYMBOL_CHARGE;
+    case PANEL_FEATURE_VISUAL_GARDEN_VALVE: return LV_SYMBOL_TINT;
+    case PANEL_FEATURE_VISUAL_COVER: return LV_SYMBOL_UP;
+    case PANEL_FEATURE_VISUAL_CLIMATE_SENSOR: return "\xC2\xB0";
+    case PANEL_FEATURE_VISUAL_SENSOR: return LV_SYMBOL_EYE_OPEN;
+    case PANEL_FEATURE_VISUAL_SWITCH:
+    default: return LV_SYMBOL_POWER;
+    }
 }

@@ -3,7 +3,6 @@
 #include <stdio.h>
 
 #include "panel_theme.h"
-#include "panel_feature_visual.h"
 #include "panel_ui_widgets.h"
 
 enum {
@@ -12,19 +11,6 @@ enum {
     BULK_BUTTON_GAP = 8,
     BULK_BUTTON_WIDTH = (PAGE_WIDTH - BULK_BUTTON_GAP) / 2,
 };
-
-static const char *visual_symbol(panel_feature_visual_t visual)
-{
-    switch (visual) {
-    case PANEL_FEATURE_VISUAL_LIGHT: return LV_SYMBOL_CHARGE;
-    case PANEL_FEATURE_VISUAL_GARDEN_VALVE: return LV_SYMBOL_TINT;
-    case PANEL_FEATURE_VISUAL_COVER: return LV_SYMBOL_UP;
-    case PANEL_FEATURE_VISUAL_CLIMATE_SENSOR: return "\xC2\xB0";
-    case PANEL_FEATURE_VISUAL_SENSOR: return LV_SYMBOL_EYE_OPEN;
-    case PANEL_FEATURE_VISUAL_SWITCH:
-    default: return LV_SYMBOL_POWER;
-    }
-}
 
 void panel_feature_selector_view_create(
     const char *device_name, const easyiot_feature_t *features,
@@ -99,7 +85,7 @@ void panel_feature_selector_view_create(
         handles->checks[index] = check;
         char text[64];
         snprintf(text, sizeof(text), "%s  %s",
-                 visual_symbol(panel_feature_visual_for(&features[index])),
+                 panel_widget_feature_symbol(&features[index]),
                  features[index].name);
         lv_checkbox_set_text(check, text);
         lv_obj_set_width(check, LV_PCT(100));

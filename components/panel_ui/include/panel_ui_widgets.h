@@ -4,6 +4,9 @@
 #include <stdint.h>
 
 #include "lvgl.h"
+#include "easyiot_protocol.h"
+
+const char *panel_widget_feature_symbol(const easyiot_feature_t *feature);
 
 lv_obj_t *panel_widget_label(lv_obj_t *parent, const char *text,
                              const lv_font_t *font, uint32_t color);

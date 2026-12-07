@@ -7,7 +7,7 @@ devices on the same Wi-Fi network.
 
 | Home | My boards |
 |:---:|:---:|
-| <img src="docs/screenshots/home.png" width="300" alt="Home with nine controls and four local sensor readings"> | <img src="docs/screenshots/my-boards.png" width="300" alt="My boards with two live controllers and their firmware versions"> |
+| <img src="docs/screenshots/home.png" width="300" alt="Home with nine controls and four local sensor readings"> | <img src="docs/screenshots/my-boards.png" width="300" alt="My boards with two saved controllers and their firmware versions"> |
 
 *Previews rendered from the panel UI with sample devices and sensor readings.*
 
@@ -84,10 +84,13 @@ defaults to port `80`. Tap **Continue**, then enter its web interface login.
   state until the board reports the result. Supported sensor tiles show readings.
 - **Rearrange controls.** Open **Menu → Arrange controls**, drag a tile to a
   numbered slot, and tap **Save**. Dropping on an occupied slot swaps the tiles.
-- **Change which controls appear.** Open **My boards**, tap the board, adjust
-  the selection, and tap **Save controls**. The eye icon removes that board’s
-  controls from Home while keeping its saved login. The trash icon removes the
-  board and its login from the panel after confirmation.
+- **Manage a saved board.** Open **My boards** and tap its name to see its Home
+  controls, device ID, firmware and local address. Tap **Choose controls** to edit
+  the selection. **Clear Home selection** keeps the saved login. **Remove from
+  panel** also deletes the board’s saved login. Both removal actions ask for confirmation.
+
+  <img src="docs/screenshots/board-details.png" width="320" alt="Board details with Home features, device information and Remove from panel">
+
 - **Adjust the display.** Tap the sun or moon on **Home** to switch themes. Use
   **Settings → Display power** to set the screen timeout, or **Settings → Time**
   to set the timezone.
@@ -126,10 +129,8 @@ Saved-board rows distinguish numeric `IP` endpoints from `Hostname` endpoints.
 They show current mDNS firmware when discovered and otherwise show the last mDNS
 firmware observed during a successful authenticated identity check; older records
 truthfully remain `FW unknown` until they reconnect.
-**My boards** also shows how many controls from each board are selected for the
-current dashboard. Use the eye action to remove those controls or the trash
-action to remove the board and its saved login. Both actions confirm the
-selected board before applying the change. **Add board** shows scan progress,
+Rows in **My boards** show connection issues beside the board name. Tap a row
+to open its details. **Add board** shows scan progress,
 failure, or the new boards found on the current Wi-Fi network. Live state
 continues to update while either list is open.
 On a panel with the two-slot updater, a green **FW.** label with a download

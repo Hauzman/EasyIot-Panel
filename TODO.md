@@ -372,7 +372,7 @@ colors in both themes. Compare with the D1S screen at its actual 480x480 size.
 0. [ ] Separate device discovery from dashboard management with a compact
    `DISCOVER` / `DASHBOARD` segmented view. `DISCOVER` owns mDNS scan, manual
    endpoint entry, and an explicit Connect action. `DASHBOARD` lists authenticated
-   saved boards with their selected-control count and explicit Edit/Remove actions.
+   saved boards. Tapping one opens its details and selection/removal actions.
    Tapping a saved/active dashboard board must never silently route through the
    credential form; request credentials only when authentication is genuinely
    missing or rejected. Keep removal recoverable and require confirmation.
@@ -391,10 +391,10 @@ colors in both themes. Compare with the D1S screen at its actual 480x480 size.
    Board, required credentials on re-add, and restored the re-added board and
    controls after restart. Keep the broader item open for the remaining complete
    device-management touch/layout acceptance. Earlier hardware review found
-   the `LIVE` badge overlapping the eye action in My boards. The new row
-   gives text and actions separate columns and shows the selected-control
-   count. Both confirmations resolve the selected hardware ID after a
-   potential scan reorder. Unchanged live updates leave the list alone and
+   the `LIVE` badge overlapping the eye action in My boards. The compact row
+   now shows connection issues beside the name.
+   Both removal actions live in the selected board’s details, where confirmations
+   use its hardware ID even if a background scan reorders the list. Unchanged live updates leave the list alone and
    actual state still reaches Dashboard. Add board retains the latest scan
    across screens and distinguishes searching, failure, and zero new boards.
    Verify these flows using the current D1S hardware checklist.
@@ -809,12 +809,17 @@ colors in both themes. Compare with the D1S screen at its actual 480x480 size.
    enforce the button/port safety rules through `make source-check`.
 16. [ ] Add EasyIot board firmware management in **My boards** using the Onofre
    app as a reference. Show the installed firmware and any compatible update
-   for each saved board. Add **Check all boards**, an individual **Update**,
+   for each saved board. Show the app’s small lime ↑ badge at the top right of
+   the Onofre board icon when a compatible update is confirmed for that board.
+   Add **Check all boards**, an individual **Update**,
    and **Update all** for eligible boards. Show the board list and target
    versions before confirmation. Run updates one board at a time and verify the
    reported version after each reconnect. Show offline, unsupported, interrupted,
    and failed results per board. Verify the supported EasyIot board update API
    and hardware compatibility rules before enabling installation.
+
+17. [ ] Add **Reboot board** to the selected board’s details. Confirm the named
+   board before sending the authenticated request and verify its return on the LAN.
 
 ## Optional OnOfre account integration (P3 / blocked)
 
