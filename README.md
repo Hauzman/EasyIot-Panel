@@ -14,6 +14,16 @@ devices on the same Wi-Fi network.
 [Firmware releases](https://github.com/Hauzman/EasyIot-Panel/releases) ·
 [Build and flash](#build) · [Hardware validation](#hardware-validation)
 
+## Quick start
+
+1. Connect the panel to Wi-Fi on the same local network as your EasyIot boards.
+2. On **Home**, open the menu and tap **Add board**. Select a board, enter the
+   login you use for its web interface, and tap **Connect**.
+3. Pick the controls you want and tap **Save controls**. Use **Back** from
+   **My boards** to return to **Home**.
+
+[Panel setup and everyday use](docs/panel-guide.md)
+
 ## Current scope
 
 The firmware has a native 480×480 LVGL shell for Dashboard, Devices, manual
@@ -242,16 +252,10 @@ After a clean build, use the guarded task to select the panel's ESP32-S3 port:
 make flash-monitor-panel
 ```
 
-On an unconfigured panel, select or manually enter the SSID, enter the password
-using the on-screen keyboard, close it with the checkmark, and press `CONNECT`.
-The same screen may expose a temporary `EasyIot-Panel-XXXX` WPA2 network and
-one-time setup code for phone provisioning. Credentials are persisted only
-after the panel receives an IP address. The panel opens Dashboard after joining
-Wi-Fi. The dashboard can show local sensor readings before any control is
-saved, and **Add board** opens discovery. For the D1S, check readings on
-Dashboard, test a control in both directions, then restart once to confirm
-Wi-Fi and dashboard recovery. The [current checklist](TODO.md) records which
-models have passed each check.
+After [connecting Wi-Fi and adding a board](docs/panel-guide.md), check local
+readings on **Home**, test a control from the panel and from the board WebUI,
+then restart once to confirm Wi-Fi and control recovery. See which checks have
+passed on each model. [Hardware checklist](TODO.md#current-hardware-checks)
 
 Host-test the platform-independent Wi-Fi policy and EasyIot parser after
 exporting the ESP-IDF 5.1.x environment so `IDF_PATH` is available:
