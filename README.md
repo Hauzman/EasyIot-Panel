@@ -258,7 +258,11 @@ Wi-Fi, saved boards, dashboard storage and the bootloader stay in place.
 The tool keeps the last verified application in the local build directory.
 When the panel’s checksum of the complete application matches a local image, the
 check finishes without a full USB readback. Otherwise the task displays
-readback progress. A stalled USB read ends the attempt before any write.
+readback progress. If a block arrives incomplete, the tool discards it,
+rechecks the panel and previously read boot metadata on the same USB connection,
+and retries that block. It allows up to three attempts per block and 16
+restarts per session. A disconnect or exhausted retry budget stops the flash.
+The complete recovery image must pass SHA-256 verification before writing.
 An unknown or blank layout requires a separate first-install or recovery procedure.
 
 The workspace routes VS Code CMake Tools through `tools/run_cmake.sh`, which

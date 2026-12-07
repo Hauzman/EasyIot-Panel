@@ -694,9 +694,16 @@
      tasks now recognize both installed layouts and stage updates on an OTA
      panel’s inactive slot. D1S Flash + Monitor verified the installed +56
      against the signed release, wrote +58 to slot 1, and captured first-boot
-     confirmation and UI startup. Check saved controls on Home and the standalone
-     Flash button. Investigate USB readback on this bridge for installations
-     without a matching local app. Two readback attempts timed out before writing.
+     confirmation and UI startup. The user confirmed the saved Home controls
+     returned in their usual positions. The user toggled the same control
+     from the phone app and from the D1S. Each change appeared on the other
+     screen almost instantly.
+     Check the standalone Flash button.
+     On D1S +58, USB readback with the cache bypassed verified all 1,584,640
+     application bytes and the embedded SHA-256 at 115200 baud. That run needed
+     zero retries. In a separate read-only test, a deliberately dropped frame
+     at `0x476a00` recovered on the second attempt. The returned bytes matched
+     the build and the panel reported UI ready after restart.
    - Use the public EasyIot-Panel GitHub Releases for the panel's signed OTA
      artifacts. Keep GitHub credentials off the panel. The existing merged USB
      downloads remain available for fresh installations.
@@ -747,6 +754,9 @@
    minimum logo hold, but never label a network wait as completed progress. The
    implementation holds the completed splash for at least 900 ms and exposes Wi-Fi
    settings after a 15-second connection bound; hardware timing remains to verify.
+   - [ ] Check the startup progress bar on D1S. Align its final step with
+     the transition to Home or Wi-Fi setup, and check the timing with both
+     a quick reconnect and an unavailable network.
 13. [ ] Add an optional first-boot/recovery captive portal alongside touchscreen
    Wi-Fi setup. Follow the verified EasyIot behavior pattern—temporary SoftAP,
    wildcard DNS, AP-only HTTP handler, bounded asynchronous scan, masked password,

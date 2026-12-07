@@ -19,6 +19,8 @@ SLOTS = (0x10000, 0x420000)
 OTADATA = 0x7F0000
 SECTOR = 0x1000
 USB_READ_SIZE = 512
+MAX_READ_ATTEMPTS = 3
+MAX_SESSION_RESTARTS = 16
 RECORD = struct.Struct("<I20sII")
 NEW, PENDING, VALID, INVALID, ABORTED = range(5)
 
@@ -138,9 +140,70 @@ def flash_application(read, write_verified, app, *, flash_md5=None, previous=Non
     write_verified(OTADATA + next_record * SECTOR, record.ljust(SECTOR, b"\xff"))
 
 
+def start_stub(rom, baud):
+    from esptool.cmds import detect_flash_size
+    from esptool.loader import DEFAULT_TIMEOUT
+
+    if rom.CHIP_NAME != "ESP32-S3":
+        raise ValueError("Selected USB device is not an ESP32-S3.")
+    if (rom.secure_download_mode or rom.get_secure_boot_enabled()
+            or rom.get_flash_encryption_enabled()):
+        raise ValueError("Unsupported secure flash configuration.")
+    loader = rom.run_stub()
+    # Use the normal command timeout for subsequent data frames as well.
+    loader._port.timeout = DEFAULT_TIMEOUT
+    loader.WRITE_FLASH_ATTEMPTS = 1
+    if detect_flash_size(loader) != "8MB":
+        raise ValueError("Expected an 8 MiB panel.")
+    if baud != 115200:
+        loader.change_baud(baud)
+    return loader
+
+
+class PanelReader:
+    """Retry reads on the original open serial handle, before any flash write."""
+
+    def __init__(self, loader, restart, protocol_error):
+        self.loader = loader
+        self.restart = restart
+        self.protocol_error = protocol_error
+        self.identity = loader.read_mac()
+        self.metadata = {}
+        self.restarts = 0
+
+    def flash_md5(self, address, size):
+        return self.loader.flash_md5sum(address, size)
+
+    def read(self, address, size):
+        for attempt in range(1, MAX_READ_ATTEMPTS + 1):
+            try:
+                block = self.loader.read_flash(address, size)
+                if len(block) != size:
+                    raise TimeoutError(f"received {len(block)} of {size} bytes")
+            except (self.protocol_error, TimeoutError) as error:
+                if attempt == MAX_READ_ATTEMPTS or self.restarts >= MAX_SESSION_RESTARTS:
+                    raise ValueError(f"USB read failed at {address:#x}: {error}") from error
+                print(f"Retrying USB read at {address:#x} (attempt {attempt + 1}/{MAX_READ_ATTEMPTS}).",
+                      flush=True)
+                # The stub may still be waiting for an ACK for the damaged
+                # frame. Reset into download mode before issuing another read.
+                self.restarts += 1
+                self.loader = self.restart(self.loader._port)
+                if self.loader.read_mac() != self.identity:
+                    raise ValueError("Panel identity changed during USB readback.")
+                for (offset, length), digest in self.metadata.items():
+                    if self.flash_md5(offset, length) != digest:
+                        raise ValueError("Partition table or boot record changed during USB readback.")
+                continue
+
+            if (TABLE_OFFSET <= address < TABLE_OFFSET + TABLE_SIZE
+                    or address in (OTADATA, OTADATA + SECTOR)):
+                self.metadata[address, size] = hashlib.md5(block).hexdigest()
+            return block
+
+
 def main():
     import esptool
-    from esptool.cmds import detect_flash_size
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("port")
@@ -156,21 +219,12 @@ def main():
     check_image(app)
     loader = esptool.detect_chip(args.port, connect_attempts=3)
     try:
-        if loader.CHIP_NAME != "ESP32-S3":
-            raise ValueError("Selected USB device is not an ESP32-S3.")
-        if (loader.secure_download_mode or loader.get_secure_boot_enabled()
-                or loader.get_flash_encryption_enabled()):
-            raise ValueError("Unsupported secure flash configuration.")
-        loader = loader.run_stub()
-        # read_flash restores this timeout after sending the command and
-        # then waits for data frames. An absent frame must end the attempt.
-        loader._port.timeout = 5
-        # A re-enumerated USB path must pass the chip and layout checks again.
-        loader.WRITE_FLASH_ATTEMPTS = 1
-        if detect_flash_size(loader) != "8MB":
-            raise ValueError("Expected an 8 MiB panel.")
-        if args.baud != 115200:
-            loader.change_baud(args.baud)
+        loader = start_stub(loader, args.baud)
+
+        def restart(handle):
+            return start_stub(esptool.detect_chip(handle, connect_attempts=2), args.baud)
+
+        reader = PanelReader(loader, restart, esptool.FatalError)
 
         def write_verified(address, data):
             with tempfile.NamedTemporaryFile() as temp:
@@ -178,8 +232,8 @@ def main():
                 temp.flush()
                 esptool.main(["--chip", "esp32s3", "--port", args.port, "--no-stub",
                               "--after", "no_reset_stub", "write_flash", "--compress",
-                              hex(address), temp.name], esp=loader)
-            if loader.flash_md5sum(address, len(data)) != hashlib.md5(data).hexdigest():
+                              hex(address), temp.name], esp=reader.loader)
+            if reader.flash_md5(address, len(data)) != hashlib.md5(data).hexdigest():
                 raise ValueError(f"USB write verification failed at {address:#x}.")
 
         cache = build / "usb-last-verified.bin"
@@ -192,8 +246,9 @@ def main():
                 print("Ignoring an incomplete local recovery copy.", flush=True)
             else:
                 previous = candidate
-        flash_application(loader.read_flash, write_verified, app,
-                          flash_md5=loader.flash_md5sum, previous=previous)
+
+        flash_application(reader.read, write_verified, app, flash_md5=reader.flash_md5,
+                          previous=previous)
         # This is an optional cache. The panel's confirmed boot record and
         # its live flash contents are checked afresh on every run.
         try:
@@ -204,7 +259,8 @@ def main():
             print("USB update verified. Local recovery copy could not be saved.")
     finally:
         try:
-            loader.hard_reset()
+            if loader._port.is_open:
+                loader.hard_reset()
         finally:
             loader._port.close()
 

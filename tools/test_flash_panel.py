@@ -1,6 +1,7 @@
 import hashlib
 import struct
 import unittest
+from unittest.mock import Mock
 
 import flash_panel as flash
 
@@ -111,6 +112,67 @@ class FlashTests(unittest.TestCase):
             flash.flash_application(usb_read, self.write, self.new)
         self.assertFalse(self.writes)
         self.assertEqual(flash.read_verified_fallback(self.read, flash.SLOTS[0]), fallback)
+
+    def test_retries_partial_read_without_losing_confirmed_bytes(self):
+        self.setup_ota(1, 0)
+        first, second = Mock(), Mock()
+        first.read_mac.return_value = second.read_mac.return_value = (1, 2, 3, 4, 5, 6)
+        attempts = []
+
+        def short_read(address, size):
+            if address == flash.SLOTS[0] and size == len(self.old):
+                attempts.append((address, size))
+                return b"x" * (size - 1)
+            return self.read(address, size)
+
+        first.read_flash.side_effect = short_read
+        second.read_flash.side_effect = self.read
+        second.flash_md5sum.side_effect = lambda a, n: hashlib.md5(self.read(a, n)).hexdigest()
+        restart = Mock(return_value=second)
+        reader = flash.PanelReader(first, restart, RuntimeError)
+        flash.flash_application(reader.read, self.write, self.new)
+        restart.assert_called_once_with(first._port)
+        self.assertEqual(second.read_flash.call_args_list[0].args, attempts[0])
+        self.assertEqual(self.writes, [flash.SLOTS[1], flash.OTADATA + flash.SECTOR])
+
+    def test_usb_disconnect_or_exhausted_retries_stop_before_write(self):
+        self.setup_ota(1, 0)
+        for error, retries in [(RuntimeError("short frame"), 2),
+                               (TimeoutError("timeout"), 2), (OSError("unplugged"), 0)]:
+            with self.subTest(error=error):
+                loader = Mock()
+                loader.read_flash.side_effect = error
+                restart = Mock(return_value=loader)
+                reader = flash.PanelReader(loader, restart, RuntimeError)
+                with self.assertRaises((ValueError, OSError)):
+                    flash.flash_application(reader.read, self.write, self.new)
+                self.assertEqual(restart.call_count, retries)
+                self.assertFalse(self.writes)
+
+    def test_restarts_are_also_bounded_across_different_blocks(self):
+        loader = Mock()
+        loader.read_flash.side_effect = [TimeoutError(), b"x"] * flash.MAX_SESSION_RESTARTS + [TimeoutError()]
+        restart = Mock(return_value=loader)
+        reader = flash.PanelReader(loader, restart, RuntimeError)
+        for offset in range(flash.MAX_SESSION_RESTARTS):
+            self.assertEqual(reader.read(flash.SLOTS[0] + offset, 1), b"x")
+        with self.assertRaisesRegex(ValueError, "USB read failed"):
+            reader.read(flash.SLOTS[0] + flash.MAX_SESSION_RESTARTS, 1)
+        self.assertEqual(restart.call_count, flash.MAX_SESSION_RESTARTS)
+
+    def test_changed_device_or_metadata_aborts_recovery(self):
+        for other_identity in (True, False):
+            with self.subTest(other_identity=other_identity):
+                first, second = Mock(), Mock()
+                first.read_mac.return_value = b"panel1"
+                second.read_mac.return_value = b"panel2" if other_identity else b"panel1"
+                first.read_flash.side_effect = [bytes(32), TimeoutError()]
+                second.flash_md5sum.return_value = "different"
+                reader = flash.PanelReader(first, Mock(return_value=second), RuntimeError)
+                reader.read(flash.OTADATA, 32)
+                with self.assertRaisesRegex(ValueError, "changed"):
+                    reader.read(flash.SLOTS[1], 32)
+                second.read_flash.assert_not_called()
 
     def test_device_digest_matches_exact_previous_build_before_write(self):
         self.setup_ota(1, 0)
