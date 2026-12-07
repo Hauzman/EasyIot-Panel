@@ -698,7 +698,8 @@
      returned in their usual positions. The user toggled the same control
      from the phone app and from the D1S. Each change appeared on the other
      screen almost instantly.
-     Check the standalone Flash button.
+     The D1S standalone Flash Panel task passed for +60. It verified the app
+     in slot 0 and its boot record, and the user reported Home back online.
      On D1S +58, USB readback with the cache bypassed verified all 1,584,640
      application bytes and the embedded SHA-256 at 115200 baud. That run needed
      zero retries. In a separate read-only test, a deliberately dropped frame
@@ -756,7 +757,9 @@
    settings after a 15-second connection bound; hardware timing remains to verify.
    - [ ] Check the startup progress bar on D1S. Align its final step with
      the transition to Home or Wi-Fi setup, and check the timing with both
-     a quick reconnect and an unavailable network.
+     a quick reconnect and an unavailable network. The user saw a brief LCD
+     glitch as Home appeared after the +60 USB flash. Check whether it recurs
+     on a normal startup.
 13. [ ] Add an optional first-boot/recovery captive portal alongside touchscreen
    Wi-Fi setup. Follow the verified EasyIot behavior pattern—temporary SoftAP,
    wildcard DNS, AP-only HTTP handler, bounded asynchronous scan, masked password,
