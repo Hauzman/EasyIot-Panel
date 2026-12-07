@@ -127,6 +127,13 @@ static bool s_display_timeout_pending;
 static panel_display_settings_handles_t s_display_handles;
 static panel_updates_view_handles_t s_updates_handles;
 static panel_update_result_t s_update_result;
+static lv_timer_t *s_release_check_timer;
+static uint32_t s_last_update_result_tick;
+enum {
+    RELEASE_INITIAL_DELAY_MS = 30000,
+    RELEASE_RETRY_MS = 15 * 60 * 1000,
+    RELEASE_REFRESH_MS = 24 * 60 * 60 * 1000,
+};
 static lv_obj_t *s_firmware_label;
 
 typedef struct {
@@ -1972,16 +1979,30 @@ static void render_dashboard_firmware(void)
     if (!s_firmware_label) return;
     const char *version = esp_app_get_description()->version;
     const int milestone_length = (int)strcspn(version, "+");
-    char text[PANEL_UPDATE_VERSION_SIZE + sizeof("FW. ")];
-    snprintf(text, sizeof(text), "FW. %.*s", milestone_length, version);
+    const bool available = s_update_result.state == PANEL_UPDATE_NEWER ||
+                           s_update_result.state == PANEL_UPDATE_INSTALL_FAILED;
+    char text[PANEL_UPDATE_VERSION_SIZE + sizeof("FW. " LV_SYMBOL_DOWNLOAD " ")];
+    snprintf(text, sizeof(text), "FW. %.*s%s", milestone_length, version,
+             available && s_update_result.asset_url[0] ? " " LV_SYMBOL_DOWNLOAD : "");
     lv_label_set_text(s_firmware_label, text);
     lv_obj_set_style_text_color(s_firmware_label, panel_theme_color(
-        s_update_result.state == PANEL_UPDATE_NEWER ? COLOR_OK : COLOR_MUTED), 0);
+        available ? COLOR_OK : COLOR_MUTED), 0);
 }
 
 void panel_ui_apply_update_result(const panel_update_result_t *result)
 {
     s_update_result = *result;
+    if (s_release_check_timer && result->state != PANEL_UPDATE_CHECKING) {
+        s_last_update_result_tick = lv_tick_get();
+        uint32_t delay = RELEASE_REFRESH_MS;
+        if (result->state == PANEL_UPDATE_CLOCK_UNSET)
+            delay = RELEASE_INITIAL_DELAY_MS;
+        else if (result->state == PANEL_UPDATE_UNAVAILABLE ||
+                 result->state == PANEL_UPDATE_INVALID_RELEASE)
+            delay = RELEASE_RETRY_MS;
+        lv_timer_set_period(s_release_check_timer, delay);
+        lv_timer_reset(s_release_check_timer);
+    }
     if (s_view == VIEW_UPDATES)
         panel_updates_view_render(&s_updates_handles, &s_update_result,
                                   s_dashboard_wifi_online);
@@ -1989,11 +2010,16 @@ void panel_ui_apply_update_result(const panel_update_result_t *result)
         render_dashboard_firmware();
 }
 
-static void check_updates_event(lv_event_t *event)
+static void check_for_release(lv_timer_t *timer)
 {
-    if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
-        !s_dashboard_wifi_online || s_update_result.state == PANEL_UPDATE_CHECKING)
+    if (!s_dashboard_wifi_online) {
+        lv_timer_set_period(timer, RELEASE_INITIAL_DELAY_MS);
         return;
+    }
+    if (s_update_result.state == PANEL_UPDATE_CHECKING ||
+        s_update_result.state == PANEL_UPDATE_DOWNLOADING ||
+        s_update_result.state == PANEL_UPDATE_VERIFYING ||
+        s_update_result.state == PANEL_UPDATE_RESTARTING || s_confirmation_overlay) return;
     const bool started = s_actions.release_check_requested &&
                          s_actions.release_check_requested(s_actions.context);
     const panel_update_result_t result = {
@@ -2002,13 +2028,46 @@ static void check_updates_event(lv_event_t *event)
     panel_ui_apply_update_result(&result);
 }
 
+static bool install_available(void)
+{
+    return s_dashboard_wifi_online && s_update_result.asset_url[0] &&
+           (s_update_result.state == PANEL_UPDATE_NEWER ||
+            s_update_result.state == PANEL_UPDATE_INSTALL_FAILED);
+}
+
+static void confirm_install_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED || !s_confirmation_overlay) return;
+    close_confirmation_dialog();
+    if (!install_available() || !s_actions.install_release) return;
+    s_update_result.percent = 0;
+    s_update_result.state = s_actions.install_release(&s_update_result)
+        ? PANEL_UPDATE_DOWNLOADING : PANEL_UPDATE_INSTALL_FAILED;
+    panel_ui_apply_update_result(&s_update_result);
+}
+
+static void offer_install_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
+        s_confirmation_overlay || !install_available()) return;
+    char detail[144];
+    snprintf(detail, sizeof(detail), "Install %s%s? The panel will restart. Keep it powered on.",
+             s_update_result.preview ? "test version " : "version ", s_update_result.version);
+    s_confirmation_overlay = panel_confirm_dialog_create(
+        lv_scr_act(), "Update panel?", detail, "UPDATE", confirmation_cancel_event, confirm_install_event);
+}
+
 static void create_updates_view(lv_event_cb_t back)
 {
     lv_obj_clean(lv_scr_act());
     clear_view_handles();
     s_view = VIEW_UPDATES;
     panel_updates_view_create(esp_app_get_description()->version, back,
-                              check_updates_event, &s_updates_handles);
+                              offer_install_event, &s_updates_handles);
+    if (s_release_check_timer &&
+        (s_update_result.state == PANEL_UPDATE_IDLE ||
+         lv_tick_elaps(s_last_update_result_tick) >= 60000))
+        lv_timer_ready(s_release_check_timer);
     panel_updates_view_render(&s_updates_handles, &s_update_result,
                               s_dashboard_wifi_online);
 }
@@ -2629,6 +2688,9 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event)
     if (event == NULL) return;
     const bool dashboard_was_online = s_dashboard_wifi_online;
     s_dashboard_wifi_online = event->state == PANEL_WIFI_ONLINE;
+    if (s_dashboard_wifi_online && !s_release_check_timer)
+        s_release_check_timer = lv_timer_create(check_for_release,
+                                                RELEASE_INITIAL_DELAY_MS, NULL);
     if (dashboard_was_online && !s_dashboard_wifi_online)
         mark_sensor_history_gap(NULL);
     const bool portal_was_active = s_wifi_portal_active;

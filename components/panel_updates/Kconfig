@@ -1,0 +1,8 @@
+menu "EasyIot Panel updates"
+    config EASYIOT_PANEL_RELEASE_FEED
+        string "HTTPS release feed URL"
+        default "https://api.github.com/repos/Hauzman/EasyIot-Panel/releases?per_page=1"
+        help
+            URL returning a GitHub Releases-compatible JSON array, newest first.
+            OTA assets use their HTTPS browser_download_url from this feed.
+endmenu

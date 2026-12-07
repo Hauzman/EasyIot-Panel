@@ -79,6 +79,7 @@ typedef struct {
     void (*diagnostics_requested)(panel_ui_diagnostics_t *diagnostics,
                                   void *context);
     bool (*release_check_requested)(void *context);
+    bool (*install_release)(const panel_update_result_t *release);
     bool (*color_scheme_requested)(panel_color_scheme_t scheme,
                                    void *context);
     bool (*display_timeout_requested)(panel_display_timeout_t timeout,

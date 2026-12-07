@@ -359,6 +359,10 @@
    close this item until the restored dashboard, controls, D1Pro sensors, eight
    concurrent sessions, and a long idle are physically accepted.
 
+8. [ ] Add a **Return to dashboard** setting for idle menus, independent of the
+   display sleep timer. Offer Off (default), 5, 15, and 30 seconds. Restart the
+   countdown on touch. Keep setup, unsaved edits, and active updates open.
+
 ## Selectable dashboard (P2)
 
 0. [ ] Separate device discovery from dashboard management with a compact
@@ -669,9 +673,11 @@
    available releases and require confirmation before installation. Compare an
    explicit release revision so development commits do not appear as updates.
    - Settings → Updates and the Home header's FW. label open the release
-     screen. A manual HTTPS check reads public GitHub release metadata,
-     compares the exact published build, and labels previews. The FW. label
+     screen. An automatic HTTPS check reads public GitHub release metadata,
+     compares the exact published build, and shows the release version only
+     when newer. A newer prerelease is called a test version. The FW. label
      indicates a newer published build in green after a successful check.
+     Check after Wi-Fi connects, then daily, with retries after failures.
      Verify the live check, touch targets, and offline behavior on D1S.
    - Verify the two-slot flash layout and rollback on one USB-connected panel.
      The candidate uses two 3,904 KiB app slots at `0x10000` and `0x420000`,
@@ -702,6 +708,10 @@
      to slot 0. The healthy `0.3.3+51` app confirmed from slot 1 and booted from
      the same slot again after a restart. Checksums verified that USB staging
      preserved the settings partitions and the first app.
+   - Hardware-test the implemented download arrow, confirmation and thin green
+     progress line. Show download progress from received bytes and the signed
+     image size, then show verification and restart. Report success only after
+     the new firmware confirms its first boot.
    - Verify settings survive a signed OTA download and installation. Test an
      interrupted download, a bad signature, and both current and newly approved
      releases. The USB slot tests validate boot confirmation and rollback.

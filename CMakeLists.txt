@@ -87,7 +87,7 @@ else()
     message(STATUS "  Verbose diagnostics   : disabled")
 endif()
 message(STATUS "  Sensors               : EasyIot climate SSE + local RP2040 COBS")
-message(STATUS "  OTA                    : not implemented")
+message(STATUS "  Panel OTA              : signed updates on rollback-enabled two-slot panels")
 message(STATUS "")
 
 # Seeed SDK v1.1.0 assumes fixed-width integers use int-compatible printf

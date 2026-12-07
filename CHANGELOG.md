@@ -9,8 +9,12 @@ validated until the relevant acceptance gate is recorded.
 ## Unreleased
 
 - Add a panel firmware version link in the Home header and Settings → Updates.
-  A manual check compares the installed build with the published GitHub build,
-  labels previews, and highlights a newer release in green.
+  The panel automatically checks for a new build after Wi-Fi connects and
+  daily thereafter. The screen shows the installed version and highlights a
+  newer release in green. A newer prerelease is labeled “New test version”.
+  A thin green line moves during the check. Two-slot panels show a download
+  arrow and an Update button for a newer OTA package. Confirmation starts a
+  signed download with a byte-based progress bar and a verified restart.
 - Hold a remote temperature tile to view recent readings. The graph shows gaps
   after disconnects and keeps its history in memory until restart.
 - Open the numeric keypad for manual IP entry and keep hostname entry

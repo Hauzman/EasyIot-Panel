@@ -1,10 +1,11 @@
 #include "panel_updates.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "esp_crt_bundle.h"
-#include "esp_heap_caps.h"
 #include "esp_http_client.h"
+#include "esp_heap_caps.h"
 #include "esp_timer.h"
 
 static panel_update_result_t read_release(esp_http_client_handle_t client,
@@ -36,20 +37,20 @@ static panel_update_result_t read_release(esp_http_client_handle_t client,
 
 panel_update_result_t panel_update_check(const char *installed)
 {
-    static const char url[] =
-        "https://api.github.com/repos/Hauzman/EasyIot-Panel/releases?per_page=1";
+    static const char url[] = CONFIG_EASYIOT_PANEL_RELEASE_FEED;
     panel_update_result_t result = { .state = PANEL_UPDATE_UNAVAILABLE };
+    if (strncmp(url, "https://", 8)) return result;
     char *buffer = heap_caps_malloc(PANEL_UPDATE_MAX_RESPONSE + 1,
                                     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!buffer) return result;
 
-    const esp_http_client_config_t config = {
+    esp_http_client_config_t config = {
         .url = url,
         .user_agent = "EasyIot-Panel",
         .timeout_ms = 5000,
         .disable_auto_redirect = true,
-        .crt_bundle_attach = esp_crt_bundle_attach,
     };
+    config.crt_bundle_attach = esp_crt_bundle_attach;
     esp_http_client_handle_t client = esp_http_client_init(&config);
     if (client) {
         const int64_t deadline = esp_timer_get_time() + 12000000;

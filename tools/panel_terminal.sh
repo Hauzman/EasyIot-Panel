@@ -58,7 +58,8 @@ header()
     printf 'Display     Top button · persisted idle off\n'
     printf 'Sensors     EasyIot climate SSE · local RP2040/COBS\n'
     printf 'Diagnostics %s\n' "$diagnostics_mode"
-    printf 'Disabled    Cloud · OTA · RP2040 firmware changes\n'
+    printf 'Updates     Signed panel OTA on two-slot layouts\n'
+    printf 'Disabled    Cloud · RP2040 firmware changes\n'
     rule
 }
 

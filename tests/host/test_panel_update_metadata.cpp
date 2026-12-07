@@ -31,6 +31,16 @@ int main()
     const std::string published = release_with_assets(
         "{\"state\":\"uploaded\",\"name\":\"BUILD_INFO.txt\"}," +
         firmware_asset("0.3.3+46"));
+    const std::string ota = R"({"state":"uploaded","name":"EasyIot-Panel_0.3.3+52.ota","browser_download_url":"https://example.test/firmware.ota"})";
+    auto offer = parse(release_with_assets(ota));
+    assert(offer.state == PANEL_UPDATE_NEWER && offer.asset_url[0] && offer.preview);
+    assert(parse(release_with_assets(ota + "," + ota)).state == PANEL_UPDATE_INVALID_RELEASE);
+    assert(parse(release_with_assets(ota + "," + firmware_asset("0.3.3+53"))).state ==
+           PANEL_UPDATE_INVALID_RELEASE);
+    assert(parse(release_with_assets(ota), "0.3.3+53").state == PANEL_UPDATE_AHEAD);
+    assert(!panel_update_is_newer("0.3.3+51", "0.3.3+52"));
+    assert(!panel_update_is_newer("0.3.3+52", "0.3.3+52"));
+    assert(panel_update_is_newer("0.3.4+1", "0.3.3+52"));
     const panel_update_result_t ahead = parse(published);
     assert(ahead.state == PANEL_UPDATE_AHEAD);
     assert(std::string(ahead.version) == "0.3.3+46");

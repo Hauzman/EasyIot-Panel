@@ -132,6 +132,13 @@ action to remove the board and its saved login. Both actions confirm the
 selected board before applying the change. **Add board** shows scan progress,
 failure, or the new boards found on the current Wi-Fi network. Live state
 continues to update while either list is open.
+On a panel with the two-slot updater, a green **FW.** label with a download
+arrow means a newer panel update is available. Tap it, choose **Update**, and
+confirm the version. Keep the panel powered while the bar fills. After the
+restart, tap **FW.** again to check the installed build. A panel with the
+original factory partition layout needs a USB migration before it can install
+over Wi-Fi. The signed `.ota` file is for the panel updater only.
+
 Settings provides persisted Dark and Light appearance modes. The verified dark
 palette remains the default, and a theme is applied only after its local NVS save
 succeeds.
@@ -311,10 +318,28 @@ fails unless the Git working tree is clean; candidate output goes to
 contains the ESP32-S3 bootloader, partition table, and application only; it does
 not contain or modify RP2040 firmware.
 
-Use **Flash Panel** or **Flash + Monitor** to update a configured panel. These
+On the original factory partition layout, use **Flash Panel** or **Flash + Monitor** to update a configured panel. These
 tasks write the firmware regions separately. The merged image is for a fresh
 ESP32-S3 installation. Writing it at `0x0` also overwrites default NVS, which
 holds saved Wi-Fi and local board credentials.
+
+### Publishing a panel update
+
+Build the release commit and run the project's checks. Package the application
+with the matching publisher key on the signing machine:
+
+```sh
+python3 tools/sign_panel_update.py build/easyiot_panel.bin release/ota --key "/path/to/panel-signing.pem"
+```
+
+Attach the resulting `.ota` file to the GitHub release tagged `vX.Y.Z` for that
+build. The package contains the app, its version, size, SHA-256, and a P-256
+signature. The installer writes the inactive slot and checks the package and
+embedded application identity before switching slots. Keep a secure backup of
+the private key outside the repository. The public verification key ships in
+the panel. To change the release feed for a future build, set
+`EASYIOT_PANEL_RELEASE_FEED` in menuconfig. It accepts a trusted HTTPS endpoint
+serving the GitHub release list format.
 
 The Seeed SDK is pinned as a Git submodule at v1.1.0 commit
 `77edb8d2b9a92fc67965c1b2d4a838f0d09a1800`. Optional LoRaWAN radio-stack

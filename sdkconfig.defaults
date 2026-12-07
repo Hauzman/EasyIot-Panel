@@ -61,3 +61,8 @@ CONFIG_LV_FONT_MONTSERRAT_20=y
 CONFIG_LV_FONT_MONTSERRAT_28=y
 CONFIG_LWIP_MAX_SOCKETS=16
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
+
+# Migrated panels confirm or roll back the first OTA boot.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+# Keep TLS record buffers off the internal heap used by live control sessions.
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y

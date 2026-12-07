@@ -101,6 +101,9 @@ void release_check_task(void *)
         result = panel_update_check(esp_app_get_description()->version);
     else
         result.state = PANEL_UPDATE_CLOCK_UNSET;
+    if (!panel_update_can_install()) result.asset_url[0] = 0;
+    if (result.state == PANEL_UPDATE_NEWER && result.asset_url[0])
+        ESP_LOGI(kTag, "Panel release check found an OTA update");
 
     panel_platform_lock();
     panel_ui_apply_update_result(&result);
@@ -112,6 +115,43 @@ bool release_check_requested(void *)
 {
     return xTaskCreate(release_check_task, "panel_updates", 8192, nullptr, 3,
                        nullptr) == pdPASS;
+}
+
+void report_install(const panel_update_result_t *result)
+{
+    panel_platform_lock();
+    panel_ui_apply_update_result(result);
+    panel_platform_unlock();
+}
+
+void install_task(void *arg)
+{
+    auto *release = static_cast<panel_update_result_t *>(arg);
+    release->state = PANEL_UPDATE_DOWNLOADING;
+    release->percent = 0;
+    bool ok = panel_update_install(release, report_install);
+    release->state = ok ? PANEL_UPDATE_RESTARTING : PANEL_UPDATE_INSTALL_FAILED;
+    report_install(release);
+    free(release);
+    if (ok) {
+        ESP_LOGI(kTag, "Panel OTA image verified. Restarting");
+        vTaskDelay(pdMS_TO_TICKS(700));
+        esp_restart();
+    } else {
+        ESP_LOGW(kTag, "Panel OTA stopped before switching firmware");
+    }
+    vTaskDelete(nullptr);
+}
+
+bool install_release(const panel_update_result_t *release)
+{
+    auto *copy = static_cast<panel_update_result_t *>(malloc(sizeof(*release)));
+    if (!copy) return false;
+    *copy = *release;
+    if (xTaskCreate(install_task, "panel_install", 10240, copy, 3, nullptr) == pdPASS)
+        return true;
+    free(copy);
+    return false;
 }
 
 void scan_requested(void *)
@@ -1396,6 +1436,7 @@ extern "C" void panel_controller_start(void)
         .dashboard_order_saved = dashboard_order_saved,
         .diagnostics_requested = diagnostics_requested,
         .release_check_requested = release_check_requested,
+        .install_release = install_release,
         .color_scheme_requested = color_scheme_requested,
         .display_timeout_requested = display_timeout_requested,
         .timezone_requested = timezone_requested,

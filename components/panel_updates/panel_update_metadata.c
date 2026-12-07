@@ -51,6 +51,15 @@ static panel_update_state_t compare_versions(version_t available,
     return PANEL_UPDATE_CURRENT;
 }
 
+
+bool panel_update_is_newer(const char *candidate, const char *installed)
+{
+    version_t a = {0}, b = {0};
+    return candidate && installed && read_version(&candidate, &a, true) &&
+           !*candidate && read_version(&installed, &b, true) && !*installed &&
+           compare_versions(a, b) == PANEL_UPDATE_NEWER;
+}
+
 static const char asset_prefix[] = "ONOFRE_EASYIOT_PANEL_";
 
 static size_t read_asset_version(const char *name, version_t tag,
@@ -91,6 +100,7 @@ static panel_update_result_t parse_release(const cJSON *release,
         return result;
 
     const cJSON *asset;
+    char ota_version[PANEL_UPDATE_VERSION_SIZE] = {0};
     cJSON_ArrayForEach(asset, assets) {
         const char *name = cJSON_GetStringValue(
             cJSON_GetObjectItemCaseSensitive(asset, "name"));
@@ -98,11 +108,37 @@ static panel_update_result_t parse_release(const cJSON *release,
             cJSON_GetObjectItemCaseSensitive(asset, "state"));
         if (!name || !state || strcmp(state, "uploaded") != 0) continue;
         version_t available = {0};
+        const char prefix[] = "EasyIot-Panel_";
+        if (strncmp(name, prefix, sizeof(prefix) - 1) == 0) {
+            const char *start = name + sizeof(prefix) - 1;
+            const char *end = start;
+            if (!read_version(&end, &available, true) || strcmp(end, ".ota") != 0)
+                continue;
+            const char *url = cJSON_GetStringValue(
+                cJSON_GetObjectItemCaseSensitive(asset, "browser_download_url"));
+            if (*ota_version || (size_t)(end - start) >= sizeof(ota_version) ||
+                memcmp(tag.part, available.part, 3 * sizeof(tag.part[0])) ||
+                !url || strncmp(url, "https://", 8) || strlen(url) >= sizeof(result.asset_url))
+                return (panel_update_result_t){ .state = PANEL_UPDATE_INVALID_RELEASE };
+            memcpy(ota_version, start, end - start);
+            strcpy(result.asset_url, url);
+            continue;
+        }
         const size_t length = read_asset_version(name, tag, &available);
         if (!length) continue;
         if (result.version[0])
             return (panel_update_result_t){ .state = PANEL_UPDATE_INVALID_RELEASE };
         memcpy(result.version, name + sizeof(asset_prefix) - 1, length);
+        result.state = compare_versions(available, installed);
+        result.preview = cJSON_IsTrue(preview);
+    }
+    if (*ota_version) {
+        if (result.version[0] && strcmp(result.version, ota_version))
+            return (panel_update_result_t){ .state = PANEL_UPDATE_INVALID_RELEASE };
+        strcpy(result.version, ota_version);
+        const char *cursor = ota_version;
+        version_t available;
+        read_version(&cursor, &available, true);
         result.state = compare_versions(available, installed);
         result.preview = cJSON_IsTrue(preview);
     }
