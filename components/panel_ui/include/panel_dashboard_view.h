@@ -47,9 +47,9 @@ void panel_dashboard_view_create(
     panel_color_scheme_t color_scheme,
     lv_event_cb_t settings_callback, lv_event_cb_t theme_callback,
     lv_event_cb_t tile_callback, lv_event_cb_t tile_long_press_callback,
-    lv_event_cb_t empty_add_board_callback,
+    lv_event_cb_t empty_add_board_callback, lv_event_cb_t updates_callback,
     panel_dashboard_tile_handles_t *handles, lv_obj_t **wifi_badge,
-    lv_obj_t **health_badge, lv_obj_t **theme_button,
+    lv_obj_t **health_badge, lv_obj_t **theme_button, lv_obj_t **firmware_label,
     panel_dashboard_environment_handles_t *environment_handles);
 
 void panel_dashboard_view_set_health(lv_obj_t *badge,

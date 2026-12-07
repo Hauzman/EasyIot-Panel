@@ -53,7 +53,7 @@ static lv_obj_t *keyboard(lv_obj_t *screen, lv_obj_t *textarea,
 void panel_device_setup_view_create_manual(
     lv_event_cb_t back_callback, lv_event_cb_t continue_callback,
     lv_event_cb_t input_callback, lv_event_cb_t keyboard_callback,
-    panel_device_setup_handles_t *handles)
+    lv_event_cb_t address_mode_callback, panel_device_setup_handles_t *handles)
 {
     lv_obj_t *screen = lv_scr_act();
     panel_theme_apply_screen(screen);
@@ -66,8 +66,20 @@ void panel_device_setup_view_create_manual(
     field_label(screen, "HOSTNAME OR IPV4", 116);
     handles->host = input(screen, "Device address", 136,
                           EASYIOT_SESSION_HOST_MAX, input_callback);
+    lv_obj_set_width(handles->host, 334);
+    lv_obj_t *address_mode = lv_btn_create(screen);
+    lv_obj_set_pos(address_mode, 372, 136);
+    lv_obj_set_size(address_mode, 86, 48);
+    panel_widget_style_button(address_mode, PANEL_COLOR_INFO);
+    lv_obj_t *mode_label = panel_widget_label(
+        address_mode, "ABC", panel_theme_font_body(), PANEL_COLOR_TEXT);
+    lv_obj_center(mode_label);
+    lv_obj_add_event_cb(address_mode, address_mode_callback, LV_EVENT_CLICKED,
+                        mode_label);
+
     field_label(screen, "HTTP PORT", 194);
     handles->port = input(screen, "Port", 214, 5, input_callback);
+    lv_textarea_set_accepted_chars(handles->port, "0123456789");
     lv_textarea_set_text(handles->port, "80");
     handles->status = panel_widget_label(
         screen, "Authenticated configuration verifies device identity",

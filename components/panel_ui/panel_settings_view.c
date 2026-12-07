@@ -57,6 +57,7 @@ void panel_settings_view_create(bool wifi_online,
                                 panel_display_timeout_t display_timeout,
                                 lv_event_cb_t display_callback,
                                 lv_event_cb_t time_callback,
+                                lv_event_cb_t updates_callback,
                                 lv_event_cb_t diagnostics_callback)
 {
     lv_obj_t *screen = lv_scr_act();
@@ -94,7 +95,10 @@ void panel_settings_view_create(bool wifi_online,
                display_callback, NULL);
     create_row(content, 300, LV_SYMBOL_REFRESH, "Time",
                panel_timezone_label(timezone), time_callback, NULL);
-    create_row(content, 360, LV_SYMBOL_SETTINGS, "Diagnostics",
+    create_row(content, 360, LV_SYMBOL_DOWNLOAD, "Updates",
+               "Installed firmware and published builds",
+               updates_callback, NULL);
+    create_row(content, 420, LV_SYMBOL_SETTINGS, "Diagnostics",
                "Version, memory, sessions, local status",
                diagnostics_callback, NULL);
 }

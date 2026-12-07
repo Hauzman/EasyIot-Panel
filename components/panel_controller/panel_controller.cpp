@@ -1,4 +1,5 @@
 #include <cstring>
+#include <ctime>
 
 #include "esp_err.h"
 #include "esp_app_desc.h"
@@ -25,6 +26,8 @@
 #include "panel_controller.h"
 #include "panel_debug_trace.h"
 #include "panel_ota_boot.h"
+#include "panel_clock.h"
+#include "panel_updates.h"
 
 namespace {
 constexpr char kTag[] = "easyiot_panel";
@@ -88,6 +91,27 @@ bool display_timeout_requested(panel_display_timeout_t timeout, void *)
 {
     return panel_display_timeout_valid(timeout) && s_display_timeout_commands &&
            xQueueSend(s_display_timeout_commands, &timeout, 0) == pdTRUE;
+}
+
+void release_check_task(void *)
+{
+    char clock[PANEL_CLOCK_TEXT_SIZE];
+    panel_update_result_t result{};
+    if (panel_clock_format(std::time(nullptr), clock))
+        result = panel_update_check(esp_app_get_description()->version);
+    else
+        result.state = PANEL_UPDATE_CLOCK_UNSET;
+
+    panel_platform_lock();
+    panel_ui_apply_update_result(&result);
+    panel_platform_unlock();
+    vTaskDelete(nullptr);
+}
+
+bool release_check_requested(void *)
+{
+    return xTaskCreate(release_check_task, "panel_updates", 8192, nullptr, 3,
+                       nullptr) == pdPASS;
 }
 
 void scan_requested(void *)
@@ -1371,6 +1395,7 @@ extern "C" void panel_controller_start(void)
         .dashboard_selection_saved = dashboard_selection_saved,
         .dashboard_order_saved = dashboard_order_saved,
         .diagnostics_requested = diagnostics_requested,
+        .release_check_requested = release_check_requested,
         .color_scheme_requested = color_scheme_requested,
         .display_timeout_requested = display_timeout_requested,
         .timezone_requested = timezone_requested,

@@ -7,6 +7,7 @@
 #include "panel_storage.h"
 #include "panel_startup.h"
 #include "panel_environment.h"
+#include "panel_updates.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -77,6 +78,7 @@ typedef struct {
         void *context);
     void (*diagnostics_requested)(panel_ui_diagnostics_t *diagnostics,
                                   void *context);
+    bool (*release_check_requested)(void *context);
     bool (*color_scheme_requested)(panel_color_scheme_t scheme,
                                    void *context);
     bool (*display_timeout_requested)(panel_display_timeout_t timeout,
@@ -104,6 +106,7 @@ void panel_ui_create_settings(const panel_ui_actions_t *actions);
 void panel_ui_create_startup(const char *firmware_version);
 void panel_ui_apply_startup_stage(panel_startup_stage_t stage);
 void panel_ui_apply_wifi_event(const panel_wifi_event_t *event);
+void panel_ui_apply_update_result(const panel_update_result_t *result);
 void panel_ui_apply_discovery_event(const easyiot_discovery_event_t *event);
 void panel_ui_apply_session_event(const easyiot_session_event_t *event);
 void panel_ui_apply_environment_event(const panel_environment_event_t *event);

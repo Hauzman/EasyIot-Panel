@@ -18,4 +18,5 @@ void panel_settings_view_create(bool wifi_online,
                                 panel_display_timeout_t display_timeout,
                                 lv_event_cb_t display_callback,
                                 lv_event_cb_t time_callback,
+                                lv_event_cb_t updates_callback,
                                 lv_event_cb_t diagnostics_callback);

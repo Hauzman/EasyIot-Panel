@@ -99,6 +99,23 @@ set_target_properties(easyiot_protocol_test PROPERTIES
     CXX_STANDARD 17)
 add_test(NAME easyiot_protocol COMMAND easyiot_protocol_test)
 
+add_executable(panel_update_metadata_test
+    test_panel_update_metadata.cpp
+    ../../components/panel_updates/panel_update_metadata.c
+    ../../components/easyiot_protocol/easyiot_protocol.c
+    ../../components/easyiot_protocol/easyiot_feature.c
+    ${IDF_PATH}/components/json/cJSON/cJSON.c)
+target_include_directories(panel_update_metadata_test PRIVATE
+    ../../components/panel_updates/include
+    ../../components/easyiot_protocol/include
+    ${IDF_PATH}/components/json/cJSON)
+target_compile_options(panel_update_metadata_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_update_metadata_test PROPERTIES
+    C_STANDARD 11
+    CXX_STANDARD 17)
+add_test(NAME panel_update_metadata COMMAND panel_update_metadata_test)
+
 add_executable(easyiot_sse_test
     test_easyiot_sse.cpp
     ../../components/easyiot_protocol/easyiot_sse.c)

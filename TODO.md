@@ -604,12 +604,11 @@
    Seeed's D1/D1S profile to skip unused LoRa initialization. Each panel keeps
    its own settings. The D1S first boot and Wi-Fi connection passed. See the
    current hardware checks for remaining acceptance.
-6. [ ] Add an optional sensor-history graph after live sensor families are
-   hardware-accepted. Long-pressing a read-only sensor tile should open its graph;
-   normal taps and actuator long-press behavior must remain unambiguous. Start with
-   a bounded RAM ring buffer and state clearly that history resets on reboot.
-   Persist samples only after retention, write frequency, flash wear, units,
-   missing-data gaps, and timezone behavior are deliberately designed.
+6. [ ] Validate the temperature-history graph on hardware. The D1S photo
+   confirmed a live temperature tile from an EasyIot board. Holding a remote
+   climate tile opens a graph of its recent temperature readings. The bounded
+   RAM history separates disconnected segments and resets on reboot. Check
+   first readings, live refresh, reconnect gaps, and Back navigation on D1S.
 
 ## Diagnostics, security, and maintenance (P2)
 
@@ -669,6 +668,11 @@
    and revision metadata. Settings → Updates should show the installed and
    available releases and require confirmation before installation. Compare an
    explicit release revision so development commits do not appear as updates.
+   - Settings → Updates and the Home header's FW. label open the release
+     screen. A manual HTTPS check reads public GitHub release metadata,
+     compares the exact published build, and labels previews. The FW. label
+     indicates a newer published build in green after a successful check.
+     Verify the live check, touch targets, and offline behavior on D1S.
    - Verify the two-slot flash layout and rollback on one USB-connected panel.
      The candidate uses two 3,904 KiB app slots at `0x10000` and `0x420000`,
      with 8 KiB of OTA metadata at `0x7f0000`, outside the legacy partitions.
@@ -693,10 +697,14 @@
      Pending first boots now require a fresh display refresh after local
      initialization and have a startup deadline. They defer Wi-Fi request
      processing and dashboard recovery writes until firmware confirmation.
-     Verify both successful confirmation and rollback on hardware.
-   - On hardware, verify settings survive the USB migration and an OTA update.
-     Test an interrupted download, a bad signature, a failed first boot, and
-     both current and newly approved releases.
+     D1S passed the USB migration with saved Wi-Fi and Home controls preserved.
+     A slot 1 boot that missed confirmation was marked aborted and rolled back
+     to slot 0. The healthy `0.3.3+51` app confirmed from slot 1 and booted from
+     the same slot again after a restart. Checksums verified that USB staging
+     preserved the settings partitions and the first app.
+   - Verify settings survive a signed OTA download and installation. Test an
+     interrupted download, a bad signature, and both current and newly approved
+     releases. The USB slot tests validate boot confirmation and rollback.
 9. [ ] Add CI for host tests and clean ESP-IDF 5.1.x ESP32-S3 builds.
 10. [x] Add an automated milestone-version consistency check for CMake, TODO, and
    the latest released changelog heading. A complete release checklist remains

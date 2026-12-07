@@ -76,6 +76,7 @@ typedef struct {
     bool has_data;
 } easyiot_sse_parser_t;
 
+easyiot_parse_result_t easyiot_json_check_nesting(const char *, size_t);
 easyiot_parse_result_t easyiot_parse_config(const char *, size_t,
                                             easyiot_config_t *);
 bool easyiot_feature_is_climate_sensor(const easyiot_feature_t *feature);

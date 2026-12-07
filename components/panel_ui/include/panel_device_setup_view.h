@@ -17,7 +17,7 @@ typedef struct {
 void panel_device_setup_view_create_manual(
     lv_event_cb_t back_callback, lv_event_cb_t continue_callback,
     lv_event_cb_t input_callback, lv_event_cb_t keyboard_callback,
-    panel_device_setup_handles_t *handles);
+    lv_event_cb_t address_mode_callback, panel_device_setup_handles_t *handles);
 void panel_device_setup_view_create_login(
     const easyiot_discovered_device_t *device, lv_event_cb_t back_callback,
     lv_event_cb_t login_callback, lv_event_cb_t input_callback,

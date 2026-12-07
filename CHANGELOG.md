@@ -8,6 +8,14 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Add a panel firmware version link in the Home header and Settings → Updates.
+  A manual check compares the installed build with the published GitHub build,
+  labels previews, and highlights a newer release in green.
+- Hold a remote temperature tile to view recent readings. The graph shows gaps
+  after disconnects and keeps its history in memory until restart.
+- Open the numeric keypad for manual IP entry and keep hostname entry
+  accessible with the ABC button.
+
 - Restyle Home, the navigation drawer, board management, and Settings using
   the Onofre phone app as a reference. Home has rounded controls with clear
   On/Off labels and space for nine controls plus the sensor strip. My boards

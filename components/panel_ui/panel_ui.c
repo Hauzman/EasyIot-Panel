@@ -1,8 +1,10 @@
 #include "panel_ui.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_app_desc.h"
 #include "lvgl.h"
 #include "dashboard_layout.h"
 #include "dashboard_model.h"
@@ -16,7 +18,9 @@
 #include "panel_display_settings_view.h"
 #include "panel_navigation_view.h"
 #include "panel_settings_view.h"
+#include "panel_sensor_graph_view.h"
 #include "panel_time_settings_view.h"
+#include "panel_updates_view.h"
 #include "panel_wifi_setup_view.h"
 #include "panel_theme.h"
 #include "panel_startup_view.h"
@@ -52,9 +56,11 @@ typedef enum {
     VIEW_DEVICE_FEATURES,
     VIEW_DASHBOARD,
     VIEW_DASHBOARD_ARRANGE,
+    VIEW_SENSOR_GRAPH,
     VIEW_SETTINGS,
     VIEW_DISPLAY_SETTINGS,
     VIEW_TIME_SETTINGS,
+    VIEW_UPDATES,
     VIEW_DIAGNOSTICS,
 } panel_view_t;
 
@@ -80,6 +86,7 @@ static lv_obj_t *s_ssid_input;
 static lv_obj_t *s_password_input;
 static lv_obj_t *s_username_input;
 static lv_obj_t *s_host_input;
+static bool s_host_letter_keyboard;
 static lv_obj_t *s_port_input;
 static lv_obj_t *s_connect_button;
 static lv_obj_t *s_forget_button;
@@ -118,6 +125,23 @@ static panel_display_timeout_t s_display_timeout =
     PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
 static bool s_display_timeout_pending;
 static panel_display_settings_handles_t s_display_handles;
+static panel_updates_view_handles_t s_updates_handles;
+static panel_update_result_t s_update_result;
+static lv_obj_t *s_firmware_label;
+
+typedef struct {
+    char hardware_id[sizeof(((dashboard_control_t *)0)->hardware_id)];
+    char feature_id[sizeof(((easyiot_feature_t *)0)->id)];
+    lv_coord_t values[PANEL_SENSOR_GRAPH_SAMPLES];
+    size_t count;
+    size_t next;
+    uint64_t activity;
+} sensor_history_t;
+
+static sensor_history_t s_sensor_history[PANEL_UI_DASHBOARD_CONTROL_MAX];
+static uint64_t s_sensor_activity;
+static sensor_history_t *s_open_sensor_history;
+static panel_sensor_graph_view_t s_sensor_graph;
 static panel_timezone_t s_timezone = PANEL_TIMEZONE_UTC;
 static bool s_timezone_pending;
 static panel_time_settings_handles_t s_time_handles;
@@ -313,6 +337,10 @@ static void clear_view_handles(void)
     s_arrange_drag_index = SIZE_MAX;
     memset(&s_time_handles, 0, sizeof(s_time_handles));
     memset(&s_display_handles, 0, sizeof(s_display_handles));
+    memset(&s_updates_handles, 0, sizeof(s_updates_handles));
+    s_firmware_label = NULL;
+    s_open_sensor_history = NULL;
+    memset(&s_sensor_graph, 0, sizeof(s_sensor_graph));
     s_confirmation_board_id[0] = '\0';
     for (size_t index = 0; index < s_dashboard_control_count; ++index) {
         memset(&s_dashboard_controls[index].tile, 0,
@@ -479,15 +507,12 @@ static void keyboard_event(lv_event_t *event)
     }
 }
 
-static void input_event(lv_event_t *event)
+static void show_input_keyboard(lv_obj_t *input)
 {
-    if (lv_event_get_code(event) != LV_EVENT_PRESSED) {
-        return;
-    }
-    lv_obj_t *input = lv_event_get_target(event);
-    lv_keyboard_set_mode(s_keyboard,
-                         input == s_port_input ? LV_KEYBOARD_MODE_NUMBER
-                                               : LV_KEYBOARD_MODE_TEXT_LOWER);
+    const bool numeric = input == s_port_input ||
+                         (input == s_host_input && !s_host_letter_keyboard);
+    lv_keyboard_set_mode(s_keyboard, numeric ? LV_KEYBOARD_MODE_NUMBER
+                                             : LV_KEYBOARD_MODE_TEXT_LOWER);
     lv_keyboard_set_textarea(s_keyboard, input);
     lv_obj_clear_flag(s_keyboard, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_keyboard);
@@ -505,6 +530,20 @@ static void input_event(lv_event_t *event)
         lv_obj_set_style_border_color(
             s_status_badge, panel_theme_color(COLOR_INFO), 0);
     }
+}
+
+static void input_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_PRESSED)
+        show_input_keyboard(lv_event_get_target(event));
+}
+
+static void manual_address_mode_event(lv_event_t *event)
+{
+    s_host_letter_keyboard = !s_host_letter_keyboard;
+    lv_label_set_text(lv_event_get_user_data(event),
+                      s_host_letter_keyboard ? "123" : "ABC");
+    show_input_keyboard(s_host_input);
 }
 
 static void dropdown_event(lv_event_t *event)
@@ -1005,12 +1044,90 @@ static void arrange_tile_event(lv_event_t *event)
     }
 }
 
+static sensor_history_t *sensor_history_for(const dashboard_control_t *control)
+{
+    sensor_history_t *oldest = NULL;
+    for (size_t i = 0; i < PANEL_UI_DASHBOARD_CONTROL_MAX; ++i) {
+        sensor_history_t *history = &s_sensor_history[i];
+        if (dashboard_identity_matches(control->hardware_id,
+                                       control->feature.id,
+                                       history->hardware_id,
+                                       history->feature_id))
+            return history;
+        if (history != s_open_sensor_history &&
+            (!oldest || history->activity < oldest->activity))
+            oldest = history;
+    }
+    if (!oldest) return NULL;
+    memset(oldest, 0, sizeof(*oldest));
+    strlcpy(oldest->hardware_id, control->hardware_id,
+            sizeof(oldest->hardware_id));
+    strlcpy(oldest->feature_id, control->feature.id, sizeof(oldest->feature_id));
+    oldest->activity = ++s_sensor_activity;
+    return oldest;
+}
+
+static void render_sensor_graph(void)
+{
+    const sensor_history_t *history = s_open_sensor_history;
+    lv_coord_t readings[PANEL_SENSOR_GRAPH_SAMPLES];
+    const size_t first = history->count == PANEL_SENSOR_GRAPH_SAMPLES
+                             ? history->next : 0;
+    for (size_t i = 0; i < history->count; ++i)
+        readings[i] = history->values[(first + i) % PANEL_SENSOR_GRAPH_SAMPLES];
+    panel_sensor_graph_view_render(&s_sensor_graph, readings, history->count);
+}
+
+static void record_sensor_point(sensor_history_t *history, lv_coord_t value)
+{
+    history->values[history->next] = value;
+    history->next = (history->next + 1) % PANEL_SENSOR_GRAPH_SAMPLES;
+    if (history->count < PANEL_SENSOR_GRAPH_SAMPLES) ++history->count;
+    history->activity = ++s_sensor_activity;
+    if (history == s_open_sensor_history) render_sensor_graph();
+}
+
+static void mark_sensor_history_gap(const char *hardware_id)
+{
+    for (size_t i = 0; i < PANEL_UI_DASHBOARD_CONTROL_MAX; ++i) {
+        sensor_history_t *history = &s_sensor_history[i];
+        if (!history->count ||
+            (hardware_id && strcmp(hardware_id, history->hardware_id) != 0))
+            continue;
+        const size_t previous =
+            (history->next + PANEL_SENSOR_GRAPH_SAMPLES - 1) %
+            PANEL_SENSOR_GRAPH_SAMPLES;
+        if (history->values[previous] != LV_CHART_POINT_NONE)
+            record_sensor_point(history, LV_CHART_POINT_NONE);
+    }
+}
+
+static void dashboard_back_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_CLICKED) create_dashboard_view();
+}
+
 static void dashboard_long_press_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_LONG_PRESSED ||
         s_view != VIEW_DASHBOARD || s_dashboard_control_count == 0)
         return;
-    create_arrange_view(true);
+    const size_t index = (size_t)(uintptr_t)lv_event_get_user_data(event);
+    if (index >= s_dashboard_control_count) return;
+    const dashboard_control_t *control = &s_dashboard_controls[index];
+    if (!easyiot_feature_is_climate_sensor(&control->feature)) {
+        create_arrange_view(true);
+        return;
+    }
+    sensor_history_t *history = sensor_history_for(control);
+    if (!history) return;
+    lv_obj_clean(lv_scr_act());
+    clear_view_handles();
+    s_view = VIEW_SENSOR_GRAPH;
+    s_open_sensor_history = history;
+    panel_sensor_graph_view_create(control->feature.name, dashboard_back_event,
+                                    &s_sensor_graph);
+    render_sensor_graph();
 }
 
 static void render_device_rows(void)
@@ -1348,10 +1465,11 @@ static void create_manual_endpoint(void)
     lv_obj_clean(screen);
     clear_view_handles();
     s_view = VIEW_MANUAL_ENDPOINT;
+    s_host_letter_keyboard = false;
     panel_device_setup_handles_t handles = {0};
     panel_device_setup_view_create_manual(
         manual_back_event, manual_continue_event, input_event, keyboard_event,
-        &handles);
+        manual_address_mode_event, &handles);
     s_status_badge = handles.status_badge;
     s_host_input = handles.host;
     s_port_input = handles.port;
@@ -1849,6 +1967,64 @@ static void settings_diagnostics_event(lv_event_t *event)
     panel_diagnostics_view_create(&diagnostics, diagnostics_back_event);
 }
 
+static void render_dashboard_firmware(void)
+{
+    if (!s_firmware_label) return;
+    const char *version = esp_app_get_description()->version;
+    const int milestone_length = (int)strcspn(version, "+");
+    char text[PANEL_UPDATE_VERSION_SIZE + sizeof("FW. ")];
+    snprintf(text, sizeof(text), "FW. %.*s", milestone_length, version);
+    lv_label_set_text(s_firmware_label, text);
+    lv_obj_set_style_text_color(s_firmware_label, panel_theme_color(
+        s_update_result.state == PANEL_UPDATE_NEWER ? COLOR_OK : COLOR_MUTED), 0);
+}
+
+void panel_ui_apply_update_result(const panel_update_result_t *result)
+{
+    s_update_result = *result;
+    if (s_view == VIEW_UPDATES)
+        panel_updates_view_render(&s_updates_handles, &s_update_result,
+                                  s_dashboard_wifi_online);
+    else if (s_view == VIEW_DASHBOARD)
+        render_dashboard_firmware();
+}
+
+static void check_updates_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
+        !s_dashboard_wifi_online || s_update_result.state == PANEL_UPDATE_CHECKING)
+        return;
+    const bool started = s_actions.release_check_requested &&
+                         s_actions.release_check_requested(s_actions.context);
+    const panel_update_result_t result = {
+        .state = started ? PANEL_UPDATE_CHECKING : PANEL_UPDATE_UNAVAILABLE,
+    };
+    panel_ui_apply_update_result(&result);
+}
+
+static void create_updates_view(lv_event_cb_t back)
+{
+    lv_obj_clean(lv_scr_act());
+    clear_view_handles();
+    s_view = VIEW_UPDATES;
+    panel_updates_view_create(esp_app_get_description()->version, back,
+                              check_updates_event, &s_updates_handles);
+    panel_updates_view_render(&s_updates_handles, &s_update_result,
+                              s_dashboard_wifi_online);
+}
+
+static void settings_updates_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_CLICKED && !s_appearance_pending)
+        create_updates_view(diagnostics_back_event);
+}
+
+static void dashboard_updates_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_CLICKED)
+        create_updates_view(dashboard_back_event);
+}
+
 static void navigation_close_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
@@ -1925,7 +2101,7 @@ void panel_ui_create_settings(const panel_ui_actions_t *actions)
         settings_devices_event, settings_wifi_event,
         settings_appearance_event, &s_appearance_detail,
         s_display_timeout, settings_display_event,
-        settings_time_event,
+        settings_time_event, settings_updates_event,
         settings_diagnostics_event);
 }
 
@@ -2038,9 +2214,11 @@ static void create_dashboard_view(void)
         s_color_scheme, navigation_menu_event, dashboard_appearance_event,
         actuator_control_event, dashboard_long_press_event,
         dashboard_has_saved_controls() ? NULL : navigation_add_board_event,
+        dashboard_updates_event,
         handles,
-        &s_status_badge,
-        &s_session_badge, &s_theme_button, &s_environment_handles);
+        &s_status_badge, &s_session_badge, &s_theme_button, &s_firmware_label,
+        &s_environment_handles);
+    render_dashboard_firmware();
     for (size_t index = 0; index < visible_count; ++index) {
         dashboard_control_t *control =
             &s_dashboard_controls[control_indices[index]];
@@ -2239,9 +2417,31 @@ void panel_ui_apply_discovery_event(const easyiot_discovery_event_t *event)
 void panel_ui_apply_session_event(const easyiot_session_event_t *event)
 {
     if (!event) return;
+    if (event->state == EASYIOT_SESSION_LIVE_UPDATE && event->has_temperature) {
+        for (size_t index = 0; index < s_dashboard_control_count; ++index) {
+            const dashboard_control_t *control = &s_dashboard_controls[index];
+            if (!easyiot_feature_is_climate_sensor(&control->feature) ||
+                !dashboard_identity_matches(
+                    event->hardware_id, event->stable_id, control->hardware_id,
+                    control->feature.id))
+                continue;
+            sensor_history_t *history = sensor_history_for(control);
+            if (history)
+                record_sensor_point(history,
+                    (lv_coord_t)lroundf(event->temperature * 10.0f));
+            break;
+        }
+    } else if (event->hardware_id[0] &&
+               (event->state == EASYIOT_SESSION_LIVE_RECONNECTING ||
+                event->state == EASYIOT_SESSION_PROTOCOL_ERROR ||
+                easyiot_session_state_is_unreachable(event->state))) {
+        mark_sensor_history_gap(event->hardware_id);
+    }
+
     const bool showing_device_list = s_view == VIEW_DEVICE_DISCOVERY;
     if (s_view == VIEW_DASHBOARD || s_view == VIEW_DASHBOARD_ARRANGE ||
-        s_view == VIEW_SETTINGS || showing_device_list) {
+        s_view == VIEW_SETTINGS || s_view == VIEW_UPDATES ||
+        s_view == VIEW_SENSOR_GRAPH || showing_device_list) {
         const size_t visible_before = s_view == VIEW_DASHBOARD
                                           ? dashboard_visible_control_count()
                                           : 0;
@@ -2342,7 +2542,7 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
             }
             return;
         }
-        if (s_view == VIEW_SETTINGS || s_view == VIEW_DASHBOARD_ARRANGE)
+        if (s_view != VIEW_DASHBOARD)
             return;
         if (visible_before != dashboard_visible_control_count()) {
             create_dashboard_view();
@@ -2429,6 +2629,8 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event)
     if (event == NULL) return;
     const bool dashboard_was_online = s_dashboard_wifi_online;
     s_dashboard_wifi_online = event->state == PANEL_WIFI_ONLINE;
+    if (dashboard_was_online && !s_dashboard_wifi_online)
+        mark_sensor_history_gap(NULL);
     const bool portal_was_active = s_wifi_portal_active;
     s_wifi_portal_active = event->portal_active;
     if (event->portal_active) {
@@ -2450,6 +2652,12 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event)
                                            portal_was_active,
                                            s_wifi_portal_active)) {
         render_wifi_setup();
+    }
+    if (s_view == VIEW_UPDATES) {
+        if (dashboard_was_online != s_dashboard_wifi_online)
+            panel_updates_view_render(&s_updates_handles, &s_update_result,
+                                      s_dashboard_wifi_online);
+        return;
     }
     if (s_status_badge == NULL) return;
 

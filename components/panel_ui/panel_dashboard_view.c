@@ -19,8 +19,8 @@ enum {
     TILE_TEXT_X = 49,
     TILE_TRAILING_PAD = 8,
     TILE_ACTIVE_ICON_INK = 0x141A0D,
-    HEADER_HEALTH_X = 201,
-    HEADER_HEALTH_WIDTH = 80,
+    HEADER_FIRMWARE_X = 201,
+    HEADER_FIRMWARE_WIDTH = 80,
     HEADER_WIFI_X = 288,
     HEADER_WIFI_WIDTH = 44,
     HEADER_WIFI_HEIGHT = 32,
@@ -30,8 +30,8 @@ enum {
     HEADER_CLOCK_WIDTH = 74,
 };
 
-_Static_assert(HEADER_HEALTH_X + HEADER_HEALTH_WIDTH < HEADER_WIFI_X,
-               "dashboard health and Wi-Fi header zones must not overlap");
+_Static_assert(HEADER_FIRMWARE_X + HEADER_FIRMWARE_WIDTH < HEADER_WIFI_X,
+               "firmware and Wi-Fi header zones must not overlap");
 _Static_assert(HEADER_WIFI_X + HEADER_WIFI_WIDTH < HEADER_THEME_X,
                "dashboard Wi-Fi and theme header zones must not overlap");
 _Static_assert(HEADER_THEME_X + HEADER_THEME_WIDTH < HEADER_CLOCK_X,
@@ -441,9 +441,9 @@ void panel_dashboard_view_create(
     panel_color_scheme_t color_scheme,
     lv_event_cb_t settings_callback, lv_event_cb_t theme_callback,
     lv_event_cb_t tile_callback, lv_event_cb_t tile_long_press_callback,
-    lv_event_cb_t empty_add_board_callback,
+    lv_event_cb_t empty_add_board_callback, lv_event_cb_t updates_callback,
     panel_dashboard_tile_handles_t *handles, lv_obj_t **wifi_badge,
-    lv_obj_t **health_badge, lv_obj_t **theme_button,
+    lv_obj_t **health_badge, lv_obj_t **theme_button, lv_obj_t **firmware_label,
     panel_dashboard_environment_handles_t *environment_handles)
 {
     const dashboard_layout_t layout = dashboard_layout_for_count(9);
@@ -466,12 +466,27 @@ void panel_dashboard_view_create(
     if (wifi_badge)
         *wifi_badge = create_header_wifi(header, wifi_online);
 
-    *health_badge = panel_widget_label(header, "LIVE",
+    if (firmware_label) {
+        lv_obj_t *button = lv_obj_create(header);
+        lv_obj_set_pos(button, HEADER_FIRMWARE_X, -8);
+        lv_obj_set_size(button, HEADER_FIRMWARE_WIDTH, 34);
+        lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(button, 0, 0);
+        lv_obj_set_style_pad_all(button, 0, 0);
+        lv_obj_clear_flag(button, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(button, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(button, updates_callback, LV_EVENT_CLICKED, NULL);
+        *firmware_label = panel_widget_label(
+            button, "", panel_theme_font_caption(), PANEL_COLOR_MUTED);
+        lv_obj_center(*firmware_label);
+    }
+
+    *health_badge = panel_widget_label(screen, "LIVE",
                                        panel_theme_font_caption(),
                                        PANEL_COLOR_HEALTHY);
     panel_theme_style_badge(*health_badge, PANEL_COLOR_HEALTHY);
-    lv_obj_set_pos(*health_badge, HEADER_HEALTH_X, -4);
-    lv_obj_set_width(*health_badge, HEADER_HEALTH_WIDTH);
+    lv_obj_set_pos(*health_badge, 366, 56);
+    lv_obj_set_width(*health_badge, 100);
     lv_label_set_long_mode(*health_badge, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_pad_hor(*health_badge, 4, 0);
     lv_obj_set_style_text_align(*health_badge, LV_TEXT_ALIGN_CENTER, 0);

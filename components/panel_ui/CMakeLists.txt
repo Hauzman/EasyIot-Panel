@@ -3,7 +3,8 @@ idf_component_register(
          "panel_arrange_view.c"
          "panel_diagnostics_view.c"
          "panel_display_settings_view.c"
-         "panel_settings_view.c" "panel_dashboard_view.c"
+         "panel_settings_view.c" "panel_updates_view.c" "panel_dashboard_view.c"
+         "panel_sensor_graph_view.c"
          "panel_time_settings_view.c"
          "panel_wifi_setup_view.c"
          "panel_navigation_view.c"
@@ -19,4 +20,4 @@ idf_component_register(
          "onofre_logo_light.c"
     INCLUDE_DIRS "include"
     REQUIRES easyiot_discovery easyiot_session esp_app_format lvgl panel_environment
-             panel_display_power panel_storage panel_time panel_wifi)
+             panel_display_power panel_storage panel_time panel_updates panel_wifi)

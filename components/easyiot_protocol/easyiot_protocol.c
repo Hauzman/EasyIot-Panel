@@ -6,7 +6,7 @@
 #include <string.h>
 #include "cJSON.h"
 
-static easyiot_parse_result_t nesting_ok(const char *p, size_t length)
+easyiot_parse_result_t easyiot_json_check_nesting(const char *p, size_t length)
 {
     unsigned depth = 0; bool string = false, escaped = false;
     for (size_t i = 0; i < length; ++i) {
@@ -155,7 +155,7 @@ easyiot_parse_result_t easyiot_parse_config(const char *payload, size_t length,
     if (memchr(payload, '\0', length)) {
         return EASYIOT_PARSE_MALFORMED_JSON;
     }
-    easyiot_parse_result_t result = nesting_ok(payload, length);
+    easyiot_parse_result_t result = easyiot_json_check_nesting(payload, length);
     if (result != EASYIOT_PARSE_OK) return result;
     const char *end = NULL;
     cJSON *root = cJSON_ParseWithLengthOpts(payload, length, &end, 0);
