@@ -24,7 +24,7 @@ devices on the same Wi-Fi network.
 
 <details>
 
-<summary>Panel setup and everyday use</summary>
+<summary><h3>Panel setup and everyday use</h3></summary>
 
 Use this guide once EasyIot-Panel firmware is installed on your SenseCAP
 Indicator. Connect the panel and your EasyIot boards to the same local network.
@@ -33,7 +33,7 @@ For installation, see the [build and flash instructions](#build).
 Have your Wi-Fi password and each board’s web interface login handy. The
 screens below use sample networks and devices.
 
-### Connect the panel to Wi-Fi
+#### Connect the panel to Wi-Fi
 
 1. On **Network setup**, tap **Scan networks**.
 2. Select your network and tap **Use selected network**. For a hidden network,
@@ -54,7 +54,7 @@ Your phone may disconnect from the temporary network when the panel joins Wi-Fi.
 
 To switch networks later, open **Menu → Settings → Wi-Fi → Scan networks**.
 
-### Add a board and choose controls
+#### Add a board and choose controls
 
 1. From **Home**, open **Menu → Add board** and tap the board when it appears.
 
@@ -78,7 +78,7 @@ For a board you can reach in a browser but can’t discover, use **Add board →
 Manual**. Enter the board’s IPv4 address or hostname and HTTP port. The form
 defaults to port `80`. Tap **Continue**, then enter its web interface login.
 
-### Use and manage Home
+#### Use and manage Home
 
 - **Operate a device.** Tap its control once. The tile shows the last confirmed
   state until the board reports the result. Supported sensor tiles show readings.
@@ -92,7 +92,7 @@ defaults to port `80`. Tap **Continue**, then enter its web interface login.
   **Settings → Display power** to set the screen timeout, or **Settings → Time**
   to set the timezone.
 
-### If something goes wrong
+#### If something goes wrong
 
 | What you see | What to check |
 | --- | --- |
