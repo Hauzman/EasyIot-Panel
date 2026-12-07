@@ -8,6 +8,9 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Align the menu rows with the Onofre phone app and use the panel’s theme accent
+  for available firmware on Home and the update screen.
+
 - The startup bar shows “Waiting for Wi-Fi” until the panel opens Home or Wi-Fi setup.
 
 - The project’s USB Flash and Flash + Monitor buttons detect the installed

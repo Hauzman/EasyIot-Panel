@@ -89,7 +89,7 @@ void panel_updates_view_render(const panel_updates_view_handles_t *handles,
     };
     const bool newer = wifi_online && result->state == PANEL_UPDATE_NEWER;
     lv_obj_set_style_text_color(handles->status, panel_theme_color(
-        newer ? PANEL_COLOR_HEALTHY : PANEL_COLOR_MUTED), 0);
+        newer ? PANEL_COLOR_BRAND : PANEL_COLOR_MUTED), 0);
     if (downloading)
         lv_label_set_text_fmt(handles->status, "Downloading firmware  %u%%", result->percent);
     else if (newer)

@@ -1986,7 +1986,7 @@ static void render_dashboard_firmware(void)
              available && s_update_result.asset_url[0] ? " " LV_SYMBOL_DOWNLOAD : "");
     lv_label_set_text(s_firmware_label, text);
     lv_obj_set_style_text_color(s_firmware_label, panel_theme_color(
-        available ? COLOR_OK : COLOR_MUTED), 0);
+        available ? PANEL_COLOR_BRAND : COLOR_MUTED), 0);
 }
 
 void panel_ui_apply_update_result(const panel_update_result_t *result)

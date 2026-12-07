@@ -12,24 +12,44 @@ enum {
     BUTTON_HEIGHT = 58,
 };
 
+// Compact line icons share a 20-pixel canvas with the same stroke in both themes.
+static const lv_point_t home_icon[] = {
+    {1, 9}, {10, 1}, {19, 9}, {17, 9}, {17, 18}, {12, 18},
+    {12, 12}, {8, 12}, {8, 18}, {3, 18}, {3, 9}, {1, 9},
+};
+static const lv_point_t boards_icon[] = {
+    {4, 14}, {1, 14}, {1, 1}, {14, 1}, {14, 4},
+    {18, 4}, {18, 18}, {4, 18}, {4, 4}, {14, 4},
+};
+static const lv_point_t add_icon[] = {
+    {10, 2}, {10, 18}, {10, 10}, {2, 10}, {18, 10},
+};
+static const lv_point_t arrange_icon[] = {
+    {1, 7}, {5, 3}, {9, 7}, {5, 3}, {5, 17},
+    {5, 10}, {15, 10}, {15, 3}, {15, 17}, {11, 13}, {15, 17}, {19, 13},
+};
+static const lv_point_t settings_icon[] = {
+    {8, 1}, {12, 1}, {13, 4}, {16, 3}, {18, 6}, {16, 9},
+    {16, 11}, {18, 14}, {16, 17}, {13, 16}, {12, 19}, {8, 19},
+    {7, 16}, {4, 17}, {2, 14}, {4, 11}, {4, 9}, {2, 6},
+    {4, 3}, {7, 4}, {8, 1},
+};
+
+#define ICON_POINTS(points) points, (sizeof(points) / sizeof((points)[0]))
+
 static void navigation_button(lv_obj_t *drawer, lv_coord_t y,
-                              const char *text, const char *symbol,
+                              const char *text, const lv_point_t *points,
+                              uint16_t point_count,
                               bool active, lv_event_cb_t callback)
 {
     lv_obj_t *button = lv_btn_create(drawer);
     lv_obj_set_pos(button, DRAWER_MARGIN, y);
     lv_obj_set_size(button, BUTTON_WIDTH, BUTTON_HEIGHT);
     panel_theme_style_surface(button, false);
-    lv_obj_set_style_radius(button, active ? 16 : 0, 0);
-    lv_obj_set_style_border_side(button,
-                                 active ? LV_BORDER_SIDE_FULL
-                                        : LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_color(
-        button, panel_theme_color(active ? PANEL_COLOR_BRAND
-                                         : PANEL_COLOR_DIVIDER), 0);
-    lv_obj_set_style_bg_color(
-        button, panel_theme_color(active ? PANEL_COLOR_ON_SURFACE
-                                         : PANEL_COLOR_BACKGROUND), 0);
+    lv_obj_set_style_radius(button, 0, 0);
+    lv_obj_set_style_border_side(button, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_color(button, panel_theme_color(PANEL_COLOR_DIVIDER), 0);
+    lv_obj_set_style_bg_color(button, panel_theme_color(PANEL_COLOR_BACKGROUND), 0);
     lv_obj_set_style_bg_color(button,
                               panel_theme_color(PANEL_COLOR_SUNK),
                               LV_STATE_PRESSED);
@@ -43,17 +63,18 @@ static void navigation_button(lv_obj_t *drawer, lv_coord_t y,
         lv_obj_set_style_opa(button, LV_OPA_50, LV_STATE_DISABLED);
     }
 
-    panel_widget_icon_plate(button, symbol, PANEL_COLOR_BRAND, 8, 10, 38);
+    lv_obj_t *icon = lv_line_create(button);
+    lv_line_set_points(icon, points, point_count);
+    lv_obj_set_size(icon, 21, 21);
+    lv_obj_align(icon, LV_ALIGN_LEFT_MID, 8, 0);
+    lv_obj_set_style_line_color(icon, panel_theme_color(PANEL_COLOR_BRAND), 0);
+    lv_obj_set_style_line_width(icon, 2, 0);
+    lv_obj_set_style_line_rounded(icon, true, 0);
+    lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t *value = panel_widget_label(
         button, text, panel_theme_font_body(),
         active ? PANEL_COLOR_BRAND : PANEL_COLOR_TEXT);
-    lv_obj_align(value, LV_ALIGN_LEFT_MID, 56, 0);
-
-    lv_obj_t *chevron = panel_widget_label(
-        button, LV_SYMBOL_RIGHT, panel_theme_font_label(),
-        active ? PANEL_COLOR_BRAND : PANEL_COLOR_MUTED);
-    lv_obj_align(chevron, LV_ALIGN_RIGHT_MID, -12, 0);
-
+    lv_obj_align(value, LV_ALIGN_LEFT_MID, 42, 0);
 }
 
 lv_obj_t *panel_navigation_view_create(
@@ -117,15 +138,15 @@ lv_obj_t *panel_navigation_view_create(
     lv_obj_clear_flag(divider,
                       LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
 
-    navigation_button(drawer, 80, "Home", LV_SYMBOL_HOME, true,
+    navigation_button(drawer, 68, "Home", ICON_POINTS(home_icon), true,
                       callbacks->dashboard);
-    navigation_button(drawer, 144, "My boards", LV_SYMBOL_DIRECTORY,
+    navigation_button(drawer, 126, "My boards", ICON_POINTS(boards_icon),
                       false, callbacks->my_boards);
-    navigation_button(drawer, 208, "Add board", LV_SYMBOL_PLUS, false,
+    navigation_button(drawer, 184, "Add board", ICON_POINTS(add_icon), false,
                       callbacks->add_board);
-    navigation_button(drawer, 272, "Arrange controls", LV_SYMBOL_LIST, false,
+    navigation_button(drawer, 242, "Arrange controls", ICON_POINTS(arrange_icon), false,
                       callbacks->arrange_controls);
-    navigation_button(drawer, 336, "Settings", LV_SYMBOL_SETTINGS, false,
+    navigation_button(drawer, 300, "Settings", ICON_POINTS(settings_icon), false,
                       callbacks->settings);
 
     lv_obj_move_foreground(overlay);
