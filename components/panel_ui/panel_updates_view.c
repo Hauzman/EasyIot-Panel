@@ -3,35 +3,7 @@
 #include "panel_theme.h"
 #include "panel_ui_widgets.h"
 
-enum { PAGE_MARGIN = 16, PAGE_WIDTH = 448, ACTIVITY_SPAN = 38 };
-
-static void move_activity(void *bar, int32_t start)
-{
-    lv_bar_set_start_value(bar, start, LV_ANIM_OFF);
-    lv_bar_set_value(bar, start + ACTIVITY_SPAN, LV_ANIM_OFF);
-}
-
-static void show_activity(lv_obj_t *bar, bool visible)
-{
-    const bool hidden = lv_obj_has_flag(bar, LV_OBJ_FLAG_HIDDEN);
-    if (visible != hidden) return;
-    if (!visible) {
-        lv_anim_del(bar, move_activity);
-        lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);
-        return;
-    }
-
-    lv_obj_clear_flag(bar, LV_OBJ_FLAG_HIDDEN);
-    lv_anim_t sweep;
-    lv_anim_init(&sweep);
-    lv_anim_set_var(&sweep, bar);
-    lv_anim_set_exec_cb(&sweep, move_activity);
-    lv_anim_set_values(&sweep, 0, 100 - ACTIVITY_SPAN);
-    lv_anim_set_time(&sweep, 1150);
-    lv_anim_set_path_cb(&sweep, lv_anim_path_ease_in_out);
-    lv_anim_set_repeat_count(&sweep, LV_ANIM_REPEAT_INFINITE);
-    lv_anim_start(&sweep);
-}
+enum { PAGE_MARGIN = 16, PAGE_WIDTH = 448 };
 
 void panel_updates_view_create(const char *installed, lv_event_cb_t back,
                                lv_event_cb_t install,
@@ -67,7 +39,6 @@ void panel_updates_view_create(const char *installed, lv_event_cb_t back,
     handles->activity = lv_bar_create(screen);
     lv_obj_set_pos(handles->activity, PAGE_MARGIN, 209);
     lv_obj_set_size(handles->activity, PAGE_WIDTH, 5);
-    lv_bar_set_mode(handles->activity, LV_BAR_MODE_RANGE);
     lv_obj_set_style_bg_color(handles->activity,
                               panel_theme_color(PANEL_COLOR_SURFACE_RAISED), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(handles->activity, LV_OPA_COVER, LV_PART_MAIN);
@@ -88,17 +59,14 @@ void panel_updates_view_render(const panel_updates_view_handles_t *handles,
                                const panel_update_result_t *result,
                                bool wifi_online)
 {
-    const bool checking = result->state == PANEL_UPDATE_CHECKING;
     bool downloading = result->state == PANEL_UPDATE_DOWNLOADING;
     bool installing = downloading || result->state == PANEL_UPDATE_VERIFYING ||
                       result->state == PANEL_UPDATE_RESTARTING;
     if (installing) {
-        lv_anim_del(handles->activity, move_activity);
         lv_obj_clear_flag(handles->activity, LV_OBJ_FLAG_HIDDEN);
-        lv_bar_set_start_value(handles->activity, 0, LV_ANIM_OFF);
         lv_bar_set_value(handles->activity, result->percent, LV_ANIM_OFF);
     } else {
-        show_activity(handles->activity, checking && wifi_online);
+        lv_obj_add_flag(handles->activity, LV_OBJ_FLAG_HIDDEN);
     }
     bool offer = result->state == PANEL_UPDATE_NEWER ||
                  result->state == PANEL_UPDATE_INSTALL_FAILED;

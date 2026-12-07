@@ -7,6 +7,7 @@
 #include "bsp_btn.h"
 #include "bsp_lcd.h"
 #include "esp_check.h"
+#include "esp_lcd_panel_rgb.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -17,6 +18,32 @@
 #include "sdkconfig.h"
 
 static const char *TAG = "panel_platform";
+static esp_lcd_panel_handle_t s_rgb_panel;
+static uint32_t s_normal_pixel_clock_hz;
+
+esp_err_t __real_esp_lcd_new_rgb_panel(const esp_lcd_rgb_panel_config_t *config,
+                                       esp_lcd_panel_handle_t *panel);
+
+esp_err_t __wrap_esp_lcd_new_rgb_panel(const esp_lcd_rgb_panel_config_t *config,
+                                       esp_lcd_panel_handle_t *panel)
+{
+    const esp_err_t result = __real_esp_lcd_new_rgb_panel(config, panel);
+    if (result == ESP_OK) {
+        s_rgb_panel = *panel;
+        s_normal_pixel_clock_hz = config->timings.pclk_hz;
+    }
+    return result;
+}
+
+esp_err_t panel_platform_set_update_display_mode(bool installing)
+{
+    if (!s_rgb_panel) return ESP_ERR_INVALID_STATE;
+    // Both RGB frame buffers live in PSRAM, which shares the bus with flash.
+    // The driver applies the new clock at vertical blank, between frames.
+    return esp_lcd_rgb_panel_set_pclk(s_rgb_panel, installing
+        ? s_normal_pixel_clock_hz / 2 : s_normal_pixel_clock_hz);
+}
+
 static SemaphoreHandle_t s_lvgl_mutex;
 static TaskHandle_t s_lvgl_task;
 static esp_timer_handle_t s_tick_timer;

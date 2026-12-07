@@ -708,10 +708,12 @@
      to slot 0. The healthy `0.3.3+51` app confirmed from slot 1 and booted from
      the same slot again after a restart. Checksums verified that USB staging
      preserved the settings partitions and the first app.
-   - Hardware-test the implemented download arrow, confirmation and thin green
-     progress line. Show download progress from received bytes and the signed
-     image size, then show verification and restart. Report success only after
-     the new firmware confirms its first boot.
+   - D1S showed the green firmware indicator and byte-based progress bar.
+     The user confirmed the OTA installed 0.3.4. The LCD briefly displayed
+     shifted and doubled text during download. Retest a subsequent installation
+     started from firmware with the slower OTA pixel clock. Check that the
+     screen stays aligned and that the dashboard returns with its saved boards.
+     Review the update colors against the app in the next UI batch.
    - Verify settings survive a signed OTA download and installation. Test an
      interrupted download, a bad signature, and both current and newly approved
      releases. The USB slot tests validate boot confirmation and rollback.

@@ -129,7 +129,12 @@ void install_task(void *arg)
     auto *release = static_cast<panel_update_result_t *>(arg);
     release->state = PANEL_UPDATE_DOWNLOADING;
     release->percent = 0;
+    const esp_err_t display_mode = panel_platform_set_update_display_mode(true);
+    if (display_mode != ESP_OK)
+        ESP_LOGW(kTag, "Could not lower LCD pixel clock for OTA");
     bool ok = panel_update_install(release, report_install);
+    if (display_mode == ESP_OK && panel_platform_set_update_display_mode(false) != ESP_OK)
+        ESP_LOGW(kTag, "Could not restore LCD pixel clock after OTA");
     release->state = ok ? PANEL_UPDATE_RESTARTING : PANEL_UPDATE_INSTALL_FAILED;
     report_install(release);
     free(release);

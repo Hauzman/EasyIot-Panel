@@ -99,6 +99,7 @@ static bool install_stream(esp_http_client_handle_t client, panel_update_result_
     mbedtls_sha256_context sha;
     mbedtls_sha256_init(&sha);
     bool ok = mbedtls_sha256_starts(&sha, 0) == 0;
+    int64_t next_progress_us = 0;
     for (uint32_t written = 0; ok && written < size;) {
         size_t n = size - written < BLOCK_SIZE ? size - written : BLOCK_SIZE;
         ok = read_bytes(client, block, n, deadline) &&
@@ -107,8 +108,12 @@ static bool install_stream(esp_http_client_handle_t client, panel_update_result_
         if (!ok) break;
         written += n;
         unsigned percent = written * 100U / size;
-        if (percent != release->percent) {
+        // LVGL redraws an entire frame on this panel. Coalesce intermediate
+        // percentages while always delivering the final byte count.
+        const int64_t now = esp_timer_get_time();
+        if (percent != release->percent && (now >= next_progress_us || written == size)) {
             release->percent = percent;
+            next_progress_us = now + 250000;
             report(release);
         }
     }
