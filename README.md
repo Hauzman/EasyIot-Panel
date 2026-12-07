@@ -57,8 +57,9 @@ To switch networks later, open **Menu → Settings → Wi-Fi → Scan networks**
 #### Add a board and choose controls
 
 1. From **Home**, open **Menu → Add board** and tap the board when it appears.
+   A lime arrow on its icon means a board firmware update is available.
 
-   <img src="docs/screenshots/add-board.png" width="320" alt="Add Board tab listing a discovered EasyIot board">
+   <img src="docs/screenshots/add-board.png" width="320" alt="Discovered board with a lime firmware update arrow beside its name">
 
 2. Enter the username and password you use to open that board’s web interface
    in a browser. Tap **Connect**.
@@ -133,7 +134,10 @@ Rows in **My boards** show connection issues beside the board name. Tap a row
 to open its details. **Add board** shows scan progress,
 failure, or the new boards found on the current Wi-Fi network. Live state
 continues to update while either list is open.
-While **My boards** is open, a lime up-arrow on a board icon means a newer
+In **Add board**, the lime up-arrow can appear before you save a board. Some boards
+advertise only their chip family. For those, the arrow appears once every supported
+firmware variant for that family has a newer release. Tap the row to continue setup.
+In **My boards**, a lime up-arrow on a board icon means a newer
 release is available for that board’s verified firmware variant. Tap the row
 to see both versions. Opening the row only displays information. The check
 needs internet access and a synchronized panel clock.

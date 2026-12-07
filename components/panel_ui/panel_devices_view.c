@@ -14,7 +14,7 @@ enum {
     PAGE_WIDTH = 448,
     ROW_WIDTH = PAGE_WIDTH,
     ROW_HEIGHT = 58,
-    ROW_TEXT_X = 45,
+    ROW_TEXT_X = 50,
     ROW_TEXT_GAP = 10,
     ROW_RIGHT_INSET = 10,
     ROW_ARROW_WIDTH = 24,
@@ -173,15 +173,19 @@ static void set_metadata(lv_obj_t *label, const easyiot_discovered_device_t *dev
     if (strcmp(lv_label_get_text(label), endpoint) != 0) lv_label_set_text(label, endpoint);
 }
 
+void panel_board_row_show_update(const panel_board_row_firmware_t *widgets, bool show)
+{
+    if (show == !lv_obj_has_flag(widgets->update_icon, LV_OBJ_FLAG_HIDDEN)) return;
+    lv_obj_add_flag(show ? widgets->plain_icon : widgets->update_icon, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(show ? widgets->update_icon : widgets->plain_icon, LV_OBJ_FLAG_HIDDEN);
+}
+
 void panel_board_row_update_firmware(const panel_board_row_firmware_t *widgets,
     const easyiot_discovered_device_t *device, bool discovered, const panel_board_offer_t *offer)
 {
     set_metadata(widgets->metadata, device, discovered || offer->installed[0],
                  offer->installed[0] ? offer->installed : device->firmware);
-    const bool show = offer->available[0] != 0;
-    if (show == !lv_obj_has_flag(widgets->update_icon, LV_OBJ_FLAG_HIDDEN)) return;
-    lv_obj_add_flag(show ? widgets->plain_icon : widgets->update_icon, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_clear_flag(show ? widgets->update_icon : widgets->plain_icon, LV_OBJ_FLAG_HIDDEN);
+    panel_board_row_show_update(widgets, offer->available[0] != 0);
 }
 
 void panel_board_detail_update_firmware(lv_obj_t *label, const char *fallback, bool discovered,
@@ -242,10 +246,8 @@ void panel_devices_view_render(
         lv_obj_t *mark = panel_widget_board_icon(row);
         lv_obj_t *name = panel_widget_label(
             row, device->instance, panel_theme_font_body(), PANEL_COLOR_TEXT);
-        const lv_coord_t text_x = saved_view ? ROW_TEXT_X + 5 : ROW_TEXT_X;
-        const lv_coord_t text_width = ROW_TEXT_WIDTH - (text_x - ROW_TEXT_X);
-        lv_obj_set_pos(name, text_x, 6);
-        lv_coord_t name_width = text_width;
+        lv_obj_set_pos(name, ROW_TEXT_X, 6);
+        lv_coord_t name_width = ROW_TEXT_WIDTH;
         const char *issue = NULL;
         panel_color_t issue_color = PANEL_COLOR_MUTED;
         if (item->session_known && item->session_status.role != PANEL_STATUS_HEALTHY) {
@@ -260,7 +262,7 @@ void panel_devices_view_render(
             const lv_coord_t width = lv_txt_get_width(issue, strlen(issue), panel_theme_font_caption(),
                                                       0, LV_TEXT_FLAG_NONE);
             name_width -= width + ROW_TEXT_GAP;
-            lv_obj_set_pos(label, text_x + name_width + ROW_TEXT_GAP, 9);
+            lv_obj_set_pos(label, ROW_TEXT_X + name_width + ROW_TEXT_GAP, 9);
         }
         lv_obj_set_size(name, name_width, 22);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
@@ -273,8 +275,8 @@ void panel_devices_view_render(
             item->firmware_widgets->update_icon = board_update_icon(row);
             item->firmware_widgets->metadata = metadata;
         }
-        lv_obj_set_pos(metadata, text_x, 31);
-        lv_obj_set_size(metadata, text_width, 18);
+        lv_obj_set_pos(metadata, ROW_TEXT_X, 31);
+        lv_obj_set_size(metadata, ROW_TEXT_WIDTH, 18);
         lv_label_set_long_mode(metadata, LV_LABEL_LONG_DOT);
         if (row_callback) {
             lv_obj_t *arrow = panel_widget_label(

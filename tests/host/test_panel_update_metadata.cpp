@@ -1,4 +1,4 @@
-#include "panel_updates.h"
+#include "panel_board_catalog.hpp"
 
 #include <cassert>
 #include <string>
@@ -37,6 +37,28 @@ int main()
     assert(!panel_board_release_newer("9.249", "9.249.0"));
     assert(!panel_board_release_newer("9.249", "10.1"));
     assert(!panel_board_release_newer("9.249", "unknown"));
+    // Before saving, an ESP8266 scan may be either a normal or a HAN build.
+    static const char *releases[panel_board_catalog::count] = {};
+    auto lookup = [](size_t index) { return releases[index]; };
+    auto discovery = [&](const char *mcu) {
+        return panel_board_catalog::discovery_offer("9.248", mcu, lookup);
+    };
+    releases[panel_board_catalog::find("ESP8266")] = "9.249";
+    const auto han = panel_board_catalog::find("ESP8266-HAN");
+    assert(!discovery("ESP8266"));
+    releases[han] = "9.248";
+    assert(!discovery("ESP8266"));
+    releases[han] = "9.250";
+    assert(discovery("ESP8266") && discovery("ESP8266-HAN"));
+    assert(!discovery("ESP") && !discovery("") && !discovery(nullptr));
+    assert(!discovery("ESP32"));
+    assert(!panel_board_catalog::discovery_offer("unknown", "ESP8266", lookup));
+    for (auto &entry : releases) entry = "9.249";
+    assert(discovery("ESP32"));
+    releases[panel_board_catalog::find("ESP32-C6-DEYE-8M")] = nullptr;
+    assert(!discovery("ESP32") && !discovery("ESP32-C6"));
+    assert(discovery("ESP32-C3"));
+
     const std::string invalid_releases[] = {
         "", " ", "9", "9.", "9.249-beta", "9.249.0.0.1", "9.249 text", "<html>",
         "4294967296.1", std::string("9.249\0bad", 9), std::string(100, '9')

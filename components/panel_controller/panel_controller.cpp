@@ -27,7 +27,7 @@
 #include "panel_debug_trace.h"
 #include "panel_ota_boot.h"
 #include "panel_clock.h"
-#include "panel_updates.h"
+#include "panel_board_catalog.hpp"
 
 namespace {
 constexpr char kTag[] = "easyiot_panel";
@@ -96,15 +96,10 @@ bool display_timeout_requested(panel_display_timeout_t timeout, void *)
 // Cache public version numbers by release channel only. Access to mutable
 // fields is serialized by the LVGL lock, including the worker's completion.
 struct board_release_channel_t {
-    const char *variant;
     int64_t next_check_us = 0;
     char latest[PANEL_UPDATE_VERSION_SIZE]{};
 };
-static board_release_channel_t board_channels[] = {
-    {"ESP8266"}, {"ESP8266-HAN"}, {"ESP32"}, {"ESP32-4M"}, {"ESP32-C3"},
-    {"ESP32-C3-HAN"}, {"ESP32-C6"}, {"ESP32-C6-GENERIC"}, {"ESP32-C6-NANO"},
-    {"ESP32-C6-DEYE"}, {"ESP32-C6-DEYE-8M"}, {"ESP32-C6-DEYE-BENCH"},
-};
+static board_release_channel_t board_channels[panel_board_catalog::count];
 static bool board_release_busy;
 // One TLS exchange at a time on the panel's shared internal heap.
 static SemaphoreHandle_t s_release_transport;
@@ -117,7 +112,7 @@ void board_release_task(void *arg)
     bool success = false;
     if (panel_clock_format(std::time(nullptr), clock) &&
         xSemaphoreTake(s_release_transport, 0) == pdTRUE) {
-        success = panel_board_release_check(channel->variant, latest);
+        success = panel_board_release_check(panel_board_catalog::variants[channel - board_channels], latest);
         xSemaphoreGive(s_release_transport);
     }
     panel_platform_lock();
@@ -127,6 +122,24 @@ void board_release_task(void *arg)
     board_release_busy = false;
     panel_platform_unlock();
     vTaskDelete(nullptr);
+}
+
+const char *latest_board_release(size_t index)
+{
+    auto &channel = board_channels[index];
+    const int64_t now = esp_timer_get_time();
+    if (now < channel.next_check_us) return channel.latest;
+    if (!board_release_busy) {
+        board_release_busy = xTaskCreate(board_release_task, "board_release",
+            8192, &channel, 3, nullptr) == pdPASS;
+        if (!board_release_busy) channel.next_check_us = now + 60000000;
+    }
+    return nullptr;
+}
+
+bool discovered_board_update_available(const char *installed, const char *mcu)
+{
+    return panel_board_catalog::discovery_offer(installed, mcu, latest_board_release);
 }
 
 void board_release_requested(const char *id, const char *advertised,
@@ -139,19 +152,11 @@ void board_release_requested(const char *id, const char *advertised,
     if (advertised && advertised[0] && std::strcmp(advertised, fw.installed) != 0)
         return;
     strlcpy(offer->installed, fw.installed, sizeof(offer->installed));
-    for (auto &channel : board_channels) {
-        if (std::strcmp(channel.variant, fw.variant) != 0) continue;
-        const int64_t now = esp_timer_get_time();
-        if (now < channel.next_check_us) {
-            if (panel_board_release_newer(channel.latest, fw.installed))
-                strlcpy(offer->available, channel.latest, sizeof(offer->available));
-        } else if (!board_release_busy) {
-            board_release_busy = xTaskCreate(board_release_task, "board_release",
-                8192, &channel, 3, nullptr) == pdPASS;
-            if (!board_release_busy) channel.next_check_us = now + 60000000;
-        }
-        break;
-    }
+    const size_t index = panel_board_catalog::find(fw.variant);
+    if (index == panel_board_catalog::count) return;
+    const char *latest = latest_board_release(index);
+    if (panel_board_release_newer(latest, fw.installed))
+        strlcpy(offer->available, latest, sizeof(offer->available));
 }
 
 void release_check_task(void *)
@@ -1497,6 +1502,7 @@ extern "C" void panel_controller_start(void)
         .dashboard_order_saved = dashboard_order_saved,
         .diagnostics_requested = diagnostics_requested,
         .board_release_requested = board_release_requested,
+        .discovered_board_update_available = discovered_board_update_available,
         .release_check_requested = release_check_requested,
         .install_release = install_release,
         .color_scheme_requested = color_scheme_requested,

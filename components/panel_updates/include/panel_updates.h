@@ -43,6 +43,7 @@ typedef struct {
 
 bool panel_board_release_parse(const char *body, size_t length,
                                char latest[PANEL_UPDATE_VERSION_SIZE]);
+bool panel_board_version_valid(const char *version);
 bool panel_board_release_newer(const char *candidate, const char *installed);
 bool panel_update_is_newer(const char *candidate, const char *installed);
 panel_update_result_t panel_update_parse_release(

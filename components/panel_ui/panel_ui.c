@@ -828,12 +828,13 @@ static void device_remove_saved_event(lv_event_t *event)
 }
 
 static panel_board_offer_t board_offer(const easyiot_discovered_device_t *device,
-                                        bool discovered)
+                                      bool discovered)
 {
     panel_board_offer_t offer = {0};
+    if (!s_dashboard_wifi_online) return offer;
     panel_session_status_t status = {0};
     const bool known = dashboard_device_session_status(device->hardware_id, &status);
-    if (s_dashboard_wifi_online && s_actions.board_release_requested &&
+    if (s_actions.board_release_requested &&
         (known ? status.role == PANEL_STATUS_HEALTHY : discovered))
         s_actions.board_release_requested(device->hardware_id, discovered ? device->firmware : NULL,
                                           &offer);
@@ -850,10 +851,18 @@ static void refresh_board_offers(lv_timer_t *timer)
         return;
     }
     for (size_t i = 0; i < s_device_count; ++i) {
-        if (!s_board_row_firmware[i].update_icon) continue;
-        const panel_board_offer_t offer = board_offer(&s_devices[i], s_device_discovered[i]);
-        panel_board_row_update_firmware(&s_board_row_firmware[i], &s_devices[i],
-                                        s_device_discovered[i], &offer);
+        const panel_board_row_firmware_t *row = &s_board_row_firmware[i];
+        if (!row->update_icon) continue;
+        const easyiot_discovered_device_t *device = &s_devices[i];
+        if (s_devices_tab == PANEL_DEVICES_TAB_DISCOVER) {
+            const bool available = s_dashboard_wifi_online && s_device_discovered[i] &&
+                device->firmware[0] && device->mcu[0] && s_actions.discovered_board_update_available &&
+                s_actions.discovered_board_update_available(device->firmware, device->mcu);
+            panel_board_row_show_update(row, available);
+        } else {
+            const panel_board_offer_t offer = board_offer(device, s_device_discovered[i]);
+            panel_board_row_update_firmware(row, device, s_device_discovered[i], &offer);
+        }
     }
 }
 
@@ -1238,7 +1247,7 @@ static void render_device_rows(void)
         if (!visible) continue;
         panel_devices_view_item_t *item = &items[item_count++];
         item->device = device;
-        if (!discover_view) item->firmware_widgets = &s_board_row_firmware[index];
+        item->firmware_widgets = &s_board_row_firmware[index];
         item->source_index = index;
         item->discovered = s_device_discovered[index];
         item->session_known = session_known;
@@ -1265,7 +1274,7 @@ static void render_device_rows(void)
     };
     panel_devices_view_render(&handles, items, item_count, empty_text,
                               device_row_event);
-    if (!discover_view) refresh_board_offers(NULL);
+    refresh_board_offers(NULL);
     char detail[80];
     panel_color_t color = PANEL_COLOR_MUTED;
     if (discover_view && s_discovery_state == EASYIOT_DISCOVERY_SCANNING) {
@@ -1524,8 +1533,7 @@ void panel_ui_create_device_discovery(const panel_ui_actions_t *actions)
     s_device_list = handles.list;
     merge_saved_devices();
     render_device_rows();
-    if (s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD)
-        s_board_release_timer = lv_timer_create(refresh_board_offers, 3000, NULL);
+    s_board_release_timer = lv_timer_create(refresh_board_offers, 3000, NULL);
 }
 
 static void create_manual_endpoint(void)

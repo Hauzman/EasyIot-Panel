@@ -52,6 +52,7 @@ void panel_devices_view_render(
     const char *empty_text,
     lv_event_cb_t row_callback);
 
+void panel_board_row_show_update(const panel_board_row_firmware_t *widgets, bool show);
 void panel_board_row_update_firmware(const panel_board_row_firmware_t *widgets,
     const easyiot_discovered_device_t *device, bool discovered, const panel_board_offer_t *offer);
 void panel_board_detail_update_firmware(lv_obj_t *label, const char *fallback, bool discovered,

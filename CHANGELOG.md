@@ -8,6 +8,8 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Add board shows the same lime update icon before saving when discovery and
+  the release service confirm an update for every matching firmware variant.
 - My boards checks the release service for each connected board’s verified
   firmware variant. A lime arrow marks a newer release, and Board info shows
   both the installed and available versions.

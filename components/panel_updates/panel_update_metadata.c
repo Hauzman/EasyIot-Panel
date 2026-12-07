@@ -71,6 +71,12 @@ static bool read_board_version(const char *text, version_t *version)
     return false;
 }
 
+bool panel_board_version_valid(const char *version)
+{
+    version_t parsed = {0};
+    return read_board_version(version, &parsed);
+}
+
 bool panel_board_release_newer(const char *candidate, const char *installed)
 {
     version_t a = {0}, b = {0};
@@ -89,8 +95,7 @@ bool panel_board_release_parse(const char *body, size_t length,
     char value[PANEL_UPDATE_VERSION_SIZE];
     memcpy(value, body, length);
     value[length] = 0;
-    version_t parsed = {0};
-    if (!read_board_version(value, &parsed)) return false;
+    if (!panel_board_version_valid(value)) return false;
     memcpy(latest, value, length + 1);
     return true;
 }

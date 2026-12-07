@@ -1,6 +1,7 @@
 #include "easyiot_discovery.h"
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include "esp_check.h"
 #include "esp_log.h"
 #include "freertos/queue.h"
@@ -27,16 +28,19 @@ static void copy_txt(const mdns_result_t *result, const char *key,
 {
     if (!out || !capacity) return;
     out[0] = '\0';
+    const char *value = NULL;
+    size_t length = 0;
+    // The pinned mDNS parser supplies byte lengths. Never turn a truncated
+    // version, variant, or hardware ID into a different valid string.
+    if (!result->txt_value_len) return;
     for (size_t i = 0; i < result->txt_count; ++i) {
-        if (result->txt[i].key && !strcmp(result->txt[i].key, key)) {
-            const char *value = result->txt[i].value;
-            copy_text(out, capacity, value,
-                      !value ? 0 : result->txt_value_len
-                                       ? result->txt_value_len[i]
-                                       : strlen(value));
-            return;
-        }
+        if (!result->txt[i].key || strcasecmp(result->txt[i].key, key)) continue;
+        if (value) return; // Ambiguous duplicate TXT key.
+        value = result->txt[i].value;
+        length = result->txt_value_len[i];
+        if (!value || !length || length >= capacity || memchr(value, '\0', length)) return;
     }
+    if (value) copy_text(out, capacity, value, length);
 }
 
 static void publish(easyiot_discovery_event_t *event)
