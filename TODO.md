@@ -678,7 +678,8 @@
      when newer. A newer prerelease is called a test version. The FW. label
      indicates a newer published build in green after a successful check.
      Check after Wi-Fi connects, then daily, with retries after failures.
-     Verify the live check, touch targets, and offline behavior on D1S.
+     The D1S live check and touch-to-install flow passed. Verify the offline
+     behavior on hardware.
    - Verify the two-slot flash layout and rollback on one USB-connected panel.
      The candidate uses two 3,904 KiB app slots at `0x10000` and `0x420000`,
      with 8 KiB of OTA metadata at `0x7f0000`, outside the legacy partitions.
@@ -710,13 +711,18 @@
      preserved the settings partitions and the first app.
    - D1S showed the green firmware indicator and byte-based progress bar.
      The user confirmed the OTA installed 0.3.4. The LCD briefly displayed
-     shifted and doubled text during download. Retest a subsequent installation
-     started from firmware with the slower OTA pixel clock. Check that the
-     screen stays aligned and that the dashboard returns with its saved boards.
+     shifted and doubled text during download. On the D1S retest from
+     0.3.4+55 to 0.3.5+56, the screen stayed steady through the check and
+     download. The user confirmed the installed version and saved boards on Home.
      Review the update colors against the app in the next UI batch.
-   - Verify settings survive a signed OTA download and installation. Test an
-     interrupted download, a bad signature, and both current and newly approved
-     releases. The USB slot tests validate boot confirmation and rollback.
+   - On the Mac, the firmware installer rejected an invalid signature before
+     opening the inactive slot. Early EOF and a read error halfway through
+     the signed 0.3.5+56 package both aborted the simulated write and kept
+     the previous boot selection. A damaged payload also failed verification.
+     Retrying the intact package selected the byte-identical release image.
+     On D1S, still verify that a dropped download leaves the running firmware
+     and saved boards intact after restart, then retry the valid release.
+     Physical rejection of an invalid signature is also pending.
 9. [ ] Add CI for host tests and clean ESP-IDF 5.1.x ESP32-S3 builds.
 10. [x] Add an automated milestone-version consistency check for CMake, TODO, and
    the latest released changelog heading. A complete release checklist remains

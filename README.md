@@ -139,6 +139,13 @@ restart, tap **FW.** again to check the installed build. A panel with the
 original factory partition layout needs a USB migration before it can install
 over Wi-Fi. The signed `.ota` file is for the panel updater only.
 
+**If a panel update fails:** An interrupted download leaves the installed
+firmware selected. Once Wi-Fi is back, open **FW.** and tap **Update** to retry.
+If the new firmware restarts before it passes its first-boot checks, the
+bootloader selects the previous working slot when available. Open **FW.** to
+check the version that actually started, then check your saved boards on Home.
+Once a build passes those checks, later restarts keep that build.
+
 Settings provides persisted Dark and Light appearance modes. The verified dark
 palette remains the default, and a theme is applied only after its local NVS save
 succeeds.
