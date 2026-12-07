@@ -1,8 +1,18 @@
 # EasyIot-Panel
 
-Local-only touchscreen control panel for EasyIot devices on the same Wi-Fi
-network. The shared ESP32-S3 image targets Seeed Studio SenseCAP Indicator D1S,
-D1L, and D1Pro. Each panel keeps its own settings.
+Control EasyIot lights, switches, and other supported devices from a local
+touchscreen. EasyIot-Panel runs on the Seeed Studio SenseCAP Indicator D1S, D1L,
+and D1Pro with the GX display. Each panel keeps its own settings and controls
+devices on the same Wi-Fi network.
+
+| Home | My boards |
+|:---:|:---:|
+| <img src="docs/screenshots/home.png" width="300" alt="Home with nine controls and four local sensor readings"> | <img src="docs/screenshots/my-boards.png" width="300" alt="My boards with two live controllers and their firmware versions"> |
+
+*Previews rendered from the panel UI with sample devices and sensor readings.*
+
+[Firmware releases](https://github.com/Hauzman/EasyIot-Panel/releases) ·
+[Build and flash](#build) · [Hardware validation](#hardware-validation)
 
 ## Current scope
 
@@ -71,10 +81,9 @@ working touchscreen is available.
   setup and reconnect after reboot. See [TODO](TODO.md) for the remaining portal
   checks.
 
-The ESP32 reads local sensors through Seeed's UART2/COBS interface. Earlier
-D1Pro testing verified temperature, humidity, CO₂, and TVOC. A D1L with an
-attached sensor reported temperature and humidity. The D1S sensor readings
-still need verification in EasyIot-Panel. The normal flash workflow targets
+The ESP32 reads local sensors through Seeed's UART2/COBS interface. D1Pro and
+D1S testing showed temperature, humidity, CO₂, and TVOC. A D1L with an attached
+sensor reported temperature and humidity. The normal flash workflow targets
 the ESP32-S3 only.
 
 ## Visual language
