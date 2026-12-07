@@ -79,13 +79,15 @@ the ESP32-S3 only.
 
 ## Visual language
 
-The UI adapts the existing EasyIot WebUI visual system to LVGL and 480×480 touch interaction. Verified dark-theme tokens are background `#080b0f`, panel `#0f151c`, raised panel `#151d26`, divider `#1e2833`, primary text `#dfe7ee`, muted text `#7c8b9a`, brand/on `#97d700`, healthy `#43c78a`, warning `#f5a623`, error `#e5484d`, and informational blue `#5b9bd5`. A centralized persisted light palette preserves those same semantic roles. State meaning remains consistent and colour is never the only status indicator.
+The 480×480 LVGL interface takes its visual cues from the Onofre phone app.
+Dark mode uses a pure black background, rounded charcoal cards, and a lime accent. **Home**
+fits nine fixed control positions above the local environment strip. Control
+cards show the confirmed **On** or **Off** state, and the board screen has
+**My boards** and **Add board** tabs. The persisted light theme uses the same
+layout and status meanings.
 
-The WebUI uses the host operating system's monospace stack and contains no font
-file that can be embedded. The current firmware uses LVGL's built-in Montserrat
-bitmap fonts for a legal, legible baseline and centralizes every typography role
-so a licensed embedded monospace can replace them later. Proprietary SF Mono or
-Menlo files will not be copied. The HTML layout is not scraped.
+The panel uses LVGL’s built-in Montserrat fonts and draws its controls and
+icons locally.
 
 ## Requirements
 

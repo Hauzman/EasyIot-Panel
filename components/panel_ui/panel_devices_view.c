@@ -42,10 +42,30 @@ static lv_obj_t *button(lv_obj_t *screen, lv_coord_t x, lv_coord_t y,
     return value;
 }
 
+static void board_tab(lv_obj_t *screen, lv_coord_t x, const char *text,
+                      bool selected, lv_event_cb_t callback)
+{
+    lv_obj_t *tab = lv_btn_create(screen);
+    lv_obj_set_pos(tab, x, 57);
+    lv_obj_set_size(tab, (PAGE_WIDTH - 8) / 2, 44);
+    if (selected) panel_widget_style_primary_button(tab);
+    else panel_theme_style_surface(tab, true);
+    lv_obj_set_style_radius(tab, LV_RADIUS_CIRCLE, 0);
+    lv_obj_clear_flag(tab, LV_OBJ_FLAG_SCROLLABLE);
+    if (selected) lv_obj_clear_flag(tab, LV_OBJ_FLAG_CLICKABLE);
+    else lv_obj_add_event_cb(tab, callback, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *label = panel_widget_label(
+        tab, text, panel_theme_font_body(),
+        selected ? PANEL_COLOR_BACKGROUND : PANEL_COLOR_TEXT);
+    lv_obj_center(label);
+}
+
 void panel_devices_view_create(bool show_back, bool wifi_online,
                                panel_devices_tab_t active_tab,
                                bool show_offline_saved,
                                lv_event_cb_t back_callback,
+                               lv_event_cb_t saved_tab_callback,
+                               lv_event_cb_t add_tab_callback,
                                lv_event_cb_t manual_callback,
                                lv_event_cb_t rescan_callback,
                                lv_event_cb_t offline_filter_callback,
@@ -60,12 +80,10 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
                                     : PANEL_COLOR_WARNING,
                         false, NULL, NULL, &handles->header_status);
     const bool discover = active_tab == PANEL_DEVICES_TAB_DISCOVER;
-    panel_widget_page_heading(
-        screen,
-        discover ? LV_SYMBOL_PLUS "  ADD BOARD"
-                 : LV_SYMBOL_DIRECTORY "  MY BOARDS",
-        discover ? "New boards on this Wi-Fi network"
-                 : "Saved boards and their selected controls");
+    board_tab(screen, PAGE_MARGIN, LV_SYMBOL_DIRECTORY "  My boards",
+              !discover, saved_tab_callback);
+    board_tab(screen, PAGE_MARGIN + (PAGE_WIDTH + 8) / 2,
+              LV_SYMBOL_PLUS "  Add board", discover, add_tab_callback);
     if (discover) {
         button(screen, PAGE_MARGIN, 108, 286, LV_SYMBOL_REFRESH "  RESCAN",
                PANEL_COLOR_BRAND, rescan_callback);
@@ -94,7 +112,7 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
     lv_obj_set_style_pad_all(handles->list, 0, 0);
     lv_obj_set_style_pad_row(handles->list, 1, 0);
     lv_obj_set_style_bg_color(handles->list,
-                              panel_theme_color(PANEL_COLOR_DIVIDER), 0);
+                              panel_theme_color(PANEL_COLOR_SURFACE), 0);
     lv_obj_set_style_border_width(handles->list, LIST_BORDER_WIDTH, 0);
     lv_obj_set_style_border_color(handles->list,
                                   panel_theme_color(PANEL_COLOR_DIVIDER), 0);
@@ -173,7 +191,7 @@ void panel_devices_view_render(
         lv_obj_t *name = panel_widget_label(
             row, device->instance, panel_theme_font_body(), PANEL_COLOR_TEXT);
         lv_obj_set_pos(name, ROW_TEXT_X, 7);
-        lv_obj_set_width(name, text_width);
+        lv_obj_set_size(name, text_width, 20);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
 
         char status[48];
@@ -230,7 +248,7 @@ void panel_devices_view_render(
         lv_obj_t *metadata = panel_widget_label(
             row, endpoint, panel_theme_font_caption(), PANEL_COLOR_MUTED);
         lv_obj_set_pos(metadata, ROW_TEXT_X, 32);
-        lv_obj_set_width(metadata, text_width);
+        lv_obj_set_size(metadata, text_width, 18);
         lv_label_set_long_mode(metadata, LV_LABEL_LONG_DOT);
         if (on_dashboard && dashboard_remove_callback) {
             row_action(row,

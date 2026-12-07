@@ -75,7 +75,7 @@ void panel_settings_view_create(bool wifi_online,
     lv_obj_set_scroll_dir(content, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_AUTO);
 
-    panel_widget_section_heading(content, "CONNECTIVITY", 4);
+    panel_widget_section_heading(content, "Connectivity", 4);
     create_row(content, 32, LV_SYMBOL_DIRECTORY, "Boards",
                "Add or manage local EasyIot boards",
                devices_callback, NULL);
@@ -83,18 +83,18 @@ void panel_settings_view_create(bool wifi_online,
                "Network setup, reconnect, and recovery",
                wifi_callback, NULL);
 
-    panel_widget_section_heading(content, "PANEL", 158);
-    create_row(content, 186, LV_SYMBOL_EYE_OPEN, "Appearance",
+    panel_widget_section_heading(content, "Panel", 152);
+    create_row(content, 180, LV_SYMBOL_EYE_OPEN, "Appearance",
                color_scheme == PANEL_COLOR_SCHEME_LIGHT
                    ? "Light theme  |  tap for dark"
                    : "Dark theme  |  tap for light",
                appearance_callback, appearance_detail);
-    create_row(content, 248, LV_SYMBOL_POWER, "Display power",
+    create_row(content, 240, LV_SYMBOL_POWER, "Display power",
                panel_display_timeout_label(display_timeout),
                display_callback, NULL);
-    create_row(content, 310, LV_SYMBOL_REFRESH, "Time",
+    create_row(content, 300, LV_SYMBOL_REFRESH, "Time",
                panel_timezone_label(timezone), time_callback, NULL);
-    create_row(content, 372, LV_SYMBOL_SETTINGS, "Diagnostics",
+    create_row(content, 360, LV_SYMBOL_SETTINGS, "Diagnostics",
                "Version, memory, sessions, local status",
                diagnostics_callback, NULL);
 }

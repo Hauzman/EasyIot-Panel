@@ -8,6 +8,12 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Restyle Home, the navigation drawer, board management, and Settings using
+  the Onofre phone app as a reference. Home has rounded controls with clear
+  On/Off labels and space for nine controls plus the sensor strip. My boards
+  and Add board share pill tabs. The Home header uses a rounded Wi-Fi icon
+  with green and amber connection states. Physical visual checks are pending.
+
 - Print the Onofre project summary once per terminal task, with separate
   headings for build, memory check, export, flash, and monitor stages. The
   boot log identifies the application as Onofre EasyIot Panel.

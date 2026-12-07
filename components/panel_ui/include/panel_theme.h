@@ -24,9 +24,7 @@ typedef enum {
     PANEL_COLOR_SUNK = 0x1B232C,
     PANEL_COLOR_HOVER = 0x34455A,
     PANEL_COLOR_ON_SURFACE = 0x1D2819,
-    // A semantic token, not a literal dark colour. The palette resolves it to
-    // the original lemon accent in Dark mode and a stronger visible accent in
-    // Light mode, while PANEL_COLOR_BRAND remains the readable text colour.
+    // The active icon fill uses a brighter light-theme value than brand text.
     PANEL_COLOR_ON_ACCENT = 0x97D701,
 } panel_color_t;
 

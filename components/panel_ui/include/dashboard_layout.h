@@ -19,6 +19,8 @@ typedef struct {
     uint16_t vertical_gap;
 } dashboard_layout_t;
 
+enum { PANEL_DASHBOARD_ENVIRONMENT_Y = 354 };
+
 dashboard_layout_t dashboard_layout_for_count(size_t control_count);
 bool dashboard_layout_move_slot(uint8_t *slots, size_t count,
                                 size_t moved_index, uint8_t target_slot);

@@ -17,10 +17,12 @@ static lv_obj_t *action_button(lv_obj_t *screen, lv_coord_t x,
     lv_obj_t *button = lv_btn_create(screen);
     lv_obj_set_pos(button, x, ACTION_Y);
     lv_obj_set_size(button, ACTION_WIDTH, ACTION_HEIGHT);
-    panel_widget_style_button(button, color);
+    if (color == PANEL_COLOR_BRAND) panel_widget_style_primary_button(button);
+    else panel_widget_style_button(button, color);
     if (callback) lv_obj_add_event_cb(button, callback, LV_EVENT_CLICKED, NULL);
     lv_obj_t *label = panel_widget_label(
-        button, text, panel_theme_font_body(), PANEL_COLOR_TEXT);
+        button, text, panel_theme_font_body(),
+        color == PANEL_COLOR_BRAND ? PANEL_COLOR_BACKGROUND : PANEL_COLOR_TEXT);
     lv_obj_center(label);
     return button;
 }
@@ -37,9 +39,11 @@ void panel_arrange_view_create(const panel_arrange_tile_t *tiles,
     const dashboard_layout_t layout = dashboard_layout_for_count(9);
     lv_obj_t *screen = lv_scr_act();
     panel_theme_apply_screen(screen);
-    lv_obj_t *badge = NULL;
-    panel_widget_header(screen, true, cancel_callback, "ARRANGE",
-                        PANEL_COLOR_BRAND, false, NULL, NULL, &badge);
+    panel_widget_header(screen, true, cancel_callback, NULL,
+                        PANEL_COLOR_BRAND, false, NULL, NULL, NULL);
+    lv_obj_t *heading = panel_widget_label(
+        screen, "Arrange controls", &lv_font_montserrat_28, PANEL_COLOR_TEXT);
+    lv_obj_set_pos(heading, layout.origin_x + 2, 53);
 
     handles->target = lv_obj_create(screen);
     lv_obj_set_size(handles->target, layout.tile_width + 4,
@@ -135,11 +139,11 @@ void panel_arrange_view_create(const panel_arrange_tile_t *tiles,
         lv_obj_set_size(name, layout.tile_width - 16, 20);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
         lv_obj_t *state = panel_widget_label(
-            card, tiles[index].offline ? "Offline - position kept" : "Drag to move",
+            card, tiles[index].offline ? "Offline" : "Drag to move",
             &lv_font_montserrat_14,
             tiles[index].offline ? PANEL_COLOR_WARNING : PANEL_COLOR_MUTED);
-        lv_obj_set_pos(state, 0, 54);
-        lv_obj_set_width(state, layout.tile_width - 16);
+        lv_obj_set_pos(state, 0, 49);
+        lv_obj_set_size(state, layout.tile_width - 16, 18);
         lv_label_set_long_mode(state, LV_LABEL_LONG_DOT);
     }
 

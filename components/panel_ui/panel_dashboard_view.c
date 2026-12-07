@@ -9,17 +9,21 @@
 #include "panel_ui_widgets.h"
 
 enum {
-    ENVIRONMENT_Y = 354,
-    EMPTY_ADD_BOARD_Y = 74,
+    EMPTY_ADD_BOARD_Y = 92,
     EMPTY_ADD_BOARD_HEIGHT = 54,
-    EMPTY_ENVIRONMENT_Y = 144,
+    EMPTY_ENVIRONMENT_Y = 160,
     ENVIRONMENT_HEIGHT = 108,
     ENVIRONMENT_VALUE_COUNT = 4,
     ENVIRONMENT_CONTENT_WIDTH = 440,
+    TILE_ICON_SIZE = 34,
+    TILE_TEXT_X = 49,
+    TILE_TRAILING_PAD = 8,
+    TILE_ACTIVE_ICON_INK = 0x141A0D,
     HEADER_HEALTH_X = 201,
     HEADER_HEALTH_WIDTH = 80,
     HEADER_WIFI_X = 288,
     HEADER_WIFI_WIDTH = 44,
+    HEADER_WIFI_HEIGHT = 32,
     HEADER_THEME_X = 338,
     HEADER_THEME_WIDTH = 44,
     HEADER_CLOCK_X = 390,
@@ -131,64 +135,65 @@ static lv_obj_t *create_theme_button(lv_obj_t *header,
     return button;
 }
 
+static void draw_header_wifi(lv_event_t *event)
+{
+    lv_obj_t *badge = lv_event_get_target(event);
+    lv_draw_ctx_t *draw_ctx = lv_event_get_draw_ctx(event);
+    lv_area_t bounds;
+    lv_obj_get_coords(badge, &bounds);
+    const lv_point_t center = {
+        .x = bounds.x1 + HEADER_WIFI_WIDTH / 2,
+        .y = bounds.y1 + 24,
+    };
+    const lv_color_t color = lv_obj_get_style_arc_color(badge, LV_PART_MAIN);
+
+    lv_draw_arc_dsc_t arc;
+    lv_draw_arc_dsc_init(&arc);
+    arc.color = color;
+    arc.width = 3;
+    arc.rounded = true;
+    lv_draw_arc(draw_ctx, &arc, &center, 20, 225, 315);
+    lv_draw_arc(draw_ctx, &arc, &center, 14, 225, 315);
+    lv_draw_arc(draw_ctx, &arc, &center, 8, 225, 315);
+
+    lv_draw_rect_dsc_t dot;
+    lv_draw_rect_dsc_init(&dot);
+    dot.bg_color = color;
+    dot.radius = LV_RADIUS_CIRCLE;
+    const lv_area_t dot_bounds = {
+        center.x - 2, center.y - 2, center.x + 2, center.y + 2,
+    };
+    lv_draw_rect(draw_ctx, &dot, &dot_bounds);
+}
+
 void panel_dashboard_view_style_wifi(lv_obj_t *badge, bool online)
 {
     if (!badge) return;
-    static const lv_point_t outer_points[] = {
-        {0, 7}, {5, 3}, {10, 1}, {14, 0}, {18, 1}, {23, 3}, {28, 7},
-    };
-    static const lv_point_t inner_points[] = {
-        {0, 5}, {4, 2}, {8, 0}, {12, 2}, {16, 5},
-    };
     const lv_color_t color = panel_theme_color(
         online ? PANEL_COLOR_HEALTHY : PANEL_COLOR_WARNING);
+    if (lv_obj_get_style_arc_color(badge, LV_PART_MAIN).full != color.full)
+        lv_obj_set_style_arc_color(badge, color, LV_PART_MAIN);
+}
 
-    // The bundled Wi-Fi font glyph has a low baseline at 28 px and appeared to
-    // sit on the header divider on real hardware. Draw a bounded native mark so
-    // its visual geometry is independent of font metrics.
-    lv_label_set_text(badge, "");
+static lv_obj_t *create_header_wifi(lv_obj_t *header, bool online)
+{
+    lv_obj_t *badge = lv_obj_create(header);
     lv_obj_set_style_bg_opa(badge, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(badge, 0, 0);
     lv_obj_set_style_pad_all(badge, 0, 0);
-    lv_obj_set_size(badge, HEADER_WIFI_WIDTH, 38);
-    lv_obj_set_pos(badge, HEADER_WIFI_X, -9);
+    lv_obj_set_size(badge, HEADER_WIFI_WIDTH, HEADER_WIFI_HEIGHT);
+    lv_obj_set_pos(badge, HEADER_WIFI_X, -7);
     lv_obj_clear_flag(badge, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-
-    if (lv_obj_get_child_cnt(badge) == 0) {
-        lv_obj_t *outer = lv_line_create(badge);
-        lv_line_set_points(outer, outer_points,
-                           sizeof(outer_points) / sizeof(outer_points[0]));
-        lv_obj_set_pos(outer, 8, 3);
-        lv_obj_set_style_line_width(outer, 3, 0);
-        lv_obj_set_style_line_rounded(outer, true, 0);
-
-        lv_obj_t *inner = lv_line_create(badge);
-        lv_line_set_points(inner, inner_points,
-                           sizeof(inner_points) / sizeof(inner_points[0]));
-        lv_obj_set_pos(inner, 14, 15);
-        lv_obj_set_style_line_width(inner, 3, 0);
-        lv_obj_set_style_line_rounded(inner, true, 0);
-
-        theme_shape(badge, 19, 27, 6, 6, LV_RADIUS_CIRCLE,
-                    online ? PANEL_COLOR_HEALTHY : PANEL_COLOR_WARNING);
-    }
-
-    for (uint32_t index = 0; index < lv_obj_get_child_cnt(badge); ++index) {
-        lv_obj_t *child = lv_obj_get_child(badge, index);
-        if (lv_obj_check_type(child, &lv_line_class))
-            lv_obj_set_style_line_color(child, color, 0);
-        else
-            lv_obj_set_style_bg_color(child, color, 0);
-    }
+    lv_obj_add_event_cb(badge, draw_header_wifi, LV_EVENT_DRAW_MAIN, NULL);
+    panel_dashboard_view_style_wifi(badge, online);
+    return badge;
 }
 
 static const char *visual_symbol(panel_feature_visual_t visual)
 {
     switch (visual) {
-    case PANEL_FEATURE_VISUAL_LIGHT: return LV_SYMBOL_CHARGE;
     case PANEL_FEATURE_VISUAL_GARDEN_VALVE: return LV_SYMBOL_TINT;
-    case PANEL_FEATURE_VISUAL_COVER: return LV_SYMBOL_UP;
-    case PANEL_FEATURE_VISUAL_CLIMATE_SENSOR: return "";
+    case PANEL_FEATURE_VISUAL_COVER: return LV_SYMBOL_BARS;
     case PANEL_FEATURE_VISUAL_SENSOR: return LV_SYMBOL_EYE_OPEN;
     case PANEL_FEATURE_VISUAL_SWITCH:
     default: return LV_SYMBOL_POWER;
@@ -197,17 +202,50 @@ static const char *visual_symbol(panel_feature_visual_t visual)
 
 static lv_obj_t *create_feature_icon(lv_obj_t *parent,
                                      panel_feature_visual_t visual,
-                                     panel_color_t color)
+                                     panel_color_t color, lv_coord_t y)
 {
-    lv_obj_t *plate = panel_widget_icon_plate(
-        parent, visual_symbol(visual), color, 0, 0, 26);
-    if (visual != PANEL_FEATURE_VISUAL_CLIMATE_SENSOR) return plate;
+    static const lv_point_t bulb[] = {
+        {4, 14}, {4, 11}, {1, 7}, {1, 4}, {4, 1}, {10, 1}, {13, 4},
+        {13, 7}, {10, 11}, {10, 14}, {4, 14}, {4, 17}, {10, 17},
+        {9, 20}, {5, 20},
+    };
+    static const lv_point_t thermometer[] = {
+        {4, 13}, {4, 3}, {5, 1}, {8, 1}, {9, 3}, {9, 13}, {12, 16},
+        {12, 19}, {9, 22}, {4, 22}, {1, 19}, {1, 16}, {4, 13},
+    };
+    lv_obj_t *plate = theme_shape(parent, 7, y, TILE_ICON_SIZE, TILE_ICON_SIZE,
+                                  LV_RADIUS_CIRCLE, PANEL_COLOR_SUNK);
+    lv_obj_t *icon;
+    if (visual == PANEL_FEATURE_VISUAL_LIGHT ||
+        visual == PANEL_FEATURE_VISUAL_CLIMATE_SENSOR) {
+        icon = lv_line_create(plate);
+        if (visual == PANEL_FEATURE_VISUAL_LIGHT)
+            lv_line_set_points(icon, bulb, sizeof(bulb) / sizeof(bulb[0]));
+        else
+            lv_line_set_points(icon, thermometer,
+                               sizeof(thermometer) / sizeof(thermometer[0]));
+        lv_obj_set_style_line_width(icon, 2, 0);
+        lv_obj_set_style_line_rounded(icon, true, 0);
+        lv_obj_set_style_line_color(icon, panel_theme_color(color), 0);
+    } else {
+        icon = panel_widget_label(plate, visual_symbol(visual),
+                                   panel_theme_font_title(), color);
+    }
+    lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(icon);
+    return icon;
+}
 
-    // Code-native thermometer: a narrow reservoir joins a circular bulb.
-    // It avoids relying on a glyph that is absent from the pinned LVGL font.
-    theme_shape(plate, 11, 4, 4, 14, 2, color);
-    theme_shape(plate, 8, 14, 10, 10, LV_RADIUS_CIRCLE, color);
-    return plate;
+static void set_feature_icon_state(lv_obj_t *icon, bool active, uint32_t color)
+{
+    if (!icon) return;
+    lv_obj_set_style_bg_color(lv_obj_get_parent(icon),
+        panel_theme_color(active ? PANEL_COLOR_ON_ACCENT : PANEL_COLOR_SUNK), 0);
+    const lv_color_t ink = panel_theme_color(active ? TILE_ACTIVE_ICON_INK : color);
+    if (lv_obj_check_type(icon, &lv_line_class))
+        lv_obj_set_style_line_color(icon, ink, 0);
+    else
+        lv_obj_set_style_text_color(icon, ink, 0);
 }
 
 void panel_dashboard_view_set_health(lv_obj_t *badge,
@@ -260,12 +298,7 @@ void panel_dashboard_view_update_tile(
         lv_label_set_text(handles->state, action);
         lv_obj_set_style_text_color(handles->state, panel_theme_color(color), 0);
     }
-    if (handles->icon)
-        lv_obj_set_style_text_color(
-            handles->icon,
-            panel_theme_color(is_on && !exceptional
-                                  ? PANEL_COLOR_ON_ACCENT
-                                  : color), 0);
+    set_feature_icon_state(handles->icon, is_on && !exceptional, color);
     if (handles->card) {
         lv_obj_set_style_bg_color(
             handles->card,
@@ -323,8 +356,7 @@ void panel_dashboard_view_update_climate(
         lv_label_set_text(handles->state, text);
         lv_obj_set_style_text_color(handles->state, panel_theme_color(color), 0);
     }
-    if (handles->icon)
-        lv_obj_set_style_text_color(handles->icon, panel_theme_color(color), 0);
+    set_feature_icon_state(handles->icon, false, color);
     if (handles->card) {
         lv_obj_set_style_bg_color(handles->card,
                                   panel_theme_color(PANEL_COLOR_SURFACE), 0);
@@ -418,18 +450,21 @@ void panel_dashboard_view_create(
     lv_obj_t *screen = lv_scr_act();
     panel_theme_apply_screen(screen);
     lv_obj_t *header = panel_widget_header(
-        screen, false, NULL, LV_SYMBOL_WIFI,
+        screen, false, NULL, NULL,
         wifi_online ? PANEL_COLOR_HEALTHY : PANEL_COLOR_WARNING,
-        true, LV_SYMBOL_LIST, settings_callback, wifi_badge);
+        true, LV_SYMBOL_BARS, settings_callback, NULL);
+
+    lv_obj_t *heading = panel_widget_label(
+        screen, "Home", &lv_font_montserrat_28, PANEL_COLOR_TEXT);
+    lv_obj_set_pos(heading, layout.origin_x + 2, 53);
 
     create_header_clock(header);
     if (theme_button)
         *theme_button = create_theme_button(header, color_scheme,
                                             theme_callback);
 
-    if (wifi_badge && *wifi_badge) {
-        panel_dashboard_view_style_wifi(*wifi_badge, wifi_online);
-    }
+    if (wifi_badge)
+        *wifi_badge = create_header_wifi(header, wifi_online);
 
     *health_badge = panel_widget_label(header, "LIVE",
                                        panel_theme_font_caption(),
@@ -474,7 +509,7 @@ void panel_dashboard_view_create(
         lv_obj_set_size(tile_handles->card, layout.tile_width,
                         layout.tile_height);
         panel_theme_style_surface(tile_handles->card, false);
-        lv_obj_set_style_pad_all(tile_handles->card, 8, 0);
+        lv_obj_set_style_pad_all(tile_handles->card, 0, 0);
         lv_obj_clear_flag(tile_handles->card, LV_OBJ_FLAG_SCROLLABLE);
         if (tiles[index].interactive || tile_long_press_callback) {
             lv_obj_add_flag(tile_handles->card, LV_OBJ_FLAG_CLICKABLE);
@@ -496,34 +531,40 @@ void panel_dashboard_view_create(
 
         tile_handles->icon = create_feature_icon(
             tile_handles->card, tiles[index].visual,
-            (panel_color_t)state_color);
+            (panel_color_t)state_color,
+            tiles[index].interactive ? (layout.tile_height - TILE_ICON_SIZE) / 2
+                                     : 8);
 
         tile_handles->reconnect_icon = panel_widget_label(
             tile_handles->card, LV_SYMBOL_REFRESH,
             panel_theme_font_label(), PANEL_COLOR_WARNING);
         lv_obj_set_pos(tile_handles->reconnect_icon,
-                       layout.tile_width - 39, 4);
+                       layout.tile_width - 23, 3);
         lv_obj_add_flag(tile_handles->reconnect_icon, LV_OBJ_FLAG_HIDDEN);
 
         lv_obj_t *name = panel_widget_label(
             tile_handles->card, tiles[index].name, panel_theme_font_body(),
             PANEL_COLOR_TEXT);
-        lv_obj_set_pos(name, 0, 29);
-        lv_obj_set_size(name, layout.tile_width - 16, 20);
+        lv_obj_set_pos(name, TILE_TEXT_X, tiles[index].interactive ? 20 : 15);
+        lv_obj_set_size(name, layout.tile_width - TILE_TEXT_X -
+                        TILE_TRAILING_PAD - 4, 20);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
 
         tile_handles->state = panel_widget_label(
             tile_handles->card,
             tiles[index].interactive
-                ? (is_on ? "Turn off" : "Turn on")
+                ? (is_on ? "On" : "Off")
                 : "Waiting for data",
             &lv_font_montserrat_14, state_color);
-        lv_obj_set_pos(tile_handles->state, 0, 51);
-        lv_obj_set_size(tile_handles->state, layout.tile_width - 16, 17);
+        const lv_coord_t state_x = tiles[index].interactive ? TILE_TEXT_X : 8;
+        lv_obj_set_pos(tile_handles->state, state_x,
+                       tiles[index].interactive ? 45 : 53);
+        lv_obj_set_size(tile_handles->state,
+                        layout.tile_width - state_x - TILE_TRAILING_PAD - 4, 18);
         lv_label_set_long_mode(tile_handles->state, LV_LABEL_LONG_DOT);
         if (tiles[index].interactive)
             panel_dashboard_view_update_tile(tile_handles, is_on,
-                                             is_on ? "Turn off" : "Turn on",
+                                             is_on ? "On" : "Off",
                                              state_color, false);
         else
             panel_dashboard_view_update_climate(
@@ -537,17 +578,17 @@ void panel_dashboard_view_create(
     environment_handles->card = lv_obj_create(screen);
     lv_obj_set_pos(environment_handles->card, 10,
                    empty_add_board_callback ? EMPTY_ENVIRONMENT_Y
-                                            : ENVIRONMENT_Y);
+                                            : PANEL_DASHBOARD_ENVIRONMENT_Y);
     lv_obj_set_size(environment_handles->card, 460, ENVIRONMENT_HEIGHT);
     panel_theme_style_surface(environment_handles->card, false);
     lv_obj_set_style_pad_all(environment_handles->card, 8, 0);
     lv_obj_clear_flag(environment_handles->card, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *heading = panel_widget_label(
+    lv_obj_t *environment_title = panel_widget_label(
         environment_handles->card, "ENVIRONMENT", panel_theme_font_caption(),
         PANEL_COLOR_MUTED);
-    lv_obj_set_style_text_letter_space(heading, 2, 0);
-    lv_obj_set_pos(heading, 0, 0);
+    lv_obj_set_style_text_letter_space(environment_title, 2, 0);
+    lv_obj_set_pos(environment_title, 0, 0);
     environment_handles->status = panel_widget_label(
         environment_handles->card, "LOCAL", panel_theme_font_caption(),
         PANEL_COLOR_HEALTHY);

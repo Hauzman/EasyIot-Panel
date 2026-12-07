@@ -24,6 +24,11 @@
 
 ## Current hardware checks
 
+- [ ] Review the phone-app-inspired UI on D1S. Check Home in both themes with
+  live controls and local readings, the Wi-Fi and reconnect indicators, long
+  board names, My boards / Add board tabs, and dragging between fixed positions.
+  Dark and Light switching passed on D1S. The new Wi-Fi icon still needs a
+  physical check.
 - [x] Boot the shared `v0.3.3+42` image and connect the D1S to Wi-Fi.
 - [x] Check the D1S local sensor link in **Settings → Diagnostics**. It reported
   `RP2040 LIVE 4/4`, confirming all four channels are fresh.
@@ -573,6 +578,12 @@
    Add a centralized icon mapping from verified feature type/family to licensed
    LVGL/custom symbols (for example bulb, outlet, climate, cover, and warning).
    Never infer type from the user-facing feature name.
+   Use the Onofre phone app as the reference for distinct socket, light, and
+   cover cards on Home and in the control picker. Give sockets and lights clear
+   On/Off states. Give covers Open/Close and show Stop or position only when
+   confirmed by the board API. Use the generic switch card when board metadata
+   describes a switch without identifying it as a socket. Extend the same
+   approach to other verified feature types and check each on real hardware.
    The shared visual classifier and initial switch/light/garden/cover/sensor icon
    mapping are now host-tested; family-specific sensor/cover behavior and custom
    production artwork remain pending. The verified DHT11/21/22, SHT4X, and

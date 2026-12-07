@@ -144,6 +144,8 @@ static char s_wifi_portal_code[PANEL_WIFI_PORTAL_CODE_MAX + 1];
 
 static void create_dashboard_view(void);
 static void create_arrange_view(bool capture_original);
+static void navigation_add_board_event(lv_event_t *event);
+static void navigation_my_boards_event(lv_event_t *event);
 static void merge_dashboard(const char *hardware_id,
                             const easyiot_feature_t *features,
                             size_t feature_count, bool navigate);
@@ -426,7 +428,7 @@ static void render_dashboard_control_state(dashboard_control_t *control)
     } else {
         const bool is_on = control->feature.numeric_state == 100;
         uint32_t color = is_on ? COLOR_BRAND : COLOR_MUTED;
-        const char *action = is_on ? "Turn off" : "Turn on";
+        const char *action = is_on ? "On" : "Off";
         if (state == EASYIOT_SESSION_COMMAND_UNCONFIRMED) {
             color = COLOR_ERROR;
             action = "Unconfirmed";
@@ -1330,8 +1332,9 @@ void panel_ui_create_device_discovery(const panel_ui_actions_t *actions)
     panel_devices_view_handles_t handles = {0};
     panel_devices_view_create(
         dashboard_return_available(), s_dashboard_wifi_online, s_devices_tab,
-        s_show_offline_saved, setup_back_event, manual_open_event,
-        device_scan_event, offline_saved_filter_event, &handles);
+        s_show_offline_saved, setup_back_event, navigation_my_boards_event,
+        navigation_add_board_event, manual_open_event, device_scan_event,
+        offline_saved_filter_event, &handles);
     s_status_badge = handles.header_status;
     s_status_detail = handles.status;
     s_device_list = handles.list;
@@ -2450,14 +2453,18 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event)
     }
     if (s_status_badge == NULL) return;
 
-    if (s_view == VIEW_DASHBOARD &&
-        dashboard_was_online != s_dashboard_wifi_online) {
-        create_dashboard_view();
+    if (s_view == VIEW_DASHBOARD) {
+        if (dashboard_was_online != s_dashboard_wifi_online) {
+            create_dashboard_view();
+        } else {
+            panel_dashboard_view_style_wifi(s_status_badge,
+                                            s_dashboard_wifi_online);
+            refresh_actuator_interactivity();
+        }
         return;
     }
 
-    if (s_view == VIEW_DASHBOARD || s_view == VIEW_SETTINGS ||
-        s_view == VIEW_DEVICE_DISCOVERY) {
+    if (s_view == VIEW_SETTINGS || s_view == VIEW_DEVICE_DISCOVERY) {
         uint32_t color = COLOR_WARNING;
         if (event->state == PANEL_WIFI_ONLINE)
             color = COLOR_OK;
@@ -2473,10 +2480,6 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event)
                                      : "OFFLINE")
                               : LV_SYMBOL_WIFI);
         panel_theme_style_badge(s_status_badge, (panel_color_t)color);
-        if (s_view == VIEW_DASHBOARD)
-            panel_dashboard_view_style_wifi(
-                s_status_badge, event->state == PANEL_WIFI_ONLINE);
-        if (s_view == VIEW_DASHBOARD) refresh_actuator_interactivity();
         return;
     }
 

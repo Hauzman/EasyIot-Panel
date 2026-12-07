@@ -16,15 +16,15 @@ int main()
     const dashboard_layout_t four = dashboard_layout_for_count(4);
     require(four.columns == 3 && four.rows == 3,
             "four controls must retain the fixed three-column grid");
-    require(four.origin_x == 10 && four.origin_y == 62,
-            "dashboard grid must start directly below the compact header");
-    require(four.tile_width == 148 && four.tile_height == 88,
-            "trial tiles must use the requested seventy-percent size");
+    require(four.origin_x == 10 && four.origin_y == 90,
+            "dashboard grid must leave room for the Home heading");
+    require(four.tile_width == 148 && four.tile_height == 80,
+            "home cards must use the compact fixed tile size");
 
     const dashboard_layout_t nine = dashboard_layout_for_count(9);
     require(nine.columns == 3 && nine.rows == 3,
             "nine controls must use the fixed three-by-three grid");
-    require(nine.tile_width == 148 && nine.tile_height == 88,
+    require(nine.tile_width == 148 && nine.tile_height == 80,
             "tile dimensions must not change with control count");
 
     const dashboard_layout_t one = dashboard_layout_for_count(1);
@@ -37,8 +37,8 @@ int main()
     const unsigned bottom = nine.origin_y +
                             nine.rows * nine.tile_height +
                             (nine.rows - 1) * nine.vertical_gap;
-    require(right <= 480 && bottom <= 480,
-            "all nine controls must remain inside the 480x480 display");
+    require(right <= 480 && bottom + 8 <= PANEL_DASHBOARD_ENVIRONMENT_Y,
+            "all nine controls must leave space above the sensor card");
     require(nine.tile_width >= 44 && nine.tile_height >= 44,
             "every control must remain a touch-safe target");
 

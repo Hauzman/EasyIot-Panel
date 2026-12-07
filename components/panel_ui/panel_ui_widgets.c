@@ -96,7 +96,10 @@ lv_obj_t *panel_widget_header(lv_obj_t *screen, bool show_back,
     lv_obj_set_pos(header, 0, 0);
     lv_obj_set_size(header, SCREEN_WIDTH, HEADER_HEIGHT);
     lv_obj_set_style_radius(header, 0, 0);
-    lv_obj_set_style_bg_color(header, panel_theme_color(PANEL_COLOR_SURFACE), 0);
+    const panel_color_t header_background =
+        panel_theme_color_scheme() == PANEL_COLOR_SCHEME_DARK
+            ? PANEL_COLOR_BACKGROUND : PANEL_COLOR_SURFACE;
+    lv_obj_set_style_bg_color(header, panel_theme_color(header_background), 0);
     lv_obj_set_style_bg_opa(header, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(header, 1, LV_PART_MAIN);
     lv_obj_set_style_border_color(header, panel_theme_color(PANEL_COLOR_DIVIDER), 0);
@@ -130,6 +133,7 @@ lv_obj_t *panel_widget_header(lv_obj_t *screen, bool show_back,
     if (has_action && !action_leading)
         icon_button(header, 424, action_symbol, PANEL_COLOR_BRAND,
                     action_callback);
+    if (!status && !status_badge) return header;
     lv_obj_t *badge = panel_widget_label(
         header, status ? status : "OFFLINE", panel_theme_font_caption(),
         status_color);
