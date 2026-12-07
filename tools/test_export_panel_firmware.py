@@ -58,6 +58,8 @@ class ExportPanelFirmwareTests(unittest.TestCase):
                          "ONOFRE_EASYIOT_PANEL_1.2.3+7_2026-08-26.bin")
         info, entries = verify(destination)
         self.assertEqual(info["Channel"], "firmware")
+        self.assertIn("overwrites default NVS", info["Full image use"])
+        self.assertIn("Flash Panel", info["Preserve settings"])
         self.assertEqual(set(entries), {outputs[0].name})
 
     def test_candidate_rejects_modified_source(self) -> None:

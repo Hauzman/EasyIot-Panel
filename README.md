@@ -213,6 +213,11 @@ fails unless the Git working tree is clean; candidate output goes to
 contains the ESP32-S3 bootloader, partition table, and application only; it does
 not contain or modify RP2040 firmware.
 
+Use **Flash Panel** or **Flash + Monitor** to update a configured panel. These
+tasks write the firmware regions separately. The merged image is for a fresh
+ESP32-S3 installation. Writing it at `0x0` also overwrites default NVS, which
+holds saved Wi-Fi and local board credentials.
+
 The Seeed SDK is pinned as a Git submodule at v1.1.0 commit
 `77edb8d2b9a92fc67965c1b2d4a838f0d09a1800`. Optional LoRaWAN radio-stack
 components are excluded because gate A does not use them. Several included

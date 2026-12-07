@@ -665,8 +665,36 @@
    live/stale/recovery and D1L absent-status hardware validation.
 7. [ ] Decide the physical credential threat model before choosing NVS or flash
    encryption for production.
-8. [ ] Add panel OTA with integrity checking, failure recovery, and explicit user
-   confirmation.
+8. [ ] Add panel OTA. Use published GitHub Releases as the source for version
+   and revision metadata. Settings → Updates should show the installed and
+   available releases and require confirmation before installation. Compare an
+   explicit release revision so development commits do not appear as updates.
+   - Verify the two-slot flash layout and rollback on one USB-connected panel.
+     The candidate uses two 3,904 KiB app slots at `0x10000` and `0x420000`,
+     with 8 KiB of OTA metadata at `0x7f0000`, outside the legacy partitions.
+     The Wi-Fi, board credential, and dashboard NVS regions retain their offsets
+     and sizes. The one-time migration should verify the legacy partition table,
+     then write the bootloader, partition table, first app, and blank OTA metadata
+     as separate regions. Confirm that the first app boots from `ota_0` and
+     restores settings before writing the other slot. Define USB recovery for
+     a panel already using OTA, since a full ESP-IDF flash initializes OTA metadata.
+   - Follow the QM Product Hub reference: keep the source repo private and use
+     a separate GitHub Releases repo for update artifacts only. Decide whether
+     firmware downloads may be public before creating the feed. A public feed
+     needs no GitHub credentials on the panels. If assets must stay private,
+     use an authenticated update service that can read the releases.
+   - Publish an app-only OTA image with signed metadata identifying the project,
+     flash layout, release revision, size, and SHA-256. Use a panel-specific
+     signing key and keep its private half on the publishing machine. Verify
+     the signature and image before selecting the inactive slot for boot.
+     Confirm the new app after local startup checks for storage, the display,
+     and core tasks. A working internet connection or a reachable EasyIot board
+     is unnecessary for boot confirmation. Keep saved data readable by the
+     previous slot during the rollback window. RP2040 firmware stays outside
+     the OTA package.
+   - On hardware, verify settings survive the USB migration and an OTA update.
+     Test an interrupted download, a bad signature, a failed first boot, and
+     both current and newly approved releases.
 9. [ ] Add CI for host tests and clean ESP-IDF 5.1.x ESP32-S3 builds.
 10. [x] Add an automated milestone-version consistency check for CMake, TODO, and
    the latest released changelog heading. A complete release checklist remains
@@ -717,12 +745,22 @@
    `make export-test` now permits modified development sources, while
    `make export-candidate` requires a clean tree. Both create dated app-only and
    full ESP32-S3 images with verified SHA-256 metadata in Git-ignored owned
-   directories; the RP2040 and panel NVS are explicitly excluded.
+   directories. Full images contain no saved credentials. Their padding
+   overwrites default NVS when written at `0x0`. Use separate-region flashing
+   for a configured panel.
 15. [x] Reduce VS Code to the supported guarded workflow: one default normal
    Build task and visible selectable-port Flash, Flash + Monitor, and Monitor
    buttons. Disable the conflicting desktop CMake and ESP-IDF extension controls
    in this workspace, retain advanced commands as terminal Make targets, and
    enforce the button/port safety rules through `make source-check`.
+16. [ ] Add EasyIot board firmware management in **My boards** using the Onofre
+   app as a reference. Show the installed firmware and any compatible update
+   for each saved board. Add **Check all boards**, an individual **Update**,
+   and **Update all** for eligible boards. Show the board list and target
+   versions before confirmation. Run updates one board at a time and verify the
+   reported version after each reconnect. Show offline, unsupported, interrupted,
+   and failed results per board. Verify the supported EasyIot board update API
+   and hardware compatibility rules before enabling installation.
 
 ## Optional OnOfre account integration (P3 / blocked)
 

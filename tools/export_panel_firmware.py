@@ -136,6 +136,8 @@ def publish(*, root: Path, build_dir: Path, destination: Path, channel: str,
                 "Target: ESP32-S3 / SenseCAP Indicator D1S, D1L, or D1Pro",
                 f"Application offset: 0x{APP_OFFSET:X}",
                 "Full image offset: 0x0",
+                "Full image use: Fresh installation. Writing it overwrites default NVS.",
+                "Preserve settings: Use the Flash Panel or Flash + Monitor task.",
                 "RP2040 firmware: unchanged and not included",
                 "Verbose diagnostics: " +
                 ("enabled (redacted)" if verbose_diagnostics else "disabled"),
