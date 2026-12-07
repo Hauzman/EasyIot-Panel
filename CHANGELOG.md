@@ -8,6 +8,8 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- The startup bar shows “Waiting for Wi-Fi” until the panel opens Home or Wi-Fi setup.
+
 - The project’s USB Flash and Flash + Monitor buttons detect the installed
   layout. Factory panels receive an application update in place. Two-slot
   panels keep their confirmed firmware for rollback while the other slot

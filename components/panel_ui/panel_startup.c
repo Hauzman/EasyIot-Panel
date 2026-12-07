@@ -10,7 +10,7 @@ panel_startup_info_t panel_startup_info(panel_startup_stage_t stage)
     case PANEL_STARTUP_DISCOVERY_READY:
         return (panel_startup_info_t){70, "Local discovery ready"};
     case PANEL_STARTUP_SESSION_READY:
-        return (panel_startup_info_t){90, "Device control ready"};
+        return (panel_startup_info_t){90, "Waiting for Wi-Fi"};
     case PANEL_STARTUP_COMPLETE:
         return (panel_startup_info_t){100, "Ready"};
     }

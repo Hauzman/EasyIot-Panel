@@ -309,6 +309,10 @@
 
 ## Current product focus: UI shell and layout (P1)
 
+The next visual pass covers Home, the menu and the firmware update indicator.
+Use the phone app as the reference for spacing, active controls and update
+colors in both themes. Compare with the D1S screen at its actual 480x480 size.
+
 1. [ ] Finish a coherent 480x480 navigation shell for Dashboard, Devices, Wi-Fi,
    and Settings, using the verified OnOfre/EasyIot visual language. The 2026-08-25
    software pass aligns the branded header, section rules, action rows, forms,
@@ -753,8 +757,9 @@
    Missing/rejected credentials or a bounded connection timeout must leave the
    splash for an explicit Wi-Fi setup/reconnecting state. Keep a short readable
    minimum logo hold, but never label a network wait as completed progress. The
-   implementation holds the completed splash for at least 900 ms and exposes Wi-Fi
-   settings after a 15-second connection bound; hardware timing remains to verify.
+   bar shows “Waiting for Wi-Fi” at 90% during the existing minimum hold and
+   connection wait. It reaches 100% as Home or Wi-Fi setup opens. The setup
+   fallback still opens after 15 seconds. Hardware timing remains to verify.
    - [ ] Check the startup progress bar on D1S. Align its final step with
      the transition to Home or Wi-Fi setup, and check the timing with both
      a quick reconnect and an unavailable network. The user saw a brief LCD

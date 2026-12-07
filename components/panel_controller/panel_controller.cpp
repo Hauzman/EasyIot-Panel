@@ -1044,37 +1044,24 @@ void ui_event_task(void *)
     for (;;) {
         const bool received = panel_wifi_receive(&event, pdMS_TO_TICKS(250));
         const int64_t now = esp_timer_get_time();
+        const bool at_startup = !showing_devices && !showing_wifi_setup;
+        const bool startup_timed_out =
+            at_startup && now >= s_startup_connection_deadline_us;
         if (!received) {
-            if (!showing_devices && !showing_wifi_setup &&
-                now >= s_startup_connection_deadline_us) {
-                panel_platform_lock();
-                panel_ui_create_wifi_setup(nullptr);
-                panel_wifi_event_t timeout{};
-                timeout.state = PANEL_WIFI_RECONNECTING;
-                std::strncpy(timeout.detail,
-                             "Still connecting; settings are available",
-                             sizeof(timeout.detail) - 1);
-                panel_ui_apply_wifi_event(&timeout);
-                panel_platform_unlock();
-                showing_wifi_setup = true;
-            }
-            continue;
+            if (!startup_timed_out) continue;
+            event = {};
+            event.state = PANEL_WIFI_RECONNECTING;
+            std::strncpy(event.detail, "Still connecting; settings are available",
+                         sizeof(event.detail) - 1);
         }
         const bool needs_setup = event.state == PANEL_WIFI_UNCONFIGURED ||
                                  event.state == PANEL_WIFI_AUTH_FAILED ||
                                  event.state == PANEL_WIFI_FAILED;
-        if (!showing_devices && !showing_wifi_setup && !needs_setup &&
-            event.state != PANEL_WIFI_ONLINE &&
-            now >= s_startup_connection_deadline_us) {
-            panel_platform_lock();
-            panel_ui_create_wifi_setup(nullptr);
-            panel_ui_apply_wifi_event(&event);
-            panel_platform_unlock();
-            showing_wifi_setup = true;
-            continue;
-        }
-        if ((event.state == PANEL_WIFI_ONLINE || needs_setup) &&
-            now < s_startup_minimum_end_us)
+        const bool open_setup = needs_setup ||
+            (startup_timed_out && event.state != PANEL_WIFI_ONLINE);
+        const bool leaving_startup =
+            at_startup && (event.state == PANEL_WIFI_ONLINE || open_setup);
+        if (leaving_startup && now < s_startup_minimum_end_us)
             vTaskDelay(pdMS_TO_TICKS(
                 (s_startup_minimum_end_us - now + 999) / 1000));
         bool dashboard_selected = false;
@@ -1091,12 +1078,14 @@ void ui_event_task(void *)
             panel_ui_set_dashboard_available(dashboard_selected);
             (void)panel_ui_restore_dashboard_cache(&active_dashboard);
         }
+        if (leaving_startup)
+            panel_ui_apply_startup_stage(PANEL_STARTUP_COMPLETE);
         if (event.state == PANEL_WIFI_ONLINE &&
             (!showing_devices || dashboard_profile_changed)) {
             panel_ui_create_dashboard();
             showing_devices = true;
             showing_wifi_setup = false;
-        } else if (needs_setup && !showing_wifi_setup) {
+        } else if (open_setup && !showing_wifi_setup) {
             panel_ui_create_wifi_setup(nullptr);
             showing_wifi_setup = true;
             showing_devices = false;
@@ -1549,7 +1538,6 @@ extern "C" void panel_controller_start(void)
     ESP_ERROR_CHECK(easyiot_session_init());
     panel_platform_lock();
     panel_ui_apply_startup_stage(PANEL_STARTUP_SESSION_READY);
-    panel_ui_apply_startup_stage(PANEL_STARTUP_COMPLETE);
     panel_platform_unlock();
     const int64_t startup_complete_us = esp_timer_get_time();
     s_startup_minimum_end_us = startup_complete_us + 900000;
