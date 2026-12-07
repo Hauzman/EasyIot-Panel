@@ -4,6 +4,9 @@ Use this guide once EasyIot-Panel firmware is installed on your SenseCAP
 Indicator. Connect the panel and your EasyIot boards to the same local network.
 For installation, see the [build and flash instructions](../README.md#build).
 
+Have your Wi-Fi password and each board’s web interface login handy. The
+screens below use sample networks and devices.
+
 ## Connect the panel to Wi-Fi
 
 1. On **Network setup**, tap **Scan networks**.
@@ -12,8 +15,12 @@ For installation, see the [build and flash instructions](../README.md#build).
 3. Enter the Wi-Fi password. Close the keyboard with its checkmark and tap
    **Connect**. **Home** opens when the panel joins the network.
 
+<img src="screenshots/available-networks.png" width="320" alt="Available Networks screen with a network selected above Use Selected Network">
+
 If the screen shows **Phone Wi-Fi** and **Setup code**, you can set up Wi-Fi
 from a phone. Join the displayed temporary network using the setup code.
+If your phone reports that this network has no internet, stay connected to it
+while you finish setup.
 Open the setup page, or enter `http://192.168.4.1` in your browser if the page
 doesn’t open automatically. Tap the search icon to pick your normal Wi-Fi
 network, or type the network name. Enter its password and tap **Connect panel**.
@@ -24,10 +31,19 @@ To switch networks later, open **Menu → Settings → Wi-Fi → Scan networks**
 ## Add a board and choose controls
 
 1. From **Home**, open **Menu → Add board** and tap the board when it appears.
+
+   <img src="screenshots/add-board.png" width="320" alt="Add Board tab listing a discovered EasyIot board">
+
 2. Enter the username and password you use to open that board’s web interface
    in a browser. Tap **Connect**.
+
+   <img src="screenshots/board-login.png" width="320" alt="Board login screen with empty local device username and password fields">
+
 3. Tick the controls and supported sensors you want on **Home**, then tap
    **Save controls**. Each Wi-Fi profile has space for up to nine controls.
+
+   <img src="screenshots/choose-controls.png" width="320" alt="Choose Controls screen with two controls checked above Save Controls">
+
 4. The panel returns to **My boards**. Press **Back** to return to **Home** or
    use **Add board** again to set up another board.
 
