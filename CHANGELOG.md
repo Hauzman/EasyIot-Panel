@@ -8,14 +8,6 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
-- Show a steady message during release checks. Update download progress at
-  most four times per second, with immediate feedback at completion.
-  Halve the LCD pixel clock during panel OTA to reduce display contention
-  with flash writes. Restore the normal clock when installation finishes or
-  fails. The D1S successfully installed 0.3.4 but showed horizontal shifts
-  during the download. An OTA started on the revised firmware still needs a
-  visual check.
-
 - Restyle Home, the navigation drawer, board management, and Settings using
   the Onofre phone app as a reference. Home has rounded controls with clear
   On/Off labels and space for nine controls plus the sensor strip. My boards
@@ -109,6 +101,16 @@ validated until the relevant acceptance gate is recorded.
   already-established ONLINE state. A transient ESP-IDF refusal while starting
   an automatic saved-network connection now enters the same bounded recovery
   path instead of leaving the panel on a terminal failure screen.
+
+## [0.3.5] - 2026-12-07 (prerelease)
+
+- Show a steady message during release checks. Update download progress at
+  most four times per second, with immediate feedback at completion.
+  Halve the LCD pixel clock during panel OTA to reduce display contention
+  with flash writes. Restore the normal clock when installation finishes or
+  fails. The D1S successfully installed 0.3.4 but showed horizontal shifts
+  during the download. An OTA started on the revised firmware still needs a
+  visual check.
 
 ## [0.3.4] - 2026-12-07 (prerelease)
 

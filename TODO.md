@@ -2,7 +2,7 @@
 
 - Owner: Alexandru Hauzman
 - Updated: 2026-12-07
-- Current checkpoint: v0.3.4
+- Current checkpoint: v0.3.5
 
 ## Working rules
 
