@@ -23,9 +23,10 @@ static lv_obj_t *create_row(lv_obj_t *screen, lv_coord_t y,
     lv_obj_set_style_pad_all(row, 0, 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
 
-    panel_widget_icon_plate(
-        row, symbol, callback ? PANEL_COLOR_BRAND : PANEL_COLOR_MUTED,
-        8, 14, 30);
+    if (symbol)
+        panel_widget_icon_plate(
+            row, symbol, callback ? PANEL_COLOR_BRAND : PANEL_COLOR_MUTED,
+            8, 14, 30);
     lv_obj_t *name = panel_widget_label(
         row, title, panel_theme_font_body(), PANEL_COLOR_TEXT);
     lv_obj_set_pos(name, 45, 7);
@@ -79,9 +80,10 @@ void panel_settings_view_create(bool wifi_online,
     lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_AUTO);
 
     panel_widget_section_heading(content, "Connectivity", 4);
-    create_row(content, 32, LV_SYMBOL_DIRECTORY, "Boards",
-               "Add boards and manage saved ones",
-               devices_callback, NULL);
+    lv_obj_t *boards = create_row(content, 32, NULL, "Boards",
+                                  "Add boards and manage saved ones",
+                                  devices_callback, NULL);
+    panel_widget_board_icon(boards);
     create_row(content, 94, LV_SYMBOL_WIFI, "Wi-Fi",
                "Networks and connection settings",
                wifi_callback, NULL);

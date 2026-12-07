@@ -44,6 +44,38 @@ static lv_obj_t *button(lv_obj_t *screen, lv_coord_t x, lv_coord_t y,
     return value;
 }
 
+static void add_by_address_row(lv_obj_t *screen, lv_event_cb_t callback)
+{
+    lv_obj_t *row = lv_btn_create(screen);
+    lv_obj_set_pos(row, PAGE_MARGIN, 114);
+    lv_obj_set_size(row, PAGE_WIDTH, 56);
+    panel_theme_style_surface(row, false);
+    lv_obj_set_style_pad_all(row, 0, 0);
+    lv_obj_set_style_bg_color(row, panel_theme_color(PANEL_COLOR_SUNK),
+                              LV_STATE_PRESSED);
+    lv_obj_add_event_cb(row, callback, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *plus = panel_widget_label(
+        row, LV_SYMBOL_PLUS, panel_theme_font_caption(), PANEL_COLOR_BRAND);
+    lv_obj_set_size(plus, 24, 24);
+    lv_obj_set_style_border_width(plus, 1, 0);
+    lv_obj_set_style_border_color(plus, panel_theme_color(PANEL_COLOR_BRAND), 0);
+    lv_obj_set_style_radius(plus, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_text_align(plus, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_pad_top(plus, 2, 0);
+    lv_obj_align(plus, LV_ALIGN_LEFT_MID, 10, 0);
+
+    lv_obj_t *title = panel_widget_label(
+        row, "Add by address", panel_theme_font_body(), PANEL_COLOR_TEXT);
+    lv_obj_set_pos(title, ROW_TEXT_X, 6);
+    lv_obj_t *hint = panel_widget_label(
+        row, "Enter IP or hostname", panel_theme_font_caption(), PANEL_COLOR_MUTED);
+    lv_obj_set_pos(hint, ROW_TEXT_X, 29);
+    lv_obj_t *arrow = panel_widget_label(
+        row, LV_SYMBOL_RIGHT, panel_theme_font_caption(), PANEL_COLOR_MUTED);
+    lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -ROW_RIGHT_INSET, 0);
+}
+
 static void board_tab(lv_obj_t *screen, lv_coord_t x, const char *text,
                       bool selected, lv_event_cb_t callback)
 {
@@ -94,13 +126,12 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
     lv_obj_set_style_border_width(tabs, 0, 0);
     lv_obj_set_style_pad_all(tabs, 0, 0);
     lv_obj_clear_flag(tabs, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    board_tab(tabs, 3, "My boards", !discover, saved_tab_callback);
-    board_tab(tabs, PAGE_WIDTH / 2, "Add board", discover, add_tab_callback);
+    board_tab(tabs, 3, LV_SYMBOL_LIST "  My boards", !discover, saved_tab_callback);
+    board_tab(tabs, PAGE_WIDTH / 2, LV_SYMBOL_PLUS "  Add board", discover, add_tab_callback);
     if (discover) {
-        button(screen, PAGE_MARGIN, 114, 220, LV_SYMBOL_REFRESH "  Rescan",
-               PANEL_COLOR_BRAND, rescan_callback);
-        button(screen, 244, 114, 220, LV_SYMBOL_PLUS "  Enter IP or hostname", PANEL_COLOR_TEXT,
-               manual_callback);
+        add_by_address_row(screen, manual_callback);
+        button(screen, PAGE_MARGIN + PAGE_WIDTH - 108, 174, 108,
+               LV_SYMBOL_REFRESH "  Rescan", PANEL_COLOR_BRAND, rescan_callback);
     } else {
         button(screen, PAGE_MARGIN, 114, PAGE_WIDTH,
                show_offline_saved ? LV_SYMBOL_EYE_CLOSE "  Hide offline boards"
@@ -114,18 +145,20 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
                          : "Saved boards",
         &lv_font_montserrat_14,
         PANEL_COLOR_INFO);
-    lv_obj_set_pos(handles->status, PAGE_MARGIN + 2, 168);
-    lv_obj_set_width(handles->status, PAGE_WIDTH);
+    lv_obj_set_pos(handles->status, PAGE_MARGIN + 2, discover ? 187 : 168);
+    lv_obj_set_width(handles->status, discover ? PAGE_WIDTH - 120 : PAGE_WIDTH);
 
     handles->list = lv_obj_create(screen);
-    lv_obj_set_pos(handles->list, PAGE_MARGIN, 192);
-    lv_obj_set_size(handles->list, PAGE_WIDTH, 272);
+    const lv_coord_t list_y = discover ? 222 : 192;
+    lv_obj_set_pos(handles->list, PAGE_MARGIN, list_y);
+    lv_obj_set_size(handles->list, PAGE_WIDTH, 480 - PAGE_MARGIN - list_y);
     lv_obj_set_flex_flow(handles->list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(handles->list, 0, 0);
-    lv_obj_set_style_pad_row(handles->list, 1, 0);
+    lv_obj_set_style_pad_row(handles->list, discover ? 3 : 1, 0);
     lv_obj_set_style_bg_color(handles->list,
                               panel_theme_color(PANEL_COLOR_SURFACE), 0);
-    lv_obj_set_style_border_width(handles->list, LIST_BORDER_WIDTH, 0);
+    lv_obj_set_style_bg_opa(handles->list, discover ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(handles->list, discover ? 0 : LIST_BORDER_WIDTH, 0);
     lv_obj_set_style_border_color(handles->list,
                                   panel_theme_color(PANEL_COLOR_DIVIDER), 0);
     lv_obj_set_style_radius(handles->list, 14, 0);
@@ -177,11 +210,11 @@ void panel_devices_view_render(
         const lv_coord_t text_width =
             saved_view ? SAVED_TEXT_WIDTH : DISCOVERY_TEXT_WIDTH;
         const bool show_status = saved_view || item->session_known;
-        const lv_coord_t height = show_status ? ROW_HEIGHT : 64;
+        const lv_coord_t height = show_status ? ROW_HEIGHT : 58;
         lv_obj_t *row = lv_obj_create(handles->list);
         lv_obj_set_size(row, LV_PCT(100), height);
         lv_obj_set_flex_grow(row, 0);
-        lv_obj_set_style_radius(row, 0, 0);
+        lv_obj_set_style_radius(row, saved_view ? 0 : 10, 0);
         lv_obj_set_style_pad_all(row, 0, 0);
         lv_obj_set_style_bg_color(row,
                                   panel_theme_color(PANEL_COLOR_SURFACE_RAISED), 0);
@@ -195,13 +228,10 @@ void panel_devices_view_render(
                                 (void *)(uintptr_t)item->source_index);
         }
 
-        panel_widget_icon_plate(
-            row, LV_SYMBOL_DIRECTORY,
-            on_dashboard ? PANEL_COLOR_HEALTHY : PANEL_COLOR_BRAND,
-            8, (height - 30) / 2, 30);
+        panel_widget_board_icon(row);
         lv_obj_t *name = panel_widget_label(
             row, device->instance, panel_theme_font_body(), PANEL_COLOR_TEXT);
-        lv_obj_set_pos(name, ROW_TEXT_X, show_status ? 7 : 10);
+        lv_obj_set_pos(name, ROW_TEXT_X, show_status ? 7 : 8);
         lv_obj_set_size(name, text_width, 20);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
 
@@ -253,7 +283,7 @@ void panel_devices_view_render(
             snprintf(endpoint, sizeof(endpoint), "Endpoint unavailable");
         lv_obj_t *metadata = panel_widget_label(
             row, endpoint, panel_theme_font_caption(), PANEL_COLOR_MUTED);
-        lv_obj_set_pos(metadata, ROW_TEXT_X, show_status ? 32 : 35);
+        lv_obj_set_pos(metadata, ROW_TEXT_X, show_status ? 32 : 30);
         lv_obj_set_size(metadata, text_width, 18);
         lv_label_set_long_mode(metadata, LV_LABEL_LONG_DOT);
         if (on_dashboard && dashboard_remove_callback) {
