@@ -1,0 +1,164 @@
+"""Update an installed EasyIot panel through one guarded esptool connection."""
+import argparse
+import binascii
+import hashlib
+import json
+from pathlib import Path
+import struct
+import tempfile
+
+from select_panel_port import is_character_device, is_safe_port_name
+from sign_panel_update import SLOT_SIZE
+
+TABLE_OFFSET = 0x8000
+TABLE_SIZE = 0xC00
+# SHA-256 of the canonical ESP-IDF partition tables (including their MD5 entry).
+FACTORY_TABLE = "b9bc6a2cceaf520eff1e7dc55ea37c5e817fd776d8be65bb3c58fb6755ece929"
+OTA_TABLE = "08adb5a089a0b8133c2d688271347c822d35b73be471ce247165f3a215c60db6"
+SLOTS = (0x10000, 0x420000)
+OTADATA = 0x7F0000
+SECTOR = 0x1000
+RECORD = struct.Struct("<I20sII")
+NEW, PENDING, VALID, INVALID, ABORTED = range(5)
+
+
+def sequence_crc(sequence):
+    return binascii.crc32(struct.pack("<I", sequence), 0xFFFFFFFF)
+
+
+def next_boot_record(records):
+    confirmed = []
+    for index, record in enumerate(records):
+        if record == b"\xff" * RECORD.size:
+            continue
+        seq, _, state, crc = RECORD.unpack(record)
+        if not 0 < seq < 0xFFFFFFFF or crc != sequence_crc(seq):
+            raise ValueError("Invalid OTA boot record. Inspect the panel before flashing.")
+        if state in (INVALID, ABORTED):
+            continue
+        if state != VALID:
+            raise ValueError("OTA boot is unconfirmed. Let the panel boot before flashing.")
+        confirmed.append((seq, index))
+    if not confirmed:
+        raise ValueError("No confirmed OTA slot. USB update stopped.")
+    if len(confirmed) == 2 and confirmed[0][0] % 2 == confirmed[1][0] % 2:
+        raise ValueError("Ambiguous OTA slot history.")
+    sequence, record_index = max(confirmed)
+    if sequence >= 0xFFFFFFFE:
+        raise ValueError("OTA sequence exhausted.")
+    new_sequence = sequence + 1
+    record = RECORD.pack(new_sequence, b"\xff" * 20, NEW, sequence_crc(new_sequence))
+    return (sequence - 1) % 2, 1 - record_index, record
+
+
+def check_header(header):
+    if (len(header) < 112 or header[0] != 0xE9 or not 1 <= header[1] <= 16
+            or header[12:14] != b"\x09\x00" or header[23] != 1
+            or header[32:36] != bytes.fromhex("3254cdab")
+            or header[80:112].split(b"\0", 1)[0] != b"easyiot_panel"):
+        raise ValueError("Expected a hashed EasyIot-Panel ESP32-S3 application.")
+
+
+def check_image(image):
+    check_header(image[:112])
+    if hashlib.sha256(image[:-32]).digest() != image[-32:]:
+        raise ValueError("Application SHA-256 verification failed.")
+
+
+def read_verified_fallback(read, address):
+    # The bootloader can fall through to the other slot if the nominally VALID
+    # image is damaged. Check the actual recovery image before touching that slot.
+    header = read(address, 112)
+    check_header(header)
+    end = 24
+    for _ in range(header[1]):
+        if end + 8 > SLOT_SIZE:
+            raise ValueError("Invalid recovery image segment header.")
+        _, size = struct.unpack("<II", read(address + end, 8))
+        end += 8 + size
+    length = (end + 16) // 16 * 16 + 32  # padded XOR checksum, then SHA-256
+    if length > SLOT_SIZE:
+        raise ValueError("Recovery image exceeds its OTA slot.")
+    image = read(address, length)
+    check_image(image)
+    return image
+
+
+def flash_application(read, write_verified, app):
+    check_image(app)
+    layout = hashlib.sha256(read(TABLE_OFFSET, TABLE_SIZE)).hexdigest()
+    if layout == FACTORY_TABLE:
+        if len(app) > 0x400000:
+            raise ValueError("Application exceeds the factory partition.")
+        print("Factory layout. Updating the application at 0x10000.", flush=True)
+        write_verified(SLOTS[0], app)
+        return
+    if layout != OTA_TABLE:
+        raise ValueError("Unrecognized partition table. USB update stopped before writing.")
+    if len(app) > SLOT_SIZE:
+        raise ValueError("Application exceeds an OTA slot.")
+    records = [read(OTADATA + i * SECTOR, RECORD.size) for i in range(2)]
+    active, next_record, record = next_boot_record(records)
+    print(f"Two-slot layout. Verifying recovery app in slot {active} before writing.", flush=True)
+    if read_verified_fallback(read, SLOTS[active]) == app:
+        print("This application is already installed. Both slots are preserved.")
+        return
+    print(f"Writing slot {1 - active}. First boot will check the new firmware.", flush=True)
+    write_verified(SLOTS[1 - active], app)
+    write_verified(OTADATA + next_record * SECTOR, record.ljust(SECTOR, b"\xff"))
+
+
+def main():
+    import esptool
+    from esptool.cmds import detect_flash_size
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("port")
+    parser.add_argument("--baud", type=int, default=115200)
+    args = parser.parse_args()
+    if not is_safe_port_name(args.port) or not is_character_device(args.port):
+        parser.error("Select a connected panel USB serial port.")
+    build = Path(__file__).resolve().parents[1] / "build"
+    config = json.loads((build / "config/sdkconfig.json").read_text())
+    if config.get("IDF_TARGET") != "esp32s3" or not config.get("BOOTLOADER_APP_ROLLBACK_ENABLE"):
+        parser.error("Build the normal rollback-enabled ESP32-S3 firmware first.")
+    app = (build / "easyiot_panel.bin").read_bytes()
+    check_image(app)
+    loader = esptool.detect_chip(args.port, connect_attempts=3)
+    try:
+        if loader.CHIP_NAME != "ESP32-S3":
+            raise ValueError("Selected USB device is not an ESP32-S3.")
+        if (loader.secure_download_mode or loader.get_secure_boot_enabled()
+                or loader.get_flash_encryption_enabled()):
+            raise ValueError("Unsupported secure flash configuration.")
+        loader = loader.run_stub()
+        # A re-enumerated USB path must pass the chip and layout checks again.
+        loader.WRITE_FLASH_ATTEMPTS = 1
+        if detect_flash_size(loader) != "8MB":
+            raise ValueError("Expected an 8 MiB panel.")
+        if args.baud != 115200:
+            loader.change_baud(args.baud)
+
+        def write_verified(address, data):
+            with tempfile.NamedTemporaryFile() as temp:
+                temp.write(data)
+                temp.flush()
+                esptool.main(["--chip", "esp32s3", "--port", args.port, "--no-stub",
+                              "--after", "no_reset_stub", "write_flash", "--compress",
+                              hex(address), temp.name], esp=loader)
+            if loader.flash_md5sum(address, len(data)) != hashlib.md5(data).hexdigest():
+                raise ValueError(f"USB write verification failed at {address:#x}.")
+
+        flash_application(loader.read_flash, write_verified, app)
+    finally:
+        try:
+            loader.hard_reset()
+        finally:
+            loader._port.close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError) as error:
+        raise SystemExit(f"Flash stopped: {error}")

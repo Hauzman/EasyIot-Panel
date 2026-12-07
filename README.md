@@ -248,16 +248,21 @@ automatically or show a numbered selector when a hub exposes several. The
 selector never lists an RP2040 `/dev/cu.usbmodem*` interface and generic flashing
 uses a conservative 115200 baud across the panel models. Named D1Pro/D1L tasks
 remain available for stable bench wiring.
+
+For an installed EasyIot panel, the Flash buttons and named Make targets inspect
+the partition table on the selected ESP32-S3. On the recognized factory layout
+they update the application in place. On the recognized two-slot layout they
+check the confirmed recovery image, write and verify the other slot, then select
+it for first-boot validation. An identical active image keeps both slots intact.
+Wi-Fi, saved boards, dashboard storage and the bootloader stay in place.
+An unknown or blank layout requires a separate first-install or recovery procedure.
+
 The workspace routes VS Code CMake Tools through `tools/run_cmake.sh`, which
 loads the pinned ESP-IDF environment from the Git-ignored `panel.local.mk`.
 Therefore both the CMake Tools Build control and `Cmd+Shift+B` are supported.
-The CMake Run triangle is not a panel flasher. Espressif's official ESP-IDF VS
-Code extension supplies the dedicated Build and Flash controls; configure it to
-use the existing ESP-IDF 5.1.1 installation and UART flashing. Select only the
-explicit `/dev/cu.usbserial-*` ESP32-S3 port, never a `/dev/cu.usbmodem*`
-RP2040 port. When macOS renumbers a port, use the selectable project task instead
-of editing a tracked workspace setting. A panel does not need to be connected
-for Build, Test, or Check.
+For USB updates use **Flash Panel** or **Flash + Monitor**. Raw ESP-IDF Flash
+and merged USB images bypass the layout check. Build, Test, and Check run
+without a connected panel.
 
 The equivalent raw ESP-IDF commands remain:
 

@@ -8,6 +8,11 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- The project’s USB Flash and Flash + Monitor buttons detect the installed
+  layout. Factory panels receive an application update in place. Two-slot
+  panels keep their confirmed firmware for rollback while the other slot
+  receives and verifies the new build.
+
 - Restyle Home, the navigation drawer, board management, and Settings using
   the Onofre phone app as a reference. Home has rounded controls with clear
   On/Off labels and space for nine controls plus the sensor strip. My boards

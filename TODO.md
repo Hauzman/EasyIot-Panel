@@ -613,6 +613,9 @@
    climate tile opens a graph of its recent temperature readings. The bounded
    RAM history separates disconnected segments and resets on reboot. Check
    first readings, live refresh, reconnect gaps, and Back navigation on D1S.
+   - [ ] Make a single tap on a temperature sensor tile open a larger history
+     graph. Include the panel’s local temperature sensor and the remote board
+     temperature tiles. Back should return to the same dashboard.
 
 ## Diagnostics, security, and maintenance (P2)
 
@@ -687,8 +690,10 @@
      and sizes. The one-time migration should verify the legacy partition table,
      then write the bootloader, partition table, first app, and blank OTA metadata
      as separate regions. Confirm that the first app boots from `ota_0` and
-     restores settings before writing the other slot. Define USB recovery for
-     a panel already using OTA, since a full ESP-IDF flash initializes OTA metadata.
+     restores settings before writing the other slot. The project USB flash
+     tasks now recognize both installed layouts and stage updates on an OTA
+     panel’s inactive slot. Hardware-check both buttons, saved settings and
+     first-boot confirmation after a USB update through these tasks.
    - Use the public EasyIot-Panel GitHub Releases for the panel's signed OTA
      artifacts. Keep GitHub credentials off the panel. The existing merged USB
      downloads remain available for fresh installations.

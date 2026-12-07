@@ -154,14 +154,18 @@ menuconfig: check-idf
 	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
 		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) menuconfig
 
+# Inspect and write through the same serial connection. A full IDF flash
+# would replace the partition table on panels migrated to the two-slot layout.
+define flash_panel
+"$(HOST_PYTHON)" "$(PORT_GUARD)" "$(1)" --release-owned-monitor; \
+$(STATUS) device FLASH "Selected panel" "$(1)"; \
+"$(IDF_PYTHON_ENV_PATH)/bin/python" tools/flash_panel.py "$(1)" --baud "$(2)"
+endef
+
 flash-panel: build
 	@set -e; \
 	port="$$("$(HOST_PYTHON)" "$(PORT_SELECT)")"; \
-		"$(HOST_PYTHON)" "$(PORT_GUARD)" "$$port" --release-owned-monitor; \
-		$(STATUS) device FLASH "Selected panel" "$$port"; \
-		IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
-		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$$port" \
-		-b "$(SELECTED_FLASH_BAUD)" flash; \
+		$(call flash_panel,$$port,$(SELECTED_FLASH_BAUD)); \
 		$(STATUS) success "Selected panel ESP32-S3 flash verified"
 
 monitor-panel: check-idf
@@ -176,11 +180,7 @@ monitor-panel: check-idf
 flash-monitor-panel: build
 	@set -e; \
 	port="$$("$(HOST_PYTHON)" "$(PORT_SELECT)")"; \
-		"$(HOST_PYTHON)" "$(PORT_GUARD)" "$$port" --release-owned-monitor; \
-		$(STATUS) device FLASH "Selected panel" "$$port"; \
-		IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
-		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$$port" \
-		-b "$(SELECTED_FLASH_BAUD)" flash; \
+		$(call flash_panel,$$port,$(SELECTED_FLASH_BAUD)); \
 		$(STATUS) success "Selected panel ESP32-S3 flash verified"; \
 		$(STATUS) device MONITOR "Selected panel" "$$port"; \
 		IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
@@ -188,17 +188,11 @@ flash-monitor-panel: build
 		monitor --no-reset
 
 flash-d1pro: build check-d1pro-port
-	@$(STATUS) device FLASH D1Pro "$(D1PRO_PORT)"
-	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
-		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$(D1PRO_PORT)" \
-		-b "$(FLASH_BAUD)" flash
+	@set -e; $(call flash_panel,$(D1PRO_PORT),$(FLASH_BAUD))
 	@$(STATUS) success "D1Pro ESP32-S3 flash verified"
 
 flash-d1l: build check-d1l-port
-	@$(STATUS) device FLASH D1L "$(D1L_PORT)"
-	@IDF_PATH="$(IDF_PATH)" IDF_PYTHON_ENV_PATH="$(IDF_PYTHON_ENV_PATH)" \
-		NATIVE_PATH="$(NATIVE_PATH)" $(IDF_RUN) -p "$(D1L_PORT)" \
-		-b 115200 flash
+	@set -e; $(call flash_panel,$(D1L_PORT),115200)
 	@$(STATUS) success "D1L ESP32-S3 flash verified"
 
 monitor-d1pro: check-idf check-d1pro-port
