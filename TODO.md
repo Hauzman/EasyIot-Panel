@@ -692,8 +692,11 @@
      as separate regions. Confirm that the first app boots from `ota_0` and
      restores settings before writing the other slot. The project USB flash
      tasks now recognize both installed layouts and stage updates on an OTA
-     panel’s inactive slot. Hardware-check both buttons, saved settings and
-     first-boot confirmation after a USB update through these tasks.
+     panel’s inactive slot. D1S Flash + Monitor verified the installed +56
+     against the signed release, wrote +58 to slot 1, and captured first-boot
+     confirmation and UI startup. Check saved controls on Home and the standalone
+     Flash button. Investigate USB readback on this bridge for installations
+     without a matching local app. Two readback attempts timed out before writing.
    - Use the public EasyIot-Panel GitHub Releases for the panel's signed OTA
      artifacts. Keep GitHub credentials off the panel. The existing merged USB
      downloads remain available for fresh installations.

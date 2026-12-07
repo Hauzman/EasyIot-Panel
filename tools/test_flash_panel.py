@@ -94,6 +94,44 @@ class FlashTests(unittest.TestCase):
         self.install()
         self.assertFalse(self.writes)
 
+    def test_multi_sector_recovery_and_usb_stall_before_write(self):
+        self.setup_ota(1, 0)
+        body = bytearray(self.old[:-32]) + bytes(3 * flash.SECTOR)
+        struct.pack_into("<I", body, 28, 96 + 3 * flash.SECTOR)
+        fallback = body + hashlib.sha256(body).digest()
+        self.put(flash.SLOTS[0], fallback)
+
+        def usb_read(address, size):
+            self.assertLessEqual(size, flash.USB_READ_SIZE)
+            if address == flash.SLOTS[0] + flash.SECTOR:
+                raise TimeoutError("USB receive timeout")
+            return self.read(address, size)
+
+        with self.assertRaises(TimeoutError):
+            flash.flash_application(usb_read, self.write, self.new)
+        self.assertFalse(self.writes)
+        self.assertEqual(flash.read_verified_fallback(self.read, flash.SLOTS[0]), fallback)
+
+    def test_device_digest_matches_exact_previous_build_before_write(self):
+        self.setup_ota(1, 0)
+        def metadata_read(address, size):
+            self.assertFalse(flash.SLOTS[0] <= address < flash.SLOTS[0] + flash.SLOT_SIZE)
+            return self.read(address, size)
+        def flash_md5(address, size):
+            return hashlib.md5(self.read(address, size)).hexdigest()
+        flash.flash_application(metadata_read, self.write, self.new,
+                                flash_md5=flash_md5, previous=self.old)
+        self.assertEqual(self.writes, [flash.SLOTS[1], flash.OTADATA + flash.SECTOR])
+
+    def test_unmatched_cache_still_checks_fallback(self):
+        self.setup_ota(1, 0)
+        self.memory[flash.SLOTS[0] + 112] ^= 1
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            flash.flash_application(self.read, self.write, self.new,
+                                    flash_md5=lambda address, size: "mismatch",
+                                    previous=self.old)
+        self.assertFalse(self.writes)
+
     def test_failed_image_verification_never_selects_slot(self):
         self.setup_ota(7, 0)
         def interrupted(address, data):

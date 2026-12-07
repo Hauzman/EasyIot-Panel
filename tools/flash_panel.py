@@ -18,6 +18,7 @@ OTA_TABLE = "08adb5a089a0b8133c2d688271347c822d35b73be471ce247165f3a215c60db6"
 SLOTS = (0x10000, 0x420000)
 OTADATA = 0x7F0000
 SECTOR = 0x1000
+USB_READ_SIZE = 512
 RECORD = struct.Struct("<I20sII")
 NEW, PENDING, VALID, INVALID, ABORTED = range(5)
 
@@ -79,14 +80,29 @@ def read_verified_fallback(read, address):
     length = (end + 16) // 16 * 16 + 32  # padded XOR checksum, then SHA-256
     if length > SLOT_SIZE:
         raise ValueError("Recovery image exceeds its OTA slot.")
-    image = read(address, length)
+    # Keep one data frame in flight. A large stub read streams ahead of
+    # the host, which can stall a USB-UART bridge during a long transfer.
+    image = bytearray()
+    last_step = 0
+    for offset in range(0, length, USB_READ_SIZE):
+        size = min(USB_READ_SIZE, length - offset)
+        block = read(address + offset, size)
+        if len(block) != size:
+            raise ValueError(f"Incomplete recovery read at {offset:#x}.")
+        image.extend(block)
+        step = len(image) * 20 // length
+        if step > last_step:
+            print(f"Reading recovery app: {len(image) * 100 // length}%", flush=True)
+            last_step = step
     check_image(image)
     return image
 
 
-def flash_application(read, write_verified, app):
+def flash_application(read, write_verified, app, *, flash_md5=None, previous=None):
     check_image(app)
-    layout = hashlib.sha256(read(TABLE_OFFSET, TABLE_SIZE)).hexdigest()
+    table = b"".join(read(TABLE_OFFSET + offset, USB_READ_SIZE)
+                     for offset in range(0, TABLE_SIZE, USB_READ_SIZE))
+    layout = hashlib.sha256(table).hexdigest()
     if layout == FACTORY_TABLE:
         if len(app) > 0x400000:
             raise ValueError("Application exceeds the factory partition.")
@@ -100,7 +116,21 @@ def flash_application(read, write_verified, app):
     records = [read(OTADATA + i * SECTOR, RECORD.size) for i in range(2)]
     active, next_record, record = next_boot_record(records)
     print(f"Two-slot layout. Verifying recovery app in slot {active} before writing.", flush=True)
-    if read_verified_fallback(read, SLOTS[active]) == app:
+    recovery = None
+    if flash_md5:
+        # A complete device-side digest avoids streaming the installed app
+        # through a slow USB bridge when the Mac already has its exact bytes.
+        for candidate in (app, previous):
+            if candidate is None or len(candidate) > SLOT_SIZE:
+                continue
+            check_image(candidate)
+            if flash_md5(SLOTS[active], len(candidate)) == hashlib.md5(candidate).hexdigest():
+                recovery = candidate
+                print("Confirmed slot matches the complete local application.", flush=True)
+                break
+    if recovery is None:
+        recovery = read_verified_fallback(read, SLOTS[active])
+    if recovery == app:
         print("This application is already installed. Both slots are preserved.")
         return
     print(f"Writing slot {1 - active}. First boot will check the new firmware.", flush=True)
@@ -132,6 +162,9 @@ def main():
                 or loader.get_flash_encryption_enabled()):
             raise ValueError("Unsupported secure flash configuration.")
         loader = loader.run_stub()
+        # read_flash restores this timeout after sending the command and
+        # then waits for data frames. An absent frame must end the attempt.
+        loader._port.timeout = 5
         # A re-enumerated USB path must pass the chip and layout checks again.
         loader.WRITE_FLASH_ATTEMPTS = 1
         if detect_flash_size(loader) != "8MB":
@@ -149,7 +182,26 @@ def main():
             if loader.flash_md5sum(address, len(data)) != hashlib.md5(data).hexdigest():
                 raise ValueError(f"USB write verification failed at {address:#x}.")
 
-        flash_application(loader.read_flash, write_verified, app)
+        cache = build / "usb-last-verified.bin"
+        previous = None
+        if cache.is_file() and cache.stat().st_size <= SLOT_SIZE:
+            candidate = cache.read_bytes()
+            try:
+                check_image(candidate)
+            except ValueError:
+                print("Ignoring an incomplete local recovery copy.", flush=True)
+            else:
+                previous = candidate
+        flash_application(loader.read_flash, write_verified, app,
+                          flash_md5=loader.flash_md5sum, previous=previous)
+        # This is an optional cache. The panel's confirmed boot record and
+        # its live flash contents are checked afresh on every run.
+        try:
+            with tempfile.NamedTemporaryFile(dir=build, delete=False) as out:
+                out.write(app)
+            Path(out.name).replace(cache)
+        except OSError:
+            print("USB update verified. Local recovery copy could not be saved.")
     finally:
         try:
             loader.hard_reset()

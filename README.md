@@ -255,6 +255,10 @@ they update the application in place. On the recognized two-slot layout they
 check the confirmed recovery image, write and verify the other slot, then select
 it for first-boot validation. An identical active image keeps both slots intact.
 Wi-Fi, saved boards, dashboard storage and the bootloader stay in place.
+The tool keeps the last verified application in the local build directory.
+When the panel’s checksum of the complete application matches a local image, the
+check finishes without a full USB readback. Otherwise the task displays
+readback progress. A stalled USB read ends the attempt before any write.
 An unknown or blank layout requires a separate first-install or recovery procedure.
 
 The workspace routes VS Code CMake Tools through `tools/run_cmake.sh`, which
