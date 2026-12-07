@@ -24,6 +24,7 @@
 #include "easyiot_session.h"
 #include "panel_controller.h"
 #include "panel_debug_trace.h"
+#include "panel_ota_boot.h"
 
 namespace {
 constexpr char kTag[] = "easyiot_panel";
@@ -1329,6 +1330,8 @@ extern "C" void panel_controller_start(void)
              "SAFE"
 #endif
     );
+    esp_timer_handle_t ota_boot_deadline = nullptr;
+    ESP_ERROR_CHECK(panel_ota_boot_begin(&ota_boot_deadline));
     ESP_LOGI(kTag, "Starting local Wi-Fi setup");
     ESP_ERROR_CHECK(panel_platform_init());
     s_dashboard_profile_buffers =
@@ -1383,7 +1386,9 @@ extern "C" void panel_controller_start(void)
 
     ESP_ERROR_CHECK(panel_environment_init());
 
+    ESP_ERROR_CHECK(panel_storage_init(!ota_boot_deadline));
     ESP_ERROR_CHECK(panel_wifi_init());
+    if (!ota_boot_deadline) panel_wifi_start_processing();
     panel_color_scheme_t color_scheme = PANEL_COLOR_SCHEME_DARK;
     bool color_scheme_found = false;
     const esp_err_t color_scheme_loaded = panel_storage_load_color_scheme(
@@ -1448,8 +1453,15 @@ extern "C" void panel_controller_start(void)
         ESP_LOGE(kTag, "Loading dashboard selection failed: %s",
                  esp_err_to_name(dashboard_loaded));
     }
-    if (devices_loaded == ESP_OK && dashboard_loaded == ESP_OK)
+    if (ota_boot_deadline) {
+        ESP_ERROR_CHECK(color_scheme_loaded);
+        ESP_ERROR_CHECK(display_timeout_loaded);
+        ESP_ERROR_CHECK(timezone_loaded);
+        ESP_ERROR_CHECK(devices_loaded);
+        ESP_ERROR_CHECK(dashboard_loaded);
+    } else if (devices_loaded == ESP_OK && dashboard_loaded == ESP_OK) {
         recover_pending_saved_device_removal();
+    }
     panel_platform_lock();
     // The active dashboard is selected only after Wi-Fi provides its private
     // network identity. Never render a mixed legacy registry at startup.
@@ -1502,5 +1514,11 @@ extern "C" void panel_controller_start(void)
         xTaskCreate(environment_event_task, "environment_ui", 3072, nullptr,
                     4, &s_environment_event_task);
     ESP_ERROR_CHECK(environment_created == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
+    if (ota_boot_deadline) {
+        ESP_ERROR_CHECK(panel_platform_verify_display_refresh(1000));
+        ESP_ERROR_CHECK(panel_ota_boot_confirm(ota_boot_deadline));
+        recover_pending_saved_device_removal();
+        panel_wifi_start_processing();
+    }
     ESP_LOGI(kTag, "Panel UI tasks ready");
 }

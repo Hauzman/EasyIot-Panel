@@ -653,6 +653,8 @@ static void process_connect_command(const panel_wifi_credentials_t *credentials)
 static void manager_task(void *context)
 {
     (void)context;
+    // The controller releases the queue after any pending OTA boot check.
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     manager_message_t message;
     for (;;) {
         if (xQueueReceive(s_manager_queue, &message, portMAX_DELAY) != pdTRUE) {
@@ -833,7 +835,6 @@ static void manager_task(void *context)
 
 esp_err_t panel_wifi_init(void)
 {
-    ESP_RETURN_ON_ERROR(panel_storage_init(), TAG, "Storage init failed");
     ESP_RETURN_ON_ERROR(panel_storage_load_wifi_networks(&s_saved_networks),
                         TAG, "Loading Wi-Fi settings failed");
     record_saved_network_count(s_saved_networks.count);
@@ -890,6 +891,11 @@ esp_err_t panel_wifi_init(void)
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG,
                         "Selecting station mode failed");
     return esp_wifi_start();
+}
+
+void panel_wifi_start_processing(void)
+{
+    xTaskNotifyGive(s_manager_task);
 }
 
 uint32_t panel_wifi_task_stack_headroom_bytes(void)

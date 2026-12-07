@@ -41,6 +41,8 @@ typedef struct {
 } panel_wifi_diagnostics_t;
 
 esp_err_t panel_wifi_init(void);
+// Enables the manager after storage setup and any first-boot checks.
+void panel_wifi_start_processing(void);
 esp_err_t panel_wifi_request_scan(void);
 esp_err_t panel_wifi_request_connect(const char *ssid, const char *password);
 esp_err_t panel_wifi_forget(void);

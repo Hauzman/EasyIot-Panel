@@ -153,7 +153,7 @@ size_t panel_saved_device_views(
     const panel_dashboard_registry_t *dashboard,
     panel_saved_device_view_t *views, size_t capacity);
 
-esp_err_t panel_storage_init(void);
+esp_err_t panel_storage_init(bool allow_dashboard_recovery);
 esp_err_t panel_storage_load_wifi_networks(panel_wifi_registry_t *registry);
 esp_err_t panel_storage_save_wifi_networks(
     const panel_wifi_registry_t *registry);

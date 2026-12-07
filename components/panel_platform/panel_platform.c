@@ -22,6 +22,8 @@ static TaskHandle_t s_lvgl_task;
 static esp_timer_handle_t s_tick_timer;
 static esp_timer_handle_t s_display_idle_timer;
 static lv_disp_drv_t s_display_driver;
+// Accessed under the LVGL mutex by the renderer and the startup check.
+static uint32_t s_display_refreshes;
 static SemaphoreHandle_t s_display_power_mutex;
 static portMUX_TYPE s_display_power_lock = portMUX_INITIALIZER_UNLOCKED;
 static bool s_display_on = true;
@@ -140,12 +142,14 @@ static bool display_flush_ready(void *user_data)
 static void display_flush(lv_disp_drv_t *driver, const lv_area_t *area,
                           lv_color_t *pixels)
 {
-    (void)driver;
+    const bool last = lv_disp_flush_is_last(driver);
     const esp_err_t result = bsp_lcd_flush(area->x1, area->y1, area->x2 + 1,
                                            area->y2 + 1, pixels);
     if (result != ESP_OK) {
         ESP_LOGE(TAG, "Display flush failed: %s", esp_err_to_name(result));
         lv_disp_flush_ready(&s_display_driver);
+    } else if (last) {
+        ++s_display_refreshes;
     }
 }
 
@@ -312,6 +316,27 @@ bool panel_platform_display_is_on(void)
     on = s_display_on;
     taskEXIT_CRITICAL(&s_display_power_lock);
     return on;
+}
+
+esp_err_t panel_platform_verify_display_refresh(uint32_t timeout_ms)
+{
+    if (!s_lvgl_mutex) return ESP_ERR_INVALID_STATE;
+    const TickType_t start = xTaskGetTickCount();
+    const TickType_t timeout = pdMS_TO_TICKS(timeout_ms);
+    if (xSemaphoreTake(s_lvgl_mutex, timeout) != pdTRUE) return ESP_ERR_TIMEOUT;
+    const uint32_t before = s_display_refreshes;
+    lv_obj_invalidate(lv_scr_act());
+    xSemaphoreGive(s_lvgl_mutex);
+
+    while (xTaskGetTickCount() - start < timeout) {
+        if (xSemaphoreTake(s_lvgl_mutex, 0) == pdTRUE) {
+            const bool refreshed = s_display_refreshes != before;
+            xSemaphoreGive(s_lvgl_mutex);
+            if (refreshed) return ESP_OK;
+        }
+        vTaskDelay(1);
+    }
+    return ESP_ERR_TIMEOUT;
 }
 
 uint32_t panel_platform_task_stack_headroom_bytes(void)

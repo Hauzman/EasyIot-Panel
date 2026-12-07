@@ -93,7 +93,7 @@ static void secure_zero(void *memory, size_t length)
     }
 }
 
-esp_err_t panel_storage_init(void)
+esp_err_t panel_storage_init(bool allow_dashboard_recovery)
 {
     esp_err_t result = nvs_flash_init();
     // Wi-Fi and board credentials must never be silently erased as a storage
@@ -101,8 +101,9 @@ esp_err_t panel_storage_init(void)
     ESP_RETURN_ON_ERROR(result, "panel_storage",
                         "Credential storage init failed");
     result = nvs_flash_init_partition(DASHBOARD_PARTITION);
-    if (result == ESP_ERR_NVS_NO_FREE_PAGES ||
-        result == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    if (allow_dashboard_recovery &&
+        (result == ESP_ERR_NVS_NO_FREE_PAGES ||
+         result == ESP_ERR_NVS_NEW_VERSION_FOUND)) {
         ESP_RETURN_ON_ERROR(nvs_flash_erase_partition(DASHBOARD_PARTITION),
                             "panel_storage",
                             "Dashboard NVS recovery erase failed");

@@ -678,11 +678,9 @@
      as separate regions. Confirm that the first app boots from `ota_0` and
      restores settings before writing the other slot. Define USB recovery for
      a panel already using OTA, since a full ESP-IDF flash initializes OTA metadata.
-   - Follow the QM Product Hub reference: keep the source repo private and use
-     a separate GitHub Releases repo for update artifacts only. Decide whether
-     firmware downloads may be public before creating the feed. A public feed
-     needs no GitHub credentials on the panels. If assets must stay private,
-     use an authenticated update service that can read the releases.
+   - Use the public EasyIot-Panel GitHub Releases for the panel's signed OTA
+     artifacts. Keep GitHub credentials off the panel. The existing merged USB
+     downloads remain available for fresh installations.
    - Publish an app-only OTA image with signed metadata identifying the project,
      flash layout, release revision, size, and SHA-256. Use a panel-specific
      signing key and keep its private half on the publishing machine. Verify
@@ -692,6 +690,10 @@
      is unnecessary for boot confirmation. Keep saved data readable by the
      previous slot during the rollback window. RP2040 firmware stays outside
      the OTA package.
+     Pending first boots now require a fresh display refresh after local
+     initialization and have a startup deadline. They defer Wi-Fi request
+     processing and dashboard recovery writes until firmware confirmation.
+     Verify both successful confirmation and rollback on hardware.
    - On hardware, verify settings survive the USB migration and an OTA update.
      Test an interrupted download, a bad signature, a failed first boot, and
      both current and newly approved releases.

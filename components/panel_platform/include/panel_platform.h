@@ -13,6 +13,7 @@ extern "C" {
 esp_err_t panel_platform_init(void);
 esp_err_t panel_platform_set_display_timeout(panel_display_timeout_t timeout);
 bool panel_platform_display_is_on(void);
+esp_err_t panel_platform_verify_display_refresh(uint32_t timeout_ms);
 // Returns lifetime minimum free stack bytes, or UINT32_MAX before task creation.
 uint32_t panel_platform_task_stack_headroom_bytes(void);
 void panel_platform_lock(void);
