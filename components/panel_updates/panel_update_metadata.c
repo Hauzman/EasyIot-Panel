@@ -60,6 +60,41 @@ bool panel_update_is_newer(const char *candidate, const char *installed)
            compare_versions(a, b) == PANEL_UPDATE_NEWER;
 }
 
+static bool read_board_version(const char *text, version_t *version)
+{
+    if (!text) return false;
+    for (size_t i = 0; i < 4; ++i) {
+        if (!read_number(&text, &version->part[i])) return false;
+        if (!*text) return i >= 1;
+        if (*text++ != '.') return false;
+    }
+    return false;
+}
+
+bool panel_board_release_newer(const char *candidate, const char *installed)
+{
+    version_t a = {0}, b = {0};
+    return read_board_version(candidate, &a) && read_board_version(installed, &b) &&
+           compare_versions(a, b) == PANEL_UPDATE_NEWER;
+}
+
+bool panel_board_release_parse(const char *body, size_t length,
+                               char latest[PANEL_UPDATE_VERSION_SIZE])
+{
+    latest[0] = 0;
+    while (length && isspace((unsigned char)*body)) { ++body; --length; }
+    while (length && isspace((unsigned char)body[length - 1])) --length;
+    if (!length || length >= PANEL_UPDATE_VERSION_SIZE || memchr(body, 0, length))
+        return false;
+    char value[PANEL_UPDATE_VERSION_SIZE];
+    memcpy(value, body, length);
+    value[length] = 0;
+    version_t parsed = {0};
+    if (!read_board_version(value, &parsed)) return false;
+    memcpy(latest, value, length + 1);
+    return true;
+}
+
 static const char asset_prefix[] = "ONOFRE_EASYIOT_PANEL_";
 
 static size_t read_asset_version(const char *name, version_t tag,

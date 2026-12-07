@@ -313,6 +313,12 @@ The next visual pass covers Home, the menu and the firmware update indicator.
 Use the phone app as the reference for spacing, active controls and update
 colors in both themes. Compare with the D1S screen at its actual 480x480 size.
 
+Use **My boards** on D1S build `0.3.5+66` as the layout reference when
+revisiting lists that open a detail screen. Keep the name and identifying
+information in the row, show connection issues when relevant, and put actions
+inside the detail screen. Back returns to the list. Review **Add board** and
+**Choose controls** together on the D1S in the next board-setup pass.
+
 1. [ ] Finish a coherent 480x480 navigation shell for Dashboard, Devices, Wi-Fi,
    and Settings, using the verified OnOfre/EasyIot visual language. The 2026-08-25
    software pass aligns the branded header, section rules, action rows, forms,
@@ -817,6 +823,14 @@ colors in both themes. Compare with the D1S screen at its actual 480x480 size.
    reported version after each reconnect. Show offline, unsupported, interrupted,
    and failed results per board. Verify the supported EasyIot board update API
    and hardware compatibility rules before enabling installation.
+   Availability is implemented. Like the EasyIot WebUI, the panel reads `mcu` and `firmware`
+   from the board's local `/config`, then looks up the plain-text release at
+   `https://update.bhonofre.pt/firmware/latest-version/{mcu}`. Use the exact
+   authenticated variant because mDNS can advertise only the chip family.
+   Compare dotted versions numerically. On lookup failure, leave availability
+   unknown. For the D1S check, keep the test board on 9.248 and confirm the lime
+   arrow and available version agree with its WebUI. The ESP8266 lookup
+   returned 9.249 on 2026-12-07.
 
 17. [ ] Add **Reboot board** to the selected board’s details. Confirm the named
    board before sending the authenticated request and verify its return on the LAN.

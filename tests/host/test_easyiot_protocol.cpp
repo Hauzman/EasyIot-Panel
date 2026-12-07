@@ -30,6 +30,18 @@ int main()
     assert(!config.features[4].milestone_binary_control);
     assert(!easyiot_feature_is_climate_sensor(&config.features[3]));
 
+    assert(!config.firmware.installed[0] && !config.firmware.variant[0]);
+    const auto with_board_fw = valid.substr(0, 1) +
+        R"("firmware":"9.248","mcu":"ESP32-C6-DEYE-8M",)" + valid.substr(1);
+    assert(easyiot_parse_config(with_board_fw.data(), with_board_fw.size(), &config) == EASYIOT_PARSE_OK);
+    assert(std::string(config.firmware.installed) == "9.248");
+    assert(std::string(config.firmware.variant) == "ESP32-C6-DEYE-8M");
+    const auto bad_board_fw = valid.substr(0, 1) +
+        R"("firmware":true,"mcu":"ESP32-C6-DEYE-8M-overlong-variant",)" + valid.substr(1);
+    assert(easyiot_parse_config(bad_board_fw.data(), bad_board_fw.size(), &config) == EASYIOT_PARSE_OK);
+    assert(!config.firmware.installed[0] && !config.firmware.variant[0]);
+    assert(config.feature_count == 5);
+
     std::string terminal_nul = valid;
     terminal_nul.push_back('\0');
     assert(easyiot_parse_config(terminal_nul.data(), terminal_nul.size(),

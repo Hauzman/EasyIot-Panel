@@ -8,6 +8,10 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- My boards checks the release service for each connected board’s verified
+  firmware variant. A lime arrow marks a newer release, and Board info shows
+  both the installed and available versions.
+
 - Tighten the menu rows and close icon, group the board tabs, and clarify
   the scan, manual address and board login screens. My boards uses compact
   two-line rows and shows connection issues beside the name. Tap a saved board

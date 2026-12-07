@@ -183,6 +183,8 @@ esp_err_t easyiot_session_request_cached_config(const char *hardware_id,
 esp_err_t easyiot_session_release(const char *hardware_id);
 bool easyiot_session_receive(easyiot_session_event_t *event,
                              TickType_t timeout);
+esp_err_t easyiot_session_board_firmware(const char *hardware_id,
+                                         easyiot_board_firmware_t *out);
 esp_err_t easyiot_session_copy_config(const char *hardware_id,
                                       easyiot_config_t *output);
 esp_err_t easyiot_session_copy_active_request(

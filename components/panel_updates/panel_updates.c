@@ -1,5 +1,6 @@
 #include "panel_updates.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -62,4 +63,42 @@ panel_update_result_t panel_update_check(const char *installed)
     }
     free(buffer);
     return result;
+}
+
+bool panel_board_release_check(const char *variant, char latest[PANEL_UPDATE_VERSION_SIZE])
+{
+    static const char base[] = CONFIG_EASYIOT_BOARD_RELEASE_BASE;
+    latest[0] = 0;
+    if (strncmp(base, "https://", 8) || !variant || !variant[0] ||
+        strlen(variant) >= 24 || strspn(variant, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-") != strlen(variant))
+        return false;
+    char url[sizeof(base) + 24];
+    snprintf(url, sizeof(url), "%s/%s", base, variant);
+    esp_http_client_config_t config = {
+        .url = url, .timeout_ms = 4000, .disable_auto_redirect = true,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (!client) return false;
+    bool ok = false;
+    const int64_t deadline = esp_timer_get_time() + 12000000;
+    if (esp_http_client_open(client, 0) == ESP_OK) {
+        char body[97];
+        const int64_t size = esp_http_client_fetch_headers(client);
+        if (size >= 0 && size < (int64_t)sizeof(body) && esp_http_client_get_status_code(client) == 200) {
+            size_t length = 0;
+            while (length < sizeof(body) && esp_timer_get_time() < deadline) {
+                const int got = esp_http_client_read(client, body + length, sizeof(body) - length);
+                if (got < 0) break;
+                length += got;
+                if (got == 0 && esp_http_client_is_complete_data_received(client)) {
+                    ok = panel_board_release_parse(body, length, latest);
+                    break;
+                }
+                if (!got) break;
+            }
+        }
+    }
+    esp_http_client_cleanup(client);
+    return ok;
 }

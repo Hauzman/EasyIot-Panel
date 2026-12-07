@@ -93,6 +93,9 @@ static lv_obj_t *s_connect_button;
 static lv_obj_t *s_forget_button;
 static lv_obj_t *s_keyboard;
 static lv_obj_t *s_device_list;
+static panel_board_row_firmware_t s_board_row_firmware[DEVICE_LIST_MAX];
+static lv_obj_t *s_board_detail_firmware;
+static lv_timer_t *s_board_release_timer;
 static lv_obj_t *s_session_badge;
 static panel_dashboard_environment_handles_t s_environment_handles;
 static panel_dashboard_environment_t s_environment;
@@ -329,6 +332,10 @@ static void clear_view_handles(void)
     s_forget_button = NULL;
     s_keyboard = NULL;
     s_device_list = NULL;
+    s_board_detail_firmware = NULL;
+    memset(s_board_row_firmware, 0, sizeof(s_board_row_firmware));
+    if (s_board_release_timer) lv_timer_del(s_board_release_timer);
+    s_board_release_timer = NULL;
     panel_startup_view_reset();
     s_session_badge = NULL;
     memset(&s_environment_handles, 0, sizeof(s_environment_handles));
@@ -820,6 +827,36 @@ static void device_remove_saved_event(lv_event_t *event)
                 sizeof(s_confirmation_board_id));
 }
 
+static panel_board_offer_t board_offer(const easyiot_discovered_device_t *device,
+                                        bool discovered)
+{
+    panel_board_offer_t offer = {0};
+    panel_session_status_t status = {0};
+    const bool known = dashboard_device_session_status(device->hardware_id, &status);
+    if (s_dashboard_wifi_online && s_actions.board_release_requested &&
+        (known ? status.role == PANEL_STATUS_HEALTHY : discovered))
+        s_actions.board_release_requested(device->hardware_id, discovered ? device->firmware : NULL,
+                                          &offer);
+    return offer;
+}
+
+static void refresh_board_offers(lv_timer_t *timer)
+{
+    (void)timer;
+    if (s_board_detail_firmware) {
+        const panel_board_offer_t offer = board_offer(&s_selected_device, s_selected_discovered);
+        panel_board_detail_update_firmware(s_board_detail_firmware, s_selected_device.firmware,
+                                           s_selected_discovered, &offer);
+        return;
+    }
+    for (size_t i = 0; i < s_device_count; ++i) {
+        if (!s_board_row_firmware[i].update_icon) continue;
+        const panel_board_offer_t offer = board_offer(&s_devices[i], s_device_discovered[i]);
+        panel_board_row_update_firmware(&s_board_row_firmware[i], &s_devices[i],
+                                        s_device_discovered[i], &offer);
+    }
+}
+
 static void create_board_detail(void)
 {
     const easyiot_feature_t *features[PANEL_UI_DASHBOARD_CONTROL_MAX];
@@ -834,7 +871,9 @@ static void create_board_detail(void)
     s_status_detail = panel_board_detail_view_create(
         &s_selected_device, s_selected_discovered, features, count, manual_back_event,
         board_choose_event, count ? device_remove_dashboard_event : NULL,
-        device_remove_saved_event);
+        device_remove_saved_event, &s_board_detail_firmware);
+    refresh_board_offers(NULL);
+    s_board_release_timer = lv_timer_create(refresh_board_offers, 3000, NULL);
 }
 
 static void login_event(lv_event_t *event)
@@ -1174,6 +1213,7 @@ static void dashboard_long_press_event(lv_event_t *event)
 static void render_device_rows(void)
 {
     if (!s_device_list) return;
+    memset(s_board_row_firmware, 0, sizeof(s_board_row_firmware));
     panel_devices_view_item_t items[DEVICE_LIST_MAX] = {0};
     size_t item_count = 0;
     size_t saved_count = 0;
@@ -1198,6 +1238,7 @@ static void render_device_rows(void)
         if (!visible) continue;
         panel_devices_view_item_t *item = &items[item_count++];
         item->device = device;
+        if (!discover_view) item->firmware_widgets = &s_board_row_firmware[index];
         item->source_index = index;
         item->discovered = s_device_discovered[index];
         item->session_known = session_known;
@@ -1224,6 +1265,7 @@ static void render_device_rows(void)
     };
     panel_devices_view_render(&handles, items, item_count, empty_text,
                               device_row_event);
+    if (!discover_view) refresh_board_offers(NULL);
     char detail[80];
     panel_color_t color = PANEL_COLOR_MUTED;
     if (discover_view && s_discovery_state == EASYIOT_DISCOVERY_SCANNING) {
@@ -1482,6 +1524,8 @@ void panel_ui_create_device_discovery(const panel_ui_actions_t *actions)
     s_device_list = handles.list;
     merge_saved_devices();
     render_device_rows();
+    if (s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD)
+        s_board_release_timer = lv_timer_create(refresh_board_offers, 3000, NULL);
 }
 
 static void create_manual_endpoint(void)

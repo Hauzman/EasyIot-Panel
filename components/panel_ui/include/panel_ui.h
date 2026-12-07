@@ -78,6 +78,8 @@ typedef struct {
         void *context);
     void (*diagnostics_requested)(panel_ui_diagnostics_t *diagnostics,
                                   void *context);
+    void (*board_release_requested)(const char *hardware_id, const char *advertised,
+                                    panel_board_offer_t *offer);
     bool (*release_check_requested)(void *context);
     bool (*install_release)(const panel_update_result_t *release);
     bool (*color_scheme_requested)(panel_color_scheme_t scheme,

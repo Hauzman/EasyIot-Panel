@@ -5,4 +5,9 @@ menu "EasyIot Panel updates"
         help
             URL returning a GitHub Releases-compatible JSON array, newest first.
             OTA assets use their HTTPS browser_download_url from this feed.
+    config EASYIOT_BOARD_RELEASE_BASE
+        string "EasyIot board version service"
+        default "https://update.bhonofre.pt/firmware/latest-version"
+        help
+            Read-only service returning a dotted version for each board variant.
 endmenu

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "onofre_logo.h"
 #include "panel_device_metadata.h"
 #include "panel_theme.h"
 #include "panel_ui_widgets.h"
@@ -161,6 +162,51 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
                             LV_PART_SCROLLBAR);
 }
 
+static void set_metadata(lv_obj_t *label, const easyiot_discovered_device_t *device,
+                         bool current, const char *firmware)
+{
+    char endpoint[152];
+    const char *host = device->ipv4[0] ? device->ipv4 : device->hostname;
+    if (!panel_device_metadata_format(host, device->port, firmware, current,
+                                      endpoint, sizeof(endpoint)))
+        snprintf(endpoint, sizeof(endpoint), "Endpoint unavailable");
+    if (strcmp(lv_label_get_text(label), endpoint) != 0) lv_label_set_text(label, endpoint);
+}
+
+void panel_board_row_update_firmware(const panel_board_row_firmware_t *widgets,
+    const easyiot_discovered_device_t *device, bool discovered, const panel_board_offer_t *offer)
+{
+    set_metadata(widgets->metadata, device, discovered || offer->installed[0],
+                 offer->installed[0] ? offer->installed : device->firmware);
+    const bool show = offer->available[0] != 0;
+    if (show == !lv_obj_has_flag(widgets->update_icon, LV_OBJ_FLAG_HIDDEN)) return;
+    lv_obj_add_flag(show ? widgets->plain_icon : widgets->update_icon, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(show ? widgets->update_icon : widgets->plain_icon, LV_OBJ_FLAG_HIDDEN);
+}
+
+void panel_board_detail_update_firmware(lv_obj_t *label, const char *fallback, bool discovered,
+                                        const panel_board_offer_t *offer)
+{
+    const char *installed = offer->installed[0] ? offer->installed : fallback;
+    char text[80];
+    if (offer->available[0])
+        snprintf(text, sizeof(text), "%s   |   %s available", installed, offer->available);
+    else if (!offer->installed[0] && !discovered && installed[0])
+        snprintf(text, sizeof(text), "%s (last known)", installed);
+    else snprintf(text, sizeof(text), "%s", installed[0] ? installed : "Unknown");
+    if (strcmp(lv_label_get_text(label), text) != 0) lv_label_set_text(label, text);
+}
+
+static lv_obj_t *board_update_icon(lv_obj_t *row)
+{
+    lv_obj_t *icon = lv_img_create(row);
+    lv_img_set_src(icon, &onofre_board_update_icon);
+    lv_obj_align(icon, LV_ALIGN_LEFT_MID, 9, -2);
+    lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
+    return icon;
+}
+
 void panel_devices_view_render(
     const panel_devices_view_handles_t *handles,
     const panel_devices_view_item_t *items, size_t item_count,
@@ -193,11 +239,13 @@ void panel_devices_view_render(
                                 (void *)(uintptr_t)item->source_index);
         }
 
-        panel_widget_board_icon(row);
+        lv_obj_t *mark = panel_widget_board_icon(row);
         lv_obj_t *name = panel_widget_label(
             row, device->instance, panel_theme_font_body(), PANEL_COLOR_TEXT);
-        lv_obj_set_pos(name, ROW_TEXT_X, 6);
-        lv_coord_t name_width = ROW_TEXT_WIDTH;
+        const lv_coord_t text_x = saved_view ? ROW_TEXT_X + 5 : ROW_TEXT_X;
+        const lv_coord_t text_width = ROW_TEXT_WIDTH - (text_x - ROW_TEXT_X);
+        lv_obj_set_pos(name, text_x, 6);
+        lv_coord_t name_width = text_width;
         const char *issue = NULL;
         panel_color_t issue_color = PANEL_COLOR_MUTED;
         if (item->session_known && item->session_status.role != PANEL_STATUS_HEALTHY) {
@@ -212,22 +260,21 @@ void panel_devices_view_render(
             const lv_coord_t width = lv_txt_get_width(issue, strlen(issue), panel_theme_font_caption(),
                                                       0, LV_TEXT_FLAG_NONE);
             name_width -= width + ROW_TEXT_GAP;
-            lv_obj_set_pos(label, ROW_TEXT_X + name_width + ROW_TEXT_GAP, 9);
+            lv_obj_set_pos(label, text_x + name_width + ROW_TEXT_GAP, 9);
         }
         lv_obj_set_size(name, name_width, 22);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
 
-        char endpoint[152];
-        const char *host = device->ipv4[0] ? device->ipv4 : device->hostname;
-        if (!panel_device_metadata_format(
-                host, device->port, device->firmware, item->discovered,
-                endpoint, sizeof(endpoint)))
-            snprintf(endpoint, sizeof(endpoint), "Endpoint unavailable");
         lv_obj_t *metadata = panel_widget_label(
-            row, endpoint, panel_theme_font_caption(),
-            issue ? PANEL_COLOR_MUTED : PANEL_COLOR_BRAND);
-        lv_obj_set_pos(metadata, ROW_TEXT_X, 31);
-        lv_obj_set_size(metadata, ROW_TEXT_WIDTH, 18);
+            row, "", panel_theme_font_caption(), issue ? PANEL_COLOR_MUTED : PANEL_COLOR_BRAND);
+        set_metadata(metadata, device, item->discovered, device->firmware);
+        if (item->firmware_widgets) {
+            item->firmware_widgets->plain_icon = mark;
+            item->firmware_widgets->update_icon = board_update_icon(row);
+            item->firmware_widgets->metadata = metadata;
+        }
+        lv_obj_set_pos(metadata, text_x, 31);
+        lv_obj_set_size(metadata, text_width, 18);
         lv_label_set_long_mode(metadata, LV_LABEL_LONG_DOT);
         if (row_callback) {
             lv_obj_t *arrow = panel_widget_label(
@@ -251,7 +298,7 @@ void panel_devices_view_render(
     }
 }
 
-static void board_info_row(lv_obj_t *parent, lv_coord_t y, const char *label,
+static lv_obj_t *board_info_row(lv_obj_t *parent, lv_coord_t y, const char *label,
                            const char *value)
 {
     lv_obj_t *key = panel_widget_label(parent, label, panel_theme_font_caption(),
@@ -263,13 +310,14 @@ static void board_info_row(lv_obj_t *parent, lv_coord_t y, const char *label,
     lv_obj_set_width(text, PAGE_WIDTH - 158);
     lv_obj_set_style_text_align(text, LV_TEXT_ALIGN_RIGHT, 0);
     lv_label_set_long_mode(text, LV_LABEL_LONG_DOT);
+    return text;
 }
 
 lv_obj_t *panel_board_detail_view_create(
     const easyiot_discovered_device_t *device, bool discovered,
     const easyiot_feature_t *const *features, size_t count,
     lv_event_cb_t back, lv_event_cb_t choose,
-    lv_event_cb_t remove_controls, lv_event_cb_t remove_board)
+    lv_event_cb_t remove_controls, lv_event_cb_t remove_board, lv_obj_t **firmware_label)
 {
     lv_obj_t *screen = lv_scr_act();
     panel_theme_apply_screen(screen);
@@ -332,7 +380,7 @@ lv_obj_t *panel_board_detail_view_create(
     lv_obj_set_style_pad_all(info, 0, 0);
     lv_obj_clear_flag(info, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     board_info_row(info, 10, "Device ID", device->hardware_id);
-    board_info_row(info, 40, discovered ? "Firmware" : "Last known FW", device->firmware);
+    *firmware_label = board_info_row(info, 40, "Firmware", device->firmware);
     const char *host = device->ipv4[0] ? device->ipv4 : device->hostname;
     char address[80];
     if (host[0] && device->port && device->port != 80)

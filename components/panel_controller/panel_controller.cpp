@@ -93,13 +93,76 @@ bool display_timeout_requested(panel_display_timeout_t timeout, void *)
            xQueueSend(s_display_timeout_commands, &timeout, 0) == pdTRUE;
 }
 
+// Cache public version numbers by release channel only. Access to mutable
+// fields is serialized by the LVGL lock, including the worker's completion.
+struct board_release_channel_t {
+    const char *variant;
+    int64_t next_check_us = 0;
+    char latest[PANEL_UPDATE_VERSION_SIZE]{};
+};
+static board_release_channel_t board_channels[] = {
+    {"ESP8266"}, {"ESP8266-HAN"}, {"ESP32"}, {"ESP32-4M"}, {"ESP32-C3"},
+    {"ESP32-C3-HAN"}, {"ESP32-C6"}, {"ESP32-C6-GENERIC"}, {"ESP32-C6-NANO"},
+    {"ESP32-C6-DEYE"}, {"ESP32-C6-DEYE-8M"}, {"ESP32-C6-DEYE-BENCH"},
+};
+static bool board_release_busy;
+// One TLS exchange at a time on the panel's shared internal heap.
+static SemaphoreHandle_t s_release_transport;
+
+void board_release_task(void *arg)
+{
+    auto *channel = static_cast<board_release_channel_t *>(arg);
+    char latest[PANEL_UPDATE_VERSION_SIZE]{};
+    char clock[PANEL_CLOCK_TEXT_SIZE];
+    bool success = false;
+    if (panel_clock_format(std::time(nullptr), clock) &&
+        xSemaphoreTake(s_release_transport, 0) == pdTRUE) {
+        success = panel_board_release_check(channel->variant, latest);
+        xSemaphoreGive(s_release_transport);
+    }
+    panel_platform_lock();
+    strlcpy(channel->latest, success ? latest : "", sizeof(channel->latest));
+    channel->next_check_us = esp_timer_get_time() +
+        (success ? 3600LL : 60LL) * 1000000;
+    board_release_busy = false;
+    panel_platform_unlock();
+    vTaskDelete(nullptr);
+}
+
+void board_release_requested(const char *id, const char *advertised,
+                             panel_board_offer_t *offer)
+{
+    easyiot_board_firmware_t fw{};
+    if (easyiot_session_board_firmware(id, &fw) != ESP_OK || !fw.installed[0])
+        return;
+    // A changed discovery version can precede the next authenticated refresh.
+    if (advertised && advertised[0] && std::strcmp(advertised, fw.installed) != 0)
+        return;
+    strlcpy(offer->installed, fw.installed, sizeof(offer->installed));
+    for (auto &channel : board_channels) {
+        if (std::strcmp(channel.variant, fw.variant) != 0) continue;
+        const int64_t now = esp_timer_get_time();
+        if (now < channel.next_check_us) {
+            if (panel_board_release_newer(channel.latest, fw.installed))
+                strlcpy(offer->available, channel.latest, sizeof(offer->available));
+        } else if (!board_release_busy) {
+            board_release_busy = xTaskCreate(board_release_task, "board_release",
+                8192, &channel, 3, nullptr) == pdPASS;
+            if (!board_release_busy) channel.next_check_us = now + 60000000;
+        }
+        break;
+    }
+}
+
 void release_check_task(void *)
 {
     char clock[PANEL_CLOCK_TEXT_SIZE];
     panel_update_result_t result{};
-    if (panel_clock_format(std::time(nullptr), clock))
+    if (panel_clock_format(std::time(nullptr), clock)) {
+        xSemaphoreTake(s_release_transport, portMAX_DELAY);
         result = panel_update_check(esp_app_get_description()->version);
-    else
+        xSemaphoreGive(s_release_transport);
+    } else
         result.state = PANEL_UPDATE_CLOCK_UNSET;
     if (!panel_update_can_install()) result.asset_url[0] = 0;
     if (result.state == PANEL_UPDATE_NEWER && result.asset_url[0])
@@ -129,12 +192,14 @@ void install_task(void *arg)
     auto *release = static_cast<panel_update_result_t *>(arg);
     release->state = PANEL_UPDATE_DOWNLOADING;
     release->percent = 0;
+    xSemaphoreTake(s_release_transport, portMAX_DELAY);
     const esp_err_t display_mode = panel_platform_set_update_display_mode(true);
     if (display_mode != ESP_OK)
         ESP_LOGW(kTag, "Could not lower LCD pixel clock for OTA");
     bool ok = panel_update_install(release, report_install);
     if (display_mode == ESP_OK && panel_platform_set_update_display_mode(false) != ESP_OK)
         ESP_LOGW(kTag, "Could not restore LCD pixel clock after OTA");
+    xSemaphoreGive(s_release_transport);
     release->state = ok ? PANEL_UPDATE_RESTARTING : PANEL_UPDATE_INSTALL_FAILED;
     report_install(release);
     free(release);
@@ -1403,6 +1468,8 @@ extern "C" void panel_controller_start(void)
     s_profile_updated = &s_dashboard_profile_buffers[2];
     s_profile_claim = &s_dashboard_profile_buffers[3];
     s_profile_cache = &s_dashboard_profile_buffers[4];
+    s_release_transport = xSemaphoreCreateMutex();
+    ESP_ERROR_CHECK(s_release_transport ? ESP_OK : ESP_ERR_NO_MEM);
     s_device_registry_mutex = xSemaphoreCreateMutex();
     ESP_ERROR_CHECK(s_device_registry_mutex ? ESP_OK : ESP_ERR_NO_MEM);
     s_persistence_commands =
@@ -1429,6 +1496,7 @@ extern "C" void panel_controller_start(void)
         .dashboard_selection_saved = dashboard_selection_saved,
         .dashboard_order_saved = dashboard_order_saved,
         .diagnostics_requested = diagnostics_requested,
+        .board_release_requested = board_release_requested,
         .release_check_requested = release_check_requested,
         .install_release = install_release,
         .color_scheme_requested = color_scheme_requested,

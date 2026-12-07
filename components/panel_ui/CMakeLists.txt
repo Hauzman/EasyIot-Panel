@@ -17,7 +17,7 @@ idf_component_register(
          "panel_theme.c" "panel_theme_palette.c" "panel_ui_policy.c"
          "dashboard_layout.c" "dashboard_model.c"
          "panel_startup.c" "panel_startup_view.c" "onofre_logo.c"
-         "onofre_logo_light.c"
+         "onofre_logo_light.c" "onofre_board_update_icon.c"
     INCLUDE_DIRS "include"
     REQUIRES easyiot_discovery easyiot_session esp_app_format lvgl panel_environment
              panel_display_power panel_storage panel_time panel_updates panel_wifi)

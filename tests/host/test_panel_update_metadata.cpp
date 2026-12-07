@@ -28,6 +28,24 @@ panel_update_result_t parse(const std::string &payload,
 
 int main()
 {
+    char latest[PANEL_UPDATE_VERSION_SIZE];
+    const std::string board_version = " 9.249\r\n";
+    assert(panel_board_release_parse(board_version.data(), board_version.size(), latest));
+    assert(std::string(latest) == "9.249");
+    assert(panel_board_release_newer(latest, "9.248"));
+    assert(panel_board_release_newer("9.100", "9.99"));
+    assert(!panel_board_release_newer("9.249", "9.249.0"));
+    assert(!panel_board_release_newer("9.249", "10.1"));
+    assert(!panel_board_release_newer("9.249", "unknown"));
+    const std::string invalid_releases[] = {
+        "", " ", "9", "9.", "9.249-beta", "9.249.0.0.1", "9.249 text", "<html>",
+        "4294967296.1", std::string("9.249\0bad", 9), std::string(100, '9')
+    };
+    for (const auto &body : invalid_releases) {
+        assert(!panel_board_release_parse(body.data(), body.size(), latest));
+        assert(!latest[0]);
+    }
+
     const std::string published = release_with_assets(
         "{\"state\":\"uploaded\",\"name\":\"BUILD_INFO.txt\"}," +
         firmware_asset("0.3.3+46"));

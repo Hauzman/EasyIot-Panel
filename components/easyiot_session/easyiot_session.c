@@ -1472,6 +1472,17 @@ bool easyiot_session_receive(easyiot_session_event_t *event, TickType_t timeout)
     return event && s_events && xQueueReceive(s_events, event, timeout) == pdTRUE;
 }
 
+esp_err_t easyiot_session_board_firmware(const char *hardware_id,
+                                         easyiot_board_firmware_t *out)
+{
+    if (!hardware_id || !out || !s_slots_mutex) return ESP_ERR_INVALID_ARG;
+    xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+    const int index = find_slot_locked(hardware_id);
+    if (index >= 0) *out = s_slots[index].config.firmware;
+    xSemaphoreGive(s_slots_mutex);
+    return index >= 0 ? ESP_OK : ESP_ERR_NOT_FOUND;
+}
+
 esp_err_t easyiot_session_copy_config(const char *hardware_id,
                                       easyiot_config_t *output)
 {

@@ -15,7 +15,7 @@ lv_obj_t *panel_widget_icon_plate(lv_obj_t *parent, const char *symbol,
                                   lv_coord_t y, lv_coord_t size);
 void panel_widget_style_button(lv_obj_t *button, uint32_t color);
 void panel_widget_style_primary_button(lv_obj_t *button);
-void panel_widget_board_icon(lv_obj_t *row);
+lv_obj_t *panel_widget_board_icon(lv_obj_t *row);
 lv_obj_t *panel_widget_brand_logo(lv_obj_t *parent, lv_coord_t x,
                                   lv_coord_t y);
 lv_obj_t *panel_widget_header(lv_obj_t *screen, bool show_back,

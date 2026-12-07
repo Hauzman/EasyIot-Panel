@@ -53,7 +53,7 @@ void panel_widget_style_primary_button(lv_obj_t *button)
     panel_theme_style_button(button, PANEL_COLOR_BRAND, true);
 }
 
-void panel_widget_board_icon(lv_obj_t *row)
+lv_obj_t *panel_widget_board_icon(lv_obj_t *row)
 {
     // The first 37 of the logo's 121 columns contain the symbol. Crop before
     // the wordmark and scale the original artwork to fit the board row.
@@ -68,6 +68,7 @@ void panel_widget_board_icon(lv_obj_t *row)
     lv_img_set_zoom(image, 192);
     lv_obj_set_pos(image, 0, 0);
     lv_obj_clear_flag(image, LV_OBJ_FLAG_CLICKABLE);
+    return crop;
 }
 
 lv_obj_t *panel_widget_brand_logo(lv_obj_t *parent, lv_coord_t x,

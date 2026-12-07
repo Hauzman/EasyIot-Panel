@@ -12,6 +12,11 @@ extern "C" {
 #define PANEL_UPDATE_MAX_RESPONSE (24 * 1024)
 #define PANEL_UPDATE_URL_SIZE 256
 
+typedef struct {
+    char installed[24];
+    char available[PANEL_UPDATE_VERSION_SIZE];
+} panel_board_offer_t;
+
 typedef enum {
     PANEL_UPDATE_IDLE,
     PANEL_UPDATE_CHECKING,
@@ -36,12 +41,16 @@ typedef struct {
     unsigned percent;
 } panel_update_result_t;
 
+bool panel_board_release_parse(const char *body, size_t length,
+                               char latest[PANEL_UPDATE_VERSION_SIZE]);
+bool panel_board_release_newer(const char *candidate, const char *installed);
 bool panel_update_is_newer(const char *candidate, const char *installed);
 panel_update_result_t panel_update_parse_release(
     const char *response, size_t length, const char *installed);
 
 #ifdef ESP_PLATFORM
-// Blocking HTTPS metadata request for a worker task.
+// Blocking HTTPS metadata requests for worker tasks.
+bool panel_board_release_check(const char *variant, char latest[PANEL_UPDATE_VERSION_SIZE]);
 panel_update_result_t panel_update_check(const char *installed);
 bool panel_update_can_install(void);
 typedef void (*panel_update_report_t)(const panel_update_result_t *result);

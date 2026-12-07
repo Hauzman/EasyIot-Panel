@@ -7,6 +7,7 @@
 #include "easyiot_protocol.h"
 #include "lvgl.h"
 #include "panel_ui_policy.h"
+#include "panel_updates.h"
 
 typedef enum {
     PANEL_DEVICES_TAB_DISCOVER,
@@ -21,8 +22,15 @@ typedef struct {
 } panel_devices_view_handles_t;
 
 typedef struct {
+    lv_obj_t *plain_icon;
+    lv_obj_t *metadata;
+    lv_obj_t *update_icon;
+} panel_board_row_firmware_t;
+
+typedef struct {
     const easyiot_discovered_device_t *device;
     size_t source_index;
+    panel_board_row_firmware_t *firmware_widgets;
     bool discovered;
     bool session_known;
     panel_session_status_t session_status;
@@ -44,8 +52,12 @@ void panel_devices_view_render(
     const char *empty_text,
     lv_event_cb_t row_callback);
 
+void panel_board_row_update_firmware(const panel_board_row_firmware_t *widgets,
+    const easyiot_discovered_device_t *device, bool discovered, const panel_board_offer_t *offer);
+void panel_board_detail_update_firmware(lv_obj_t *label, const char *fallback, bool discovered,
+                                        const panel_board_offer_t *offer);
 lv_obj_t *panel_board_detail_view_create(
     const easyiot_discovered_device_t *device, bool discovered,
     const easyiot_feature_t *const *features, size_t count,
     lv_event_cb_t back, lv_event_cb_t choose,
-    lv_event_cb_t remove_controls, lv_event_cb_t remove_board);
+    lv_event_cb_t remove_controls, lv_event_cb_t remove_board, lv_obj_t **firmware_label);

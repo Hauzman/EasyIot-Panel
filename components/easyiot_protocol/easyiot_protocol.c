@@ -178,6 +178,12 @@ easyiot_parse_result_t easyiot_parse_config(const char *payload, size_t length,
     if (result == EASYIOT_PARSE_OK)
         result = required_string(root, "nodeId", parsed->node_id,
                                  sizeof(parsed->node_id));
+    // Older boards omit these fields. Missing or oversized metadata disables
+    // release lookup without affecting the board's controls.
+    (void)required_string(root, "firmware", parsed->firmware.installed,
+                          sizeof(parsed->firmware.installed));
+    (void)required_string(root, "mcu", parsed->firmware.variant,
+                          sizeof(parsed->firmware.variant));
     const cJSON *features = cJSON_GetObjectItemCaseSensitive(root, "features");
     if (result == EASYIOT_PARSE_OK && !cJSON_IsArray(features))
         result = EASYIOT_PARSE_INVALID_SCHEMA;

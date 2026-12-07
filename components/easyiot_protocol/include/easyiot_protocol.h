@@ -44,6 +44,10 @@ typedef struct {
     float humidity;
 } easyiot_climate_reading_t;
 typedef struct {
+    char installed[24], variant[24];
+} easyiot_board_firmware_t;
+typedef struct {
+    easyiot_board_firmware_t firmware;
     char chip_id[32], node_id[32];
     size_t feature_count;
     easyiot_feature_t features[EASYIOT_FEATURE_MAX];

@@ -133,6 +133,10 @@ Rows in **My boards** show connection issues beside the board name. Tap a row
 to open its details. **Add board** shows scan progress,
 failure, or the new boards found on the current Wi-Fi network. Live state
 continues to update while either list is open.
+While **My boards** is open, a lime up-arrow on a board icon means a newer
+release is available for that board’s verified firmware variant. Tap the row
+to see both versions. Opening the row only displays information. The check
+needs internet access and a synchronized panel clock.
 On a panel with the two-slot updater, a green **FW.** label with a download
 arrow means a newer panel update is available. Tap it, choose **Update**, and
 confirm the version. Keep the panel powered while the bar fills. After the
