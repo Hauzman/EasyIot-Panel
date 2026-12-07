@@ -8,18 +8,6 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
-- Add a panel firmware version link in the Home header and Settings → Updates.
-  The panel automatically checks for a new build after Wi-Fi connects and
-  daily thereafter. The screen shows the installed version and highlights a
-  newer release in green. A newer prerelease is labeled “New test version”.
-  A thin green line moves during the check. Two-slot panels show a download
-  arrow and an Update button for a newer OTA package. Confirmation starts a
-  signed download with a byte-based progress bar and a verified restart.
-- Hold a remote temperature tile to view recent readings. The graph shows gaps
-  after disconnects and keeps its history in memory until restart.
-- Open the numeric keypad for manual IP entry and keep hostname entry
-  accessible with the ABC button.
-
 - Restyle Home, the navigation drawer, board management, and Settings using
   the Onofre phone app as a reference. Home has rounded controls with clear
   On/Off labels and space for nine controls plus the sensor strip. My boards
@@ -113,6 +101,22 @@ validated until the relevant acceptance gate is recorded.
   already-established ONLINE state. A transient ESP-IDF refusal while starting
   an automatic saved-network connection now enters the same bounded recovery
   path instead of leaving the panel on a terminal failure screen.
+
+## [0.3.4] - 2026-12-07 (prerelease)
+
+- Add a panel firmware version link in the Home header and Settings → Updates.
+  The panel automatically checks for a new build after Wi-Fi connects and
+  daily thereafter. The screen shows the installed version and highlights a
+  newer release in green. A newer prerelease is labeled “New test version”.
+  A thin green line moves during the check. Two-slot panels show a download
+  arrow and an Update button for a newer OTA package. Confirmation starts a
+  signed download with a byte-based progress bar and a verified restart.
+- Hold a remote temperature tile to view recent readings. The graph shows gaps
+  after disconnects and keeps its history in memory until restart.
+- Open the numeric keypad for manual IP entry and keep hostname entry
+  accessible with the ABC button.
+
+- Release the signed OTA package for the D1S on-device update test.
 
 ## [0.3.3] - 2026-08-28
 

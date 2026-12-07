@@ -1,8 +1,8 @@
 # EasyIot-Panel To Do
 
 - Owner: Alexandru Hauzman
-- Updated: 2026-12-04
-- Current checkpoint: v0.3.3
+- Updated: 2026-12-07
+- Current checkpoint: v0.3.4
 
 ## Working rules
 
