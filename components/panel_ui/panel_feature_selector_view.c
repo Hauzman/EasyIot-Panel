@@ -39,9 +39,16 @@ void panel_feature_selector_view_create(
     panel_theme_apply_screen(screen);
     panel_widget_header(screen, true, back_callback, "LOCAL",
                         PANEL_COLOR_HEALTHY, false, NULL, NULL, NULL);
-    panel_widget_page_heading(
-        screen, "CHOOSE CONTROLS",
-        device_name && device_name[0] ? device_name : "EasyIot device");
+    lv_obj_t *name = panel_widget_label(
+        screen, device_name && device_name[0] ? device_name : "Board",
+        panel_theme_font_title(), PANEL_COLOR_TEXT);
+    lv_obj_set_pos(name, PAGE_MARGIN, 57);
+    lv_obj_set_width(name, PAGE_WIDTH);
+    lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+    lv_obj_t *instruction = panel_widget_label(
+        screen, "Choose controls for Home", panel_theme_font_caption(),
+        PANEL_COLOR_MUTED);
+    lv_obj_set_pos(instruction, PAGE_MARGIN, 86);
 
     handles->select_all = lv_btn_create(screen);
     lv_obj_set_pos(handles->select_all, PAGE_MARGIN, 112);
@@ -51,11 +58,11 @@ void panel_feature_selector_view_create(
                         LV_EVENT_CLICKED, NULL);
     char select_text[24];
     if (selection_limit == 0)
-        snprintf(select_text, sizeof(select_text), "DASHBOARD FULL");
+        snprintf(select_text, sizeof(select_text), "Home is full");
     else if (feature_count <= selection_limit)
-        snprintf(select_text, sizeof(select_text), "SELECT ALL");
+        snprintf(select_text, sizeof(select_text), "Select all");
     else
-        snprintf(select_text, sizeof(select_text), "SELECT %u",
+        snprintf(select_text, sizeof(select_text), "Select %u",
                  (unsigned)selection_limit);
     lv_obj_t *select_label = panel_widget_label(
         handles->select_all, select_text, panel_theme_font_caption(),
@@ -70,7 +77,7 @@ void panel_feature_selector_view_create(
     lv_obj_add_event_cb(handles->clear_all, clear_all_callback,
                         LV_EVENT_CLICKED, NULL);
     lv_obj_t *clear_label = panel_widget_label(
-        handles->clear_all, "CLEAR ALL", panel_theme_font_caption(),
+        handles->clear_all, "Clear all", panel_theme_font_caption(),
         PANEL_COLOR_MUTED);
     lv_obj_center(clear_label);
 
@@ -129,7 +136,7 @@ void panel_feature_selector_view_create(
     panel_widget_style_primary_button(handles->apply);
     lv_obj_add_event_cb(handles->apply, apply_callback, LV_EVENT_CLICKED, NULL);
     lv_obj_t *label = panel_widget_label(
-        handles->apply, "SAVE CONTROLS", panel_theme_font_body(),
+        handles->apply, "Save controls", panel_theme_font_body(),
         PANEL_COLOR_BACKGROUND);
     lv_obj_center(label);
 }

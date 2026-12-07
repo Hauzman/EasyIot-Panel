@@ -8,6 +8,10 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Tighten the menu rows and close icon, group the board tabs, and clarify
+  the scan, manual address and board login screens. My boards groups each board’s
+  status and actions, and the control picker now leads with the board name.
+
 - Align the menu rows with the Onofre phone app and use the panel’s theme accent
   for available firmware on Home and the update screen.
 

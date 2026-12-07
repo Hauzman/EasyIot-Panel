@@ -75,7 +75,7 @@ To switch networks later, open **Menu → Settings → Wi-Fi → Scan networks**
 
 If a board is missing, tap **Rescan**. Saved boards are listed under **My boards**.
 For a board you can reach in a browser but can’t discover, use **Add board →
-Manual**. Enter the board’s IPv4 address or hostname and HTTP port. The form
+Enter IP or hostname**. Enter the board’s IPv4 address or hostname and HTTP port. The form
 defaults to port `80`. Tap **Continue**, then enter its web interface login.
 
 #### Use and manage Home
@@ -96,9 +96,9 @@ defaults to port `80`. Tap **Continue**, then enter its web interface login.
 
 | What you see | What to check |
 | --- | --- |
-| No boards found | Check that the panel is online and the board’s web interface opens from the same local network. Try **Rescan** or **Manual**. |
+| No boards found | Check that the panel is online and the board’s web interface opens from the same local network. Try **Rescan** or **Enter IP or hostname**. |
 | Authentication failed | Check the local board username and password by signing in to its web interface. |
-| A saved board is missing | Tap **Show offline saved** in **My boards**. When the panel reconnects to a saved Wi-Fi network, it loads that network’s Home layout. |
+| A saved board is missing | Tap **Show offline boards** in **My boards**. When the panel reconnects to a saved Wi-Fi network, it loads that network’s Home layout. |
 | A control is reconnecting or unavailable | Check that the board is powered and reachable. Open **Settings → Diagnostics** to see the last reported issue. |
 
 </details>

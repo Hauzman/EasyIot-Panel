@@ -1183,13 +1183,13 @@ static void render_device_rows(void)
                 "REMOVING SAVED", PANEL_STATUS_WARNING};
         }
     }
-    const char *empty_text = "No new boards found";
+    const char *empty_text = "Check that the board is on this Wi-Fi, then tap Rescan.";
     if (!discover_view)
         empty_text = saved_count ? "No available boards" : "No saved boards";
     else if (s_discovery_state == EASYIOT_DISCOVERY_SCANNING)
-        empty_text = "Searching local network...";
+        empty_text = "Nearby boards will appear here.";
     else if (s_discovery_state == EASYIOT_DISCOVERY_FAILED)
-        empty_text = "Scan failed. Tap Rescan to retry.";
+        empty_text = "Tap Rescan to try again, or enter the board address.";
 
     const panel_devices_view_handles_t handles = {
         .active_tab = s_devices_tab,
@@ -1208,7 +1208,7 @@ static void render_device_rows(void)
     char detail[80];
     panel_color_t color = PANEL_COLOR_MUTED;
     if (discover_view && s_discovery_state == EASYIOT_DISCOVERY_SCANNING) {
-        snprintf(detail, sizeof(detail), "Searching for EasyIot devices");
+        snprintf(detail, sizeof(detail), "Searching this network...");
         color = PANEL_COLOR_INFO;
     } else if (discover_view && s_discovery_state == EASYIOT_DISCOVERY_FAILED) {
         snprintf(detail, sizeof(detail), "Discovery failed");
@@ -1217,7 +1217,7 @@ static void render_device_rows(void)
         snprintf(detail, sizeof(detail), "%u new board%s found",
                  (unsigned)discovered_count,
                  discovered_count == 1 ? "" : "s");
-        color = discovered_count ? PANEL_COLOR_HEALTHY : PANEL_COLOR_WARNING;
+        color = discovered_count ? PANEL_COLOR_BRAND : PANEL_COLOR_MUTED;
     } else {
         snprintf(detail, sizeof(detail), "%u saved  |  %u live",
                  (unsigned)saved_count, (unsigned)live_count);

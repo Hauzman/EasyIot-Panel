@@ -61,9 +61,9 @@ void panel_device_setup_view_create_manual(
                         PANEL_COLOR_INFO, false, NULL, NULL,
                         &handles->status_badge);
     panel_widget_page_heading(
-        screen, LV_SYMBOL_PLUS "  ADD DEVICE",
-        "Use this when local discovery cannot find the board");
-    field_label(screen, "HOSTNAME OR IPV4", 116);
+        screen, "Add by address",
+        "Enter the address shown in the board WebUI or app.");
+    field_label(screen, "IP address or hostname", 116);
     handles->host = input(screen, "Device address", 136,
                           EASYIOT_SESSION_HOST_MAX, input_callback);
     lv_obj_set_width(handles->host, 334);
@@ -77,12 +77,12 @@ void panel_device_setup_view_create_manual(
     lv_obj_add_event_cb(address_mode, address_mode_callback, LV_EVENT_CLICKED,
                         mode_label);
 
-    field_label(screen, "HTTP PORT", 194);
+    field_label(screen, "HTTP port", 194);
     handles->port = input(screen, "Port", 214, 5, input_callback);
     lv_textarea_set_accepted_chars(handles->port, "0123456789");
     lv_textarea_set_text(handles->port, "80");
     handles->status = panel_widget_label(
-        screen, "Authenticated configuration verifies device identity",
+        screen, "Use port 80 unless the board uses a different port.",
         panel_theme_font_caption(), PANEL_COLOR_MUTED);
     lv_obj_set_pos(handles->status, PAGE_MARGIN, 278);
     lv_obj_set_width(handles->status, PAGE_WIDTH);
@@ -94,7 +94,7 @@ void panel_device_setup_view_create_manual(
     lv_obj_add_event_cb(handles->connect, continue_callback, LV_EVENT_CLICKED,
                         NULL);
     lv_obj_t *label = panel_widget_label(
-        handles->connect, "CONTINUE", panel_theme_font_body(),
+        handles->connect, "Continue", panel_theme_font_body(),
         PANEL_COLOR_BACKGROUND);
     lv_obj_center(label);
     handles->keyboard = keyboard(screen, handles->host, keyboard_callback);
@@ -129,16 +129,16 @@ void panel_device_setup_view_create_login(
     lv_obj_set_width(endpoint_label, 436);
     lv_label_set_long_mode(endpoint_label, LV_LABEL_LONG_DOT);
 
-    field_label(screen, "LOCAL DEVICE USERNAME", 124);
+    field_label(screen, "Board username", 124);
     handles->username = input(screen, "Username", 144,
                               EASYIOT_SESSION_USERNAME_MAX, input_callback);
-    field_label(screen, "LOCAL DEVICE PASSWORD", 202);
+    field_label(screen, "Board password", 202);
     handles->password = input(screen, "Password", 218,
                               EASYIOT_SESSION_PASSWORD_MAX, input_callback);
     lv_textarea_set_password_mode(handles->password, true);
     lv_textarea_set_password_show_time(handles->password, 700);
     handles->status = panel_widget_label(
-        screen, "Credentials optional on debug firmware",
+        screen, "Use the same login as the board WebUI.",
         &lv_font_montserrat_14, PANEL_COLOR_INFO);
     lv_obj_set_pos(handles->status, 22, 278);
     lv_obj_set_width(handles->status, 436);
@@ -151,11 +151,11 @@ void panel_device_setup_view_create_login(
     lv_obj_add_event_cb(handles->connect, login_callback, LV_EVENT_CLICKED,
                         NULL);
     lv_obj_t *login = panel_widget_label(
-        handles->connect, "CONNECT", &lv_font_montserrat_20,
+        handles->connect, "Connect", &lv_font_montserrat_20,
         PANEL_COLOR_BACKGROUND);
     lv_obj_center(login);
     panel_widget_footer_hint(
-        screen, "Local board login - not the Onofre mobile account");
+        screen, "Leave blank if the board allows access without a login.");
     handles->keyboard = keyboard(screen, handles->username,
                                  keyboard_callback);
 }

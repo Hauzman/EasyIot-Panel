@@ -6,10 +6,10 @@
 enum {
     SCREEN_WIDTH = 480,
     SCREEN_HEIGHT = 480,
-    DRAWER_WIDTH = 320,
+    DRAWER_WIDTH = 280,
     DRAWER_MARGIN = 14,
     BUTTON_WIDTH = DRAWER_WIDTH - (DRAWER_MARGIN * 2),
-    BUTTON_HEIGHT = 58,
+    BUTTON_HEIGHT = 50,
 };
 
 // Compact line icons share a 20-pixel canvas with the same stroke in both themes.
@@ -74,7 +74,7 @@ static void navigation_button(lv_obj_t *drawer, lv_coord_t y,
     lv_obj_t *value = panel_widget_label(
         button, text, panel_theme_font_body(),
         active ? PANEL_COLOR_BRAND : PANEL_COLOR_TEXT);
-    lv_obj_align(value, LV_ALIGN_LEFT_MID, 42, 0);
+    lv_obj_align(value, LV_ALIGN_LEFT_MID, 35, 0);
 }
 
 lv_obj_t *panel_navigation_view_create(
@@ -110,8 +110,10 @@ lv_obj_t *panel_navigation_view_create(
     panel_widget_brand_logo(drawer, 18, 15);
 
     lv_obj_t *close = lv_btn_create(drawer);
-    lv_obj_set_pos(close, 264, 4);
-    lv_obj_set_size(close, 50, 50);
+    lv_obj_set_pos(close, DRAWER_WIDTH - DRAWER_MARGIN - 32, 13);
+    lv_obj_set_size(close, 32, 32);
+    lv_obj_set_ext_click_area(close, 9);
+    lv_obj_set_style_pad_all(close, 0, 0);
     lv_obj_set_style_bg_color(close, panel_theme_color(PANEL_COLOR_SUNK), 0);
     lv_obj_set_style_bg_opa(close, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(close, 0, 0);
@@ -124,12 +126,12 @@ lv_obj_t *panel_navigation_view_create(
     if (callbacks->close)
         lv_obj_add_event_cb(close, callbacks->close, LV_EVENT_CLICKED, NULL);
     lv_obj_t *close_icon = panel_widget_label(
-        close, LV_SYMBOL_CLOSE, &lv_font_montserrat_28,
+        close, LV_SYMBOL_CLOSE, panel_theme_font_body(),
         PANEL_COLOR_MUTED);
     lv_obj_center(close_icon);
 
     lv_obj_t *divider = lv_obj_create(drawer);
-    lv_obj_set_pos(divider, 14, 64);
+    lv_obj_set_pos(divider, DRAWER_MARGIN, 58);
     lv_obj_set_size(divider, BUTTON_WIDTH, 1);
     lv_obj_set_style_bg_color(divider,
                               panel_theme_color(PANEL_COLOR_BRAND), 0);
@@ -138,15 +140,15 @@ lv_obj_t *panel_navigation_view_create(
     lv_obj_clear_flag(divider,
                       LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
 
-    navigation_button(drawer, 68, "Home", ICON_POINTS(home_icon), true,
+    navigation_button(drawer, 60, "Home", ICON_POINTS(home_icon), true,
                       callbacks->dashboard);
-    navigation_button(drawer, 126, "My boards", ICON_POINTS(boards_icon),
+    navigation_button(drawer, 110, "My boards", ICON_POINTS(boards_icon),
                       false, callbacks->my_boards);
-    navigation_button(drawer, 184, "Add board", ICON_POINTS(add_icon), false,
+    navigation_button(drawer, 160, "Add board", ICON_POINTS(add_icon), false,
                       callbacks->add_board);
-    navigation_button(drawer, 242, "Arrange controls", ICON_POINTS(arrange_icon), false,
+    navigation_button(drawer, 210, "Arrange controls", ICON_POINTS(arrange_icon), false,
                       callbacks->arrange_controls);
-    navigation_button(drawer, 300, "Settings", ICON_POINTS(settings_icon), false,
+    navigation_button(drawer, 260, "Settings", ICON_POINTS(settings_icon), false,
                       callbacks->settings);
 
     lv_obj_move_foreground(overlay);
