@@ -83,6 +83,13 @@ defaults to port `80`. Tap **Continue**, then enter its web interface login.
 
 - **Operate a device.** Tap its control once. The tile shows the last confirmed
   state until the board reports the result. Supported sensor tiles show readings.
+- **View temperature history.** Tap a board’s temperature tile or the temperature
+  reading in **Environment** to open its graph. It holds the latest 32 samples
+  since startup. A gap marks an interrupted sensor connection. Tap Back to
+  return to your Home layout.
+
+  <img src="docs/screenshots/temperature-history.png" width="280" alt="Panel temperature graph showing sample readings and a gap after a sensor disconnect">
+
 - **Rearrange controls.** Open **Menu → Arrange controls**, drag a tile to a
   numbered slot, and tap **Save**. Dropping on an occupied slot swaps the tiles.
 - **Manage a saved board.** Open **My boards** and tap its name to see its Home
@@ -110,8 +117,11 @@ defaults to port `80`. Tap **Continue**, then enter its web interface login.
   <img src="docs/screenshots/board-updates.png" width="320" alt="Board updates review showing two available updates, one up-to-date board, one offline board, and the Update all (2) button">
 
 - **Adjust the display.** Tap the sun or moon on **Home** to switch themes. Use
-  **Settings → Display power** to set the screen timeout, or **Settings → Time**
-  to set the timezone.
+  **Settings → Display power** to choose when the screen turns off. On the same
+  page, **Return to Home after** can close idle menus after 5, 15, or 30 seconds.
+  It defaults to **Off**. Setup, edits, confirmations, graphs, and update screens
+  stay open. Tap **Save display settings** to keep both choices after a restart.
+  Set the timezone in **Settings → Time**.
 
 #### If something goes wrong
 

@@ -366,6 +366,19 @@ void panel_dashboard_view_update_climate(
     }
 }
 
+void panel_dashboard_bind_temperature(panel_dashboard_environment_handles_t *handles,
+                                      lv_event_cb_t callback)
+{
+    if (!handles || !handles->card || !callback) return;
+    lv_obj_t *target = lv_obj_create(handles->card);
+    lv_obj_remove_style_all(target);
+    lv_obj_clear_flag(target, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(target, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_pos(target, 0, 25);
+    lv_obj_add_event_cb(target, callback, LV_EVENT_CLICKED, NULL);
+    handles->temperature_target = target;
+}
+
 void panel_dashboard_view_set_environment(
     const panel_dashboard_environment_handles_t *handles,
     const panel_dashboard_environment_t *environment)
@@ -401,6 +414,12 @@ void panel_dashboard_view_set_environment(
         visible_count > 0
             ? (lv_coord_t)(ENVIRONMENT_CONTENT_WIDTH / visible_count)
             : ENVIRONMENT_CONTENT_WIDTH;
+    if (handles->temperature_target) {
+        lv_obj_set_size(handles->temperature_target, column_width, 53);
+        if (environment->valid[PANEL_ENVIRONMENT_TEMPERATURE])
+            lv_obj_clear_flag(handles->temperature_target, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(handles->temperature_target, LV_OBJ_FLAG_HIDDEN);
+    }
     size_t visible_index = 0;
     for (size_t index = 0; index < ENVIRONMENT_VALUE_COUNT; ++index) {
         if (!handles->names[index] || !handles->values[index]) continue;
@@ -526,18 +545,18 @@ void panel_dashboard_view_create(
         panel_theme_style_surface(tile_handles->card, false);
         lv_obj_set_style_pad_all(tile_handles->card, 0, 0);
         lv_obj_clear_flag(tile_handles->card, LV_OBJ_FLAG_SCROLLABLE);
-        if (tiles[index].interactive || tile_long_press_callback) {
+        const bool tap_enabled = tile_callback && (tiles[index].interactive ||
+                                     tiles[index].visual == PANEL_FEATURE_VISUAL_CLIMATE_SENSOR);
+        if (tap_enabled || tile_long_press_callback)
             lv_obj_add_flag(tile_handles->card, LV_OBJ_FLAG_CLICKABLE);
-        }
-        if (tiles[index].interactive) {
+        else
+            lv_obj_clear_flag(tile_handles->card, LV_OBJ_FLAG_CLICKABLE);
+        if (tap_enabled) {
             lv_obj_set_style_bg_color(tile_handles->card,
                                       panel_theme_color(PANEL_COLOR_SURFACE_RAISED),
                                       LV_STATE_PRESSED);
             lv_obj_add_event_cb(tile_handles->card, tile_callback,
-                                LV_EVENT_CLICKED,
-                                tiles[index].event_user_data);
-        } else if (!tile_long_press_callback) {
-            lv_obj_clear_flag(tile_handles->card, LV_OBJ_FLAG_CLICKABLE);
+                                LV_EVENT_CLICKED, tiles[index].event_user_data);
         }
         if (tile_long_press_callback)
             lv_obj_add_event_cb(tile_handles->card, tile_long_press_callback,

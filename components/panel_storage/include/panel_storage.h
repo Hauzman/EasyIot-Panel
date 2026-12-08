@@ -161,9 +161,9 @@ esp_err_t panel_storage_clear_wifi(void);
 esp_err_t panel_storage_load_color_scheme(panel_color_scheme_t *scheme,
                                           bool *found);
 esp_err_t panel_storage_save_color_scheme(panel_color_scheme_t scheme);
-esp_err_t panel_storage_load_display_timeout(panel_display_timeout_t *timeout,
+esp_err_t panel_storage_load_display_settings(panel_display_settings_t *settings,
                                              bool *found);
-esp_err_t panel_storage_save_display_timeout(panel_display_timeout_t timeout);
+esp_err_t panel_storage_save_display_settings(panel_display_settings_t settings);
 esp_err_t panel_storage_load_timezone(panel_timezone_t *timezone, bool *found);
 esp_err_t panel_storage_save_timezone(panel_timezone_t timezone);
 esp_err_t panel_storage_load_devices(panel_device_registry_t *registry);

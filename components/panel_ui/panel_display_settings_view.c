@@ -25,7 +25,7 @@ static void timeout_options(char *output, size_t capacity)
 }
 
 void panel_display_settings_view_create(
-    panel_display_timeout_t timeout, lv_event_cb_t back_callback,
+    panel_display_settings_t settings, lv_event_cb_t back_callback,
     lv_event_cb_t save_callback, panel_display_settings_handles_t *handles)
 {
     if (!handles) return;
@@ -35,7 +35,7 @@ void panel_display_settings_view_create(
     panel_widget_header(screen, true, back_callback, LV_SYMBOL_POWER,
                         PANEL_COLOR_INFO, false, NULL, NULL, NULL);
 
-    panel_widget_page_heading(screen, "DISPLAY", "Backlight idle control");
+    panel_widget_page_heading(screen, "DISPLAY", "Screen and menu timers");
     lv_obj_t *label = panel_widget_label(
         screen, "TURN SCREEN OFF AFTER", panel_theme_font_label(),
         PANEL_COLOR_MUTED);
@@ -50,22 +50,31 @@ void panel_display_settings_view_create(
     lv_dropdown_set_options(handles->timeout, options);
     lv_dropdown_set_selected(
         handles->timeout,
-        panel_display_timeout_valid(timeout) ? (uint16_t)timeout : 0);
+        (uint16_t)settings.screen);
+
+    label = panel_widget_label(screen, "RETURN TO HOME AFTER", panel_theme_font_label(),
+                               PANEL_COLOR_MUTED);
+    lv_obj_set_pos(label, PAGE_MARGIN, 221);
+    handles->menu_timeout = lv_dropdown_create(screen);
+    lv_obj_set_pos(handles->menu_timeout, PAGE_MARGIN, 248);
+    lv_obj_set_size(handles->menu_timeout, PAGE_WIDTH, 52);
+    panel_theme_style_field(handles->menu_timeout);
+    lv_dropdown_set_options_static(handles->menu_timeout, "Off\n5 seconds\n15 seconds\n30 seconds");
+    lv_dropdown_set_selected(handles->menu_timeout, (uint16_t)settings.menu);
 
     lv_obj_t *detail = panel_widget_label(
         screen,
-        "Touch or the top button wakes the screen. The wake touch is\n"
-        "not sent to a control. Wi-Fi and live updates remain active.",
+        "Idle menus return to Home. Setup and edits stay open.",
         panel_theme_font_caption(), PANEL_COLOR_MUTED);
-    lv_obj_set_pos(detail, PAGE_MARGIN, 226);
+    lv_obj_set_pos(detail, PAGE_MARGIN, 316);
     lv_obj_set_width(detail, PAGE_WIDTH);
 
     handles->save = lv_btn_create(screen);
-    lv_obj_set_pos(handles->save, PAGE_MARGIN, 306);
+    lv_obj_set_pos(handles->save, PAGE_MARGIN, 358);
     lv_obj_set_size(handles->save, PAGE_WIDTH, 54);
     panel_widget_style_primary_button(handles->save);
     lv_obj_t *save_text = panel_widget_label(
-        handles->save, "SAVE DISPLAY SETTING", panel_theme_font_body(),
+        handles->save, "SAVE DISPLAY SETTINGS", panel_theme_font_body(),
         PANEL_COLOR_BACKGROUND);
     lv_obj_center(save_text);
     lv_obj_add_event_cb(handles->save, save_callback, LV_EVENT_CLICKED, NULL);
@@ -73,7 +82,7 @@ void panel_display_settings_view_create(
     handles->status = panel_widget_label(
         screen, "Top button turns the screen on or off",
         panel_theme_font_caption(), PANEL_COLOR_MUTED);
-    lv_obj_set_pos(handles->status, PAGE_MARGIN, 378);
+    lv_obj_set_pos(handles->status, PAGE_MARGIN, 428);
     lv_obj_set_width(handles->status, PAGE_WIDTH);
     lv_obj_set_style_text_align(handles->status, LV_TEXT_ALIGN_CENTER, 0);
 }

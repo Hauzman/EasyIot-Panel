@@ -6,6 +6,22 @@ bool panel_display_timeout_valid(panel_display_timeout_t timeout)
            timeout < PANEL_DISPLAY_TIMEOUT_COUNT;
 }
 
+bool panel_display_settings_valid(panel_display_settings_t settings)
+{
+    return panel_display_timeout_valid(settings.screen) &&
+           settings.menu >= PANEL_MENU_TIMEOUT_OFF && settings.menu < PANEL_MENU_TIMEOUT_COUNT;
+}
+
+uint32_t panel_menu_timeout_seconds(panel_menu_timeout_t timeout)
+{
+    switch (timeout) {
+    case PANEL_MENU_TIMEOUT_5_SECONDS: return 5;
+    case PANEL_MENU_TIMEOUT_15_SECONDS: return 15;
+    case PANEL_MENU_TIMEOUT_30_SECONDS: return 30;
+    default: return 0;
+    }
+}
+
 uint32_t panel_display_timeout_seconds(panel_display_timeout_t timeout)
 {
     switch (timeout) {

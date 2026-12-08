@@ -27,13 +27,13 @@ void panel_sensor_graph_view_create(const char *name, lv_event_cb_t back,
     view->latest = panel_widget_label(
         screen, "", &lv_font_montserrat_28, PANEL_COLOR_TEXT);
     lv_obj_set_pos(view->latest, 16, 123);
-    lv_obj_t *latest_label = panel_widget_label(
+    view->caption = panel_widget_label(
         screen, "Latest recorded", panel_theme_font_caption(), PANEL_COLOR_MUTED);
-    lv_obj_set_pos(latest_label, 16, 157);
+    lv_obj_set_pos(view->caption, 16, 157);
 
     view->chart = lv_chart_create(screen);
-    lv_obj_set_pos(view->chart, 85, 188);
-    lv_obj_set_size(view->chart, 379, 213);
+    lv_obj_set_pos(view->chart, 76, 182);
+    lv_obj_set_size(view->chart, 388, 246);
     lv_obj_clear_flag(view->chart, LV_OBJ_FLAG_SCROLLABLE);
     panel_theme_style_surface(view->chart, false);
     lv_obj_set_style_pad_all(view->chart, 8, 0);
@@ -47,10 +47,10 @@ void panel_sensor_graph_view_create(const char *name, lv_event_cb_t back,
         view->chart, panel_theme_color(PANEL_COLOR_BRAND), LV_CHART_AXIS_PRIMARY_Y);
     view->maximum = panel_widget_label(
         screen, "", panel_theme_font_caption(), PANEL_COLOR_MUTED);
-    lv_obj_set_pos(view->maximum, 16, 194);
+    lv_obj_set_pos(view->maximum, 12, 187);
     view->minimum = panel_widget_label(
         screen, "", panel_theme_font_caption(), PANEL_COLOR_MUTED);
-    lv_obj_set_pos(view->minimum, 16, 377);
+    lv_obj_set_pos(view->minimum, 12, 402);
 
     panel_widget_footer_hint(screen, "Up to 32 readings  |  Resets on restart");
 }
@@ -73,13 +73,15 @@ void panel_sensor_graph_view_render(const panel_sensor_graph_view_t *view,
         latest = value;
     }
 
+    lv_label_set_text(view->caption, count && samples[count - 1] == LV_CHART_POINT_NONE
+                      ? "Signal lost · Latest recorded" : "Latest recorded");
     if (latest == LV_CHART_POINT_NONE) {
         lv_label_set_text(view->latest, "Waiting for readings");
         lv_label_set_text(view->minimum, "--");
         lv_label_set_text(view->maximum, "--");
     } else {
-        minimum -= 5;
-        maximum += 5;
+        minimum = LV_MAX(minimum - 5, -400);
+        maximum = LV_MIN(maximum + 5, 1250);
         lv_chart_set_range(view->chart, LV_CHART_AXIS_PRIMARY_Y, minimum, maximum);
         set_temperature(view->latest, latest);
         set_temperature(view->minimum, minimum);

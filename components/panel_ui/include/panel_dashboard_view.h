@@ -19,6 +19,7 @@ typedef struct {
 typedef struct {
     lv_obj_t *card;
     lv_obj_t *status;
+    lv_obj_t *temperature_target;
     lv_obj_t *names[4];
     lv_obj_t *values[4];
 } panel_dashboard_environment_handles_t;
@@ -67,6 +68,8 @@ void panel_dashboard_view_update_climate(
     const panel_dashboard_tile_handles_t *handles, bool has_temperature,
     float temperature, bool has_humidity, float humidity,
     const char *fallback, uint32_t color, bool exceptional);
+void panel_dashboard_bind_temperature(panel_dashboard_environment_handles_t *handles,
+                                      lv_event_cb_t callback);
 void panel_dashboard_view_set_environment(
     const panel_dashboard_environment_handles_t *handles,
     const panel_dashboard_environment_t *environment);

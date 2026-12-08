@@ -369,9 +369,11 @@ inside the detail screen. Back returns to the list. Review **Add board** and
    close this item until the restored dashboard, controls, D1Pro sensors, eight
    concurrent sessions, and a long idle are physically accepted.
 
-8. [ ] Add a **Return to dashboard** setting for idle menus, independent of the
-   display sleep timer. Offer Off (default), 5, 15, and 30 seconds. Restart the
-   countdown on touch. Keep setup, unsaved edits, and active updates open.
+8. [ ] Hardware-check **Settings → Display power → Return to Home after**.
+   Off (default), 5, 15, and 30 seconds are implemented independently of
+   backlight sleep. The LVGL simulator verified the touch reset, idle return
+   and protected screens. On D1S check both timers after a power cycle and
+   confirm the first touch on a sleeping display only wakes it.
 
 ## Selectable dashboard (P2)
 
@@ -618,14 +620,11 @@ inside the detail screen. Back returns to the list. Review **Add board** and
    Seeed's D1/D1S profile to skip unused LoRa initialization. Each panel keeps
    its own settings. The D1S first boot and Wi-Fi connection passed. See the
    current hardware checks for remaining acceptance.
-6. [ ] Validate the temperature-history graph on hardware. The D1S photo
-   confirmed a live temperature tile from an EasyIot board. Holding a remote
-   climate tile opens a graph of its recent temperature readings. The bounded
-   RAM history separates disconnected segments and resets on reboot. Check
-   first readings, live refresh, reconnect gaps, and Back navigation on D1S.
-   - [ ] Make a single tap on a temperature sensor tile open a larger history
-     graph. Include the panel’s local temperature sensor and the remote board
-     temperature tiles. Back should return to the same dashboard.
+6. [ ] Hardware-check the temperature graph. Single-tap opens the graph for
+   local and remote temperature readings. Remote tiles still support hold.
+   The LVGL simulator verified the 32-sample history, live updates, gaps and
+   return to Home. On D1S check a local sensor unplug/replug with the graph
+   open and a tap on a real EasyIot board’s climate tile.
 
 ## Diagnostics, security, and maintenance (P2)
 

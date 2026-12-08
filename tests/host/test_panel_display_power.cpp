@@ -17,6 +17,16 @@ int main()
                            PANEL_DISPLAY_TIMEOUT_1_MINUTE),
                        "1 minute") == 0);
 
+    const unsigned menu_seconds[] = {0, 5, 15, 30};
+    static_assert(sizeof(menu_seconds) / sizeof(*menu_seconds) == PANEL_MENU_TIMEOUT_COUNT);
+    for (unsigned i = 0; i < PANEL_MENU_TIMEOUT_COUNT; ++i) {
+        const auto menu = static_cast<panel_menu_timeout_t>(i);
+        assert(panel_menu_timeout_seconds(menu) == menu_seconds[i]);
+        assert(panel_display_settings_valid({PANEL_DISPLAY_TIMEOUT_ALWAYS_ON, menu}));
+    }
+    assert(!panel_display_settings_valid({PANEL_DISPLAY_TIMEOUT_COUNT, PANEL_MENU_TIMEOUT_OFF}));
+    assert(!panel_display_settings_valid({PANEL_DISPLAY_TIMEOUT_30_SECONDS, PANEL_MENU_TIMEOUT_COUNT}));
+
     panel_display_touch_policy_t policy{};
     panel_display_touch_result_t result =
         panel_display_touch_update(&policy, false, true);

@@ -252,11 +252,11 @@ esp_err_t panel_storage_save_color_scheme(panel_color_scheme_t scheme)
     return result;
 }
 
-esp_err_t panel_storage_load_display_timeout(panel_display_timeout_t *timeout,
+esp_err_t panel_storage_load_display_settings(panel_display_settings_t *settings,
                                              bool *found)
 {
-    if (!timeout || !found) return ESP_ERR_INVALID_ARG;
-    *timeout = PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
+    if (!settings || !found) return ESP_ERR_INVALID_ARG;
+    *settings = (panel_display_settings_t){0};
     *found = false;
 
     nvs_handle_t handle;
@@ -265,32 +265,42 @@ esp_err_t panel_storage_load_display_timeout(panel_display_timeout_t *timeout,
     if (result != ESP_OK) return result;
 
     uint8_t schema = 0;
-    uint8_t stored = 0;
     result = nvs_get_u8(handle, "schema", &schema);
-    if (result == ESP_OK && schema == DISPLAY_SCHEMA_VERSION)
-        result = nvs_get_u8(handle, "timeout", &stored);
-    nvs_close(handle);
+    if (result != ESP_OK || schema != DISPLAY_SCHEMA_VERSION) {
+        nvs_close(handle);
+        return result == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : result;
+    }
 
-    if (result == ESP_ERR_NVS_NOT_FOUND || schema != DISPLAY_SCHEMA_VERSION)
-        return ESP_OK;
+    // One NVS value commits both dropdowns together, including after a power cut.
+    uint16_t timers = 0;
+    result = nvs_get_u16(handle, "timers", &timers);
+    if (result == ESP_ERR_NVS_NOT_FOUND) {
+        uint8_t old_timeout = 0;
+        result = nvs_get_u8(handle, "timeout", &old_timeout);
+        timers = old_timeout; // Old settings default the menu timer to Off.
+    }
+    nvs_close(handle);
+    if (result == ESP_ERR_NVS_NOT_FOUND) return ESP_OK;
     if (result != ESP_OK) return result;
-    const panel_display_timeout_t candidate =
-        (panel_display_timeout_t)stored;
-    if (!panel_display_timeout_valid(candidate)) return ESP_ERR_INVALID_STATE;
-    *timeout = candidate;
+    panel_display_settings_t candidate = {
+        .screen = (panel_display_timeout_t)(timers & 0xff),
+        .menu = (panel_menu_timeout_t)(timers >> 8),
+    };
+    if (!panel_display_settings_valid(candidate)) return ESP_ERR_INVALID_STATE;
+    *settings = candidate;
     *found = true;
     return ESP_OK;
 }
 
-esp_err_t panel_storage_save_display_timeout(panel_display_timeout_t timeout)
+esp_err_t panel_storage_save_display_settings(panel_display_settings_t settings)
 {
-    if (!panel_display_timeout_valid(timeout)) return ESP_ERR_INVALID_ARG;
+    if (!panel_display_settings_valid(settings)) return ESP_ERR_INVALID_ARG;
     nvs_handle_t handle;
     ESP_RETURN_ON_ERROR(nvs_open(DISPLAY_NAMESPACE, NVS_READWRITE, &handle),
                         "panel_storage", "Opening display storage failed");
     esp_err_t result = nvs_set_u8(handle, "schema", DISPLAY_SCHEMA_VERSION);
-    if (result == ESP_OK)
-        result = nvs_set_u8(handle, "timeout", (uint8_t)timeout);
+    const uint16_t timers = (uint16_t)settings.screen | ((uint16_t)settings.menu << 8);
+    if (result == ESP_OK) result = nvs_set_u16(handle, "timers", timers);
     if (result == ESP_OK) result = nvs_commit(handle);
     nvs_close(handle);
     return result;

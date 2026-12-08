@@ -128,9 +128,10 @@ static panel_color_scheme_t s_color_scheme = PANEL_COLOR_SCHEME_DARK;
 static lv_obj_t *s_appearance_detail;
 static bool s_appearance_pending;
 static lv_obj_t *s_theme_button;
-static panel_display_timeout_t s_display_timeout =
-    PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
-static bool s_display_timeout_pending;
+static panel_display_settings_t s_display_settings;
+static lv_timer_t *s_menu_timer;
+static uint32_t s_menu_entered_at;
+static bool s_display_settings_pending;
 static panel_display_settings_handles_t s_display_handles;
 static panel_updates_view_handles_t s_updates_handles;
 static panel_update_result_t s_update_result;
@@ -153,6 +154,7 @@ typedef struct {
 } sensor_history_t;
 
 static sensor_history_t s_sensor_history[PANEL_UI_DASHBOARD_CONTROL_MAX];
+static sensor_history_t s_local_temperature_history;
 static uint64_t s_sensor_activity;
 static sensor_history_t *s_open_sensor_history;
 static panel_sensor_graph_view_t s_sensor_graph;
@@ -229,9 +231,20 @@ void panel_ui_set_color_scheme(panel_color_scheme_t scheme)
     panel_theme_set_color_scheme(scheme);
 }
 
-void panel_ui_set_display_timeout(panel_display_timeout_t timeout)
+static void return_idle_menu(lv_timer_t *timer);
+
+void panel_ui_set_display_settings(panel_display_settings_t settings)
 {
-    if (panel_display_timeout_valid(timeout)) s_display_timeout = timeout;
+    if (!panel_display_settings_valid(settings)) return;
+    s_display_settings = settings;
+    s_menu_entered_at = lv_tick_get();
+    if (settings.menu == PANEL_MENU_TIMEOUT_OFF) {
+        if (s_menu_timer) lv_timer_pause(s_menu_timer);
+    } else if (s_menu_timer) {
+        lv_timer_resume(s_menu_timer);
+    } else {
+        s_menu_timer = lv_timer_create(return_idle_menu, 250, NULL);
+    }
 }
 
 void panel_ui_set_timezone(panel_timezone_t timezone)
@@ -275,6 +288,30 @@ static bool dashboard_has_saved_controls(void)
 static bool dashboard_return_available(void)
 {
     return s_dashboard_opened || dashboard_has_saved_controls();
+}
+
+static void return_idle_menu(lv_timer_t *timer)
+{
+    (void)timer;
+    const uint32_t timeout_ms = 1000U * panel_menu_timeout_seconds(s_display_settings.menu);
+    const bool browsing = (s_view == VIEW_DASHBOARD && s_navigation_overlay) ||
+        (s_view == VIEW_DEVICE_DISCOVERY && s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD) ||
+        s_view == VIEW_SETTINGS || s_view == VIEW_BOARD_DETAIL || s_view == VIEW_DIAGNOSTICS;
+    if (!browsing || !dashboard_return_available() || s_confirmation_overlay ||
+        s_appearance_pending || s_pending_saved_device_id[0] || panel_board_batch_active() ||
+        s_update_result.state == PANEL_UPDATE_DOWNLOADING ||
+        s_update_result.state == PANEL_UPDATE_VERIFYING ||
+        s_update_result.state == PANEL_UPDATE_RESTARTING) {
+        s_menu_entered_at = lv_tick_get();
+        return;
+    }
+    if (!timeout_ms || lv_tick_elaps(s_menu_entered_at) < timeout_ms ||
+        lv_disp_get_inactive_time(NULL) < timeout_ms) return;
+    if (s_actions.board_update_status && s_actions.board_update_status(NULL) == PANEL_UI_BOARD_UPDATE_BUSY) {
+        s_menu_entered_at = lv_tick_get();
+        return;
+    }
+    create_dashboard_view();
 }
 
 static bool dashboard_control_visible(const dashboard_control_t *control)
@@ -323,6 +360,7 @@ static void update_dashboard_health_badge(void)
 
 static void clear_view_handles(void)
 {
+    s_menu_entered_at = lv_tick_get();
     s_status_badge = NULL;
     s_status_detail = NULL;
     s_network_dropdown = NULL;
@@ -983,17 +1021,23 @@ static void setup_back_event(lv_event_t *event)
         create_dashboard_view();
 }
 
-static void actuator_control_event(lv_event_t *event)
+static void open_remote_temperature(const dashboard_control_t *control);
+
+static void dashboard_tile_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
-        s_view != VIEW_DASHBOARD || !s_actions.device_control_requested ||
-        s_command_pending) {
+        s_view != VIEW_DASHBOARD) {
         return;
     }
     const size_t index = (size_t)(uintptr_t)lv_event_get_user_data(event);
     if (index >= s_dashboard_control_count) return;
     dashboard_control_t *control = &s_dashboard_controls[index];
-    if (!control->feature.milestone_binary_control || !control->tile.card ||
+    if (easyiot_feature_is_climate_sensor(&control->feature)) {
+        open_remote_temperature(control);
+        return;
+    }
+    if (!s_actions.device_control_requested || s_command_pending ||
+        !control->feature.milestone_binary_control || !control->tile.card ||
         lv_obj_has_state(control->tile.card, LV_STATE_DISABLED))
         return;
     const int32_t requested_state =
@@ -1239,6 +1283,15 @@ static void record_sensor_point(sensor_history_t *history, lv_coord_t value)
     if (history == s_open_sensor_history) render_sensor_graph();
 }
 
+static void record_temperature_gap(sensor_history_t *history)
+{
+    if (!history->count) return;
+    const size_t last = (history->next + PANEL_SENSOR_GRAPH_SAMPLES - 1) %
+                        PANEL_SENSOR_GRAPH_SAMPLES;
+    if (history->values[last] != LV_CHART_POINT_NONE)
+        record_sensor_point(history, LV_CHART_POINT_NONE);
+}
+
 static void mark_sensor_history_gap(const char *hardware_id)
 {
     for (size_t i = 0; i < PANEL_UI_DASHBOARD_CONTROL_MAX; ++i) {
@@ -1246,11 +1299,7 @@ static void mark_sensor_history_gap(const char *hardware_id)
         if (!history->count ||
             (hardware_id && strcmp(hardware_id, history->hardware_id) != 0))
             continue;
-        const size_t previous =
-            (history->next + PANEL_SENSOR_GRAPH_SAMPLES - 1) %
-            PANEL_SENSOR_GRAPH_SAMPLES;
-        if (history->values[previous] != LV_CHART_POINT_NONE)
-            record_sensor_point(history, LV_CHART_POINT_NONE);
+        record_temperature_gap(history);
     }
 }
 
@@ -1259,27 +1308,40 @@ static void dashboard_back_event(lv_event_t *event)
     if (lv_event_get_code(event) == LV_EVENT_CLICKED) create_dashboard_view();
 }
 
-static void dashboard_long_press_event(lv_event_t *event)
+static void open_temperature_history(sensor_history_t *history, const char *name)
 {
-    if (lv_event_get_code(event) != LV_EVENT_LONG_PRESSED ||
-        s_view != VIEW_DASHBOARD || s_dashboard_control_count == 0)
-        return;
-    const size_t index = (size_t)(uintptr_t)lv_event_get_user_data(event);
-    if (index >= s_dashboard_control_count) return;
-    const dashboard_control_t *control = &s_dashboard_controls[index];
-    if (!easyiot_feature_is_climate_sensor(&control->feature)) {
-        create_arrange_view(true);
-        return;
-    }
-    sensor_history_t *history = sensor_history_for(control);
-    if (!history) return;
+    if (!history || s_view != VIEW_DASHBOARD) return;
     lv_obj_clean(lv_scr_act());
     clear_view_handles();
     s_view = VIEW_SENSOR_GRAPH;
     s_open_sensor_history = history;
-    panel_sensor_graph_view_create(control->feature.name, dashboard_back_event,
-                                    &s_sensor_graph);
+    panel_sensor_graph_view_create(name, dashboard_back_event, &s_sensor_graph);
     render_sensor_graph();
+}
+
+static void open_remote_temperature(const dashboard_control_t *control)
+{
+    open_temperature_history(sensor_history_for(control), control->feature.name);
+}
+
+static void local_temperature_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) == LV_EVENT_CLICKED &&
+        s_environment.valid[PANEL_ENVIRONMENT_TEMPERATURE])
+        open_temperature_history(&s_local_temperature_history, "Local temperature");
+}
+
+static void dashboard_long_press_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_LONG_PRESSED ||
+        s_view != VIEW_DASHBOARD) return;
+    const size_t index = (size_t)(uintptr_t)lv_event_get_user_data(event);
+    if (index >= s_dashboard_control_count) return;
+    const dashboard_control_t *control = &s_dashboard_controls[index];
+    if (easyiot_feature_is_climate_sensor(&control->feature))
+        open_remote_temperature(control);
+    else
+        create_arrange_view(true);
 }
 
 static void render_device_rows(void)
@@ -2033,35 +2095,37 @@ static void time_settings_back_event(lv_event_t *event)
 static void display_settings_back_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) == LV_EVENT_CLICKED &&
-        !s_display_timeout_pending)
+        !s_display_settings_pending)
         panel_ui_create_settings(NULL);
 }
 
 static void display_settings_save_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
-        !s_actions.display_timeout_requested || s_display_timeout_pending ||
-        !s_display_handles.timeout)
+        !s_actions.display_settings_requested || s_display_settings_pending ||
+        !s_display_handles.timeout || !s_display_handles.menu_timeout)
         return;
-    const panel_display_timeout_t requested = (panel_display_timeout_t)
-        lv_dropdown_get_selected(s_display_handles.timeout);
-    if (!panel_display_timeout_valid(requested) ||
-        !s_actions.display_timeout_requested(requested, s_actions.context)) {
+    const panel_display_settings_t requested = {
+        .screen = (panel_display_timeout_t)lv_dropdown_get_selected(s_display_handles.timeout),
+        .menu = (panel_menu_timeout_t)lv_dropdown_get_selected(s_display_handles.menu_timeout),
+    };
+    if (!panel_display_settings_valid(requested) ||
+        !s_actions.display_settings_requested(requested, s_actions.context)) {
         if (s_display_handles.status) {
             lv_label_set_text(s_display_handles.status,
-                              "Could not queue display setting");
+                              "Could not queue display settings");
             lv_obj_set_style_text_color(
                 s_display_handles.status,
                 panel_theme_color(PANEL_COLOR_ERROR), 0);
         }
         return;
     }
-    s_display_timeout_pending = true;
+    s_display_settings_pending = true;
     if (s_display_handles.save)
         lv_obj_add_state(s_display_handles.save, LV_STATE_DISABLED);
     if (s_display_handles.status) {
         lv_label_set_text(s_display_handles.status,
-                          "Saving display setting...");
+                          "Saving display settings...");
         lv_obj_set_style_text_color(
             s_display_handles.status,
             panel_theme_color(PANEL_COLOR_WARNING), 0);
@@ -2071,14 +2135,14 @@ static void display_settings_save_event(lv_event_t *event)
 static void settings_display_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
-        s_appearance_pending || s_display_timeout_pending)
+        s_appearance_pending || s_display_settings_pending)
         return;
     lv_obj_t *screen = lv_scr_act();
     lv_obj_clean(screen);
     clear_view_handles();
     s_view = VIEW_DISPLAY_SETTINGS;
     panel_display_settings_view_create(
-        s_display_timeout, display_settings_back_event,
+        s_display_settings, display_settings_back_event,
         display_settings_save_event, &s_display_handles);
 }
 
@@ -2313,6 +2377,7 @@ static void navigation_menu_event(lv_event_t *event)
         .my_boards = navigation_my_boards_event,
         .settings = navigation_settings_event,
     };
+    s_menu_entered_at = lv_tick_get();
     s_navigation_overlay =
         panel_navigation_view_create(lv_scr_act(), &callbacks);
 }
@@ -2330,16 +2395,16 @@ void panel_ui_create_settings(const panel_ui_actions_t *actions)
         settings_back_event,
         settings_devices_event, settings_wifi_event,
         settings_appearance_event, &s_appearance_detail,
-        s_display_timeout, settings_display_event,
+        s_display_settings.screen, settings_display_event,
         settings_time_event, settings_updates_event,
         settings_diagnostics_event);
 }
 
-void panel_ui_apply_display_timeout_result(panel_display_timeout_t timeout,
+void panel_ui_apply_display_settings_result(panel_display_settings_t settings,
                                            bool saved, const char *detail)
 {
-    s_display_timeout_pending = false;
-    if (!panel_display_timeout_valid(timeout)) return;
+    s_display_settings_pending = false;
+    if (!panel_display_settings_valid(settings)) return;
     if (!saved) {
         if (s_view == VIEW_DISPLAY_SETTINGS && s_display_handles.status) {
             if (s_display_handles.save)
@@ -2353,7 +2418,7 @@ void panel_ui_apply_display_timeout_result(panel_display_timeout_t timeout,
         }
         return;
     }
-    panel_ui_set_display_timeout(timeout);
+    panel_ui_set_display_settings(settings);
     if (s_view == VIEW_DISPLAY_SETTINGS) panel_ui_create_settings(NULL);
 }
 
@@ -2426,8 +2491,7 @@ static void create_dashboard_view(void)
         tile->slot = s_dashboard_controls[index].slot;
         tile->is_on =
             s_dashboard_controls[index].feature.numeric_state == 100;
-        tile->interactive =
-            s_dashboard_controls[index].feature.milestone_binary_control;
+        tile->interactive = s_dashboard_controls[index].feature.milestone_binary_control;
         tile->has_temperature =
             s_dashboard_controls[index].has_temperature;
         tile->has_humidity =
@@ -2442,12 +2506,13 @@ static void create_dashboard_view(void)
     panel_dashboard_view_create(
         s_dashboard_wifi_online, tiles, visible_count,
         s_color_scheme, navigation_menu_event, dashboard_appearance_event,
-        actuator_control_event, dashboard_long_press_event,
+        dashboard_tile_event, dashboard_long_press_event,
         dashboard_has_saved_controls() ? NULL : navigation_add_board_event,
         dashboard_updates_event,
         handles,
         &s_status_badge, &s_session_badge, &s_theme_button, &s_firmware_label,
         &s_environment_handles);
+    panel_dashboard_bind_temperature(&s_environment_handles, local_temperature_event);
     render_dashboard_firmware();
     for (size_t index = 0; index < visible_count; ++index) {
         dashboard_control_t *control =
@@ -2514,9 +2579,14 @@ void panel_ui_apply_environment_event(const panel_environment_event_t *event)
     if (event->state == PANEL_ENVIRONMENT_STALE &&
         (unsigned)event->reading.kind < 4U) {
         s_environment.stale[event->reading.kind] = true;
+        if (event->reading.kind == PANEL_ENVIRONMENT_TEMPERATURE)
+            record_temperature_gap(&s_local_temperature_history);
     } else if (event->state == PANEL_ENVIRONMENT_READING &&
                (unsigned)event->reading.kind < 4U) {
         const size_t index = (size_t)event->reading.kind;
+        if (event->reading.kind == PANEL_ENVIRONMENT_TEMPERATURE)
+            record_sensor_point(&s_local_temperature_history,
+                                (lv_coord_t)lroundf(event->reading.value * 10.0f));
         s_environment.values[index] = event->reading.value;
         s_environment.valid[index] = true;
         s_environment.stale[index] = false;

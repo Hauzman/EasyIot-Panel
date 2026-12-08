@@ -46,7 +46,7 @@ static uint64_t s_dashboard_network_id;
 static SemaphoreHandle_t s_device_registry_mutex;
 static QueueHandle_t s_persistence_commands;
 static QueueHandle_t s_appearance_commands;
-static QueueHandle_t s_display_timeout_commands;
+static QueueHandle_t s_display_settings_commands;
 static QueueHandle_t s_timezone_commands;
 static int64_t s_startup_minimum_end_us;
 static int64_t s_startup_connection_deadline_us;
@@ -88,10 +88,10 @@ bool timezone_requested(panel_timezone_t timezone, void *)
            xQueueSend(s_timezone_commands, &timezone, 0) == pdTRUE;
 }
 
-bool display_timeout_requested(panel_display_timeout_t timeout, void *)
+bool display_settings_requested(panel_display_settings_t settings, void *)
 {
-    return panel_display_timeout_valid(timeout) && s_display_timeout_commands &&
-           xQueueSend(s_display_timeout_commands, &timeout, 0) == pdTRUE;
+    return panel_display_settings_valid(settings) && s_display_settings_commands &&
+           xQueueSend(s_display_settings_commands, &settings, 0) == pdTRUE;
 }
 
 // Cache public version numbers by release channel only. Access to mutable
@@ -987,20 +987,19 @@ void persistence_task(void *)
             continue;
         }
         panel_timezone_t timezone = PANEL_TIMEZONE_UTC;
-        panel_display_timeout_t display_timeout =
-            PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
-        if (xQueueReceive(s_display_timeout_commands, &display_timeout, 0) ==
+        panel_display_settings_t display_settings{};
+        if (xQueueReceive(s_display_settings_commands, &display_settings, 0) ==
             pdTRUE) {
             esp_err_t result =
-                panel_storage_save_display_timeout(display_timeout);
+                panel_storage_save_display_settings(display_settings);
             if (result == ESP_OK)
-                result = panel_platform_set_display_timeout(display_timeout);
+                result = panel_platform_set_display_timeout(display_settings.screen);
             if (result != ESP_OK)
                 ESP_LOGE(kTag, "Saving display preference failed: %s",
                          esp_err_to_name(result));
             panel_platform_lock();
-            panel_ui_apply_display_timeout_result(
-                display_timeout, result == ESP_OK,
+            panel_ui_apply_display_settings_result(
+                display_settings, result == ESP_OK,
                 result == ESP_OK ? nullptr : "Display save failed");
             panel_platform_unlock();
             continue;
@@ -1595,9 +1594,9 @@ extern "C" void panel_controller_start(void)
     ESP_ERROR_CHECK(s_persistence_commands ? ESP_OK : ESP_ERR_NO_MEM);
     s_appearance_commands = xQueueCreate(2, sizeof(panel_color_scheme_t));
     ESP_ERROR_CHECK(s_appearance_commands ? ESP_OK : ESP_ERR_NO_MEM);
-    s_display_timeout_commands =
-        xQueueCreate(2, sizeof(panel_display_timeout_t));
-    ESP_ERROR_CHECK(s_display_timeout_commands ? ESP_OK : ESP_ERR_NO_MEM);
+    s_display_settings_commands =
+        xQueueCreate(2, sizeof(panel_display_settings_t));
+    ESP_ERROR_CHECK(s_display_settings_commands ? ESP_OK : ESP_ERR_NO_MEM);
     s_timezone_commands = xQueueCreate(2, sizeof(panel_timezone_t));
     ESP_ERROR_CHECK(s_timezone_commands ? ESP_OK : ESP_ERR_NO_MEM);
 
@@ -1624,7 +1623,7 @@ extern "C" void panel_controller_start(void)
         .release_check_requested = release_check_requested,
         .install_release = install_release,
         .color_scheme_requested = color_scheme_requested,
-        .display_timeout_requested = display_timeout_requested,
+        .display_settings_requested = display_settings_requested,
         .timezone_requested = timezone_requested,
         .connect_requested = connect_requested,
         .forget_requested = forget_requested,
@@ -1655,22 +1654,21 @@ extern "C" void panel_controller_start(void)
                                   ? color_scheme
                                   : PANEL_COLOR_SCHEME_DARK);
     panel_platform_unlock();
-    panel_display_timeout_t display_timeout =
-        PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
-    bool display_timeout_found = false;
-    const esp_err_t display_timeout_loaded =
-        panel_storage_load_display_timeout(&display_timeout,
-                                           &display_timeout_found);
-    if (display_timeout_loaded != ESP_OK) {
+    panel_display_settings_t display_settings{};
+    bool display_settings_found = false;
+    const esp_err_t display_settings_loaded =
+        panel_storage_load_display_settings(&display_settings,
+                                           &display_settings_found);
+    if (display_settings_loaded != ESP_OK) {
         ESP_LOGE(kTag, "Loading display preference failed: %s",
-                 esp_err_to_name(display_timeout_loaded));
-        display_timeout = PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
+                 esp_err_to_name(display_settings_loaded));
+        display_settings = {};
     }
-    if (!display_timeout_found)
-        display_timeout = PANEL_DISPLAY_TIMEOUT_ALWAYS_ON;
-    ESP_ERROR_CHECK(panel_platform_set_display_timeout(display_timeout));
+    if (!display_settings_found)
+        display_settings = {};
+    ESP_ERROR_CHECK(panel_platform_set_display_timeout(display_settings.screen));
     panel_platform_lock();
-    panel_ui_set_display_timeout(display_timeout);
+    panel_ui_set_display_settings(display_settings);
     panel_platform_unlock();
     panel_timezone_t timezone = PANEL_TIMEZONE_UTC;
     bool timezone_found = false;
@@ -1707,7 +1705,7 @@ extern "C" void panel_controller_start(void)
     }
     if (ota_boot_deadline) {
         ESP_ERROR_CHECK(color_scheme_loaded);
-        ESP_ERROR_CHECK(display_timeout_loaded);
+        ESP_ERROR_CHECK(display_settings_loaded);
         ESP_ERROR_CHECK(timezone_loaded);
         ESP_ERROR_CHECK(devices_loaded);
         ESP_ERROR_CHECK(dashboard_loaded);
