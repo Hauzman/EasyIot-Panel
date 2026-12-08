@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import struct
 import tempfile
+import time
 
 from select_panel_port import is_character_device, is_safe_port_name
 from sign_panel_update import SLOT_SIZE
@@ -161,7 +162,7 @@ def start_stub(rom, baud):
 
 
 class PanelReader:
-    """Retry reads on the original open serial handle, before any flash write."""
+    """Resume checked reads only after re-identifying the panel and its boot metadata."""
 
     def __init__(self, loader, restart, protocol_error):
         self.loader = loader
@@ -188,7 +189,7 @@ class PanelReader:
                 # The stub may still be waiting for an ACK for the damaged
                 # frame. Reset into download mode before issuing another read.
                 self.restarts += 1
-                self.loader = self.restart(self.loader._port)
+                self.loader = self.restart()
                 if self.loader.read_mac() != self.identity:
                     raise ValueError("Panel identity changed during USB readback.")
                 for (offset, length), digest in self.metadata.items():
@@ -221,8 +222,18 @@ def main():
     try:
         loader = start_stub(loader, args.baud)
 
-        def restart(handle):
-            return start_stub(esptool.detect_chip(handle, connect_attempts=2), args.baud)
+        def restart():
+            nonlocal loader
+            # A stalled bridge can retain partial packets on its open descriptor.
+            # Reset and reopen the same selected port, then recheck the panel.
+            try:
+                loader.hard_reset()
+            finally:
+                loader._port.close()
+            time.sleep(0.5)
+            loader = esptool.detect_chip(args.port, connect_attempts=3)
+            loader = start_stub(loader, args.baud)
+            return loader
 
         reader = PanelReader(loader, restart, esptool.FatalError)
 

@@ -131,7 +131,7 @@ class FlashTests(unittest.TestCase):
         restart = Mock(return_value=second)
         reader = flash.PanelReader(first, restart, RuntimeError)
         flash.flash_application(reader.read, self.write, self.new)
-        restart.assert_called_once_with(first._port)
+        restart.assert_called_once_with()
         self.assertEqual(second.read_flash.call_args_list[0].args, attempts[0])
         self.assertEqual(self.writes, [flash.SLOTS[1], flash.OTADATA + flash.SECTOR])
 

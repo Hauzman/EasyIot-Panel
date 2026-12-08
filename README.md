@@ -309,7 +309,7 @@ The tool keeps the last verified application in the local build directory.
 When the panel’s checksum of the complete application matches a local image, the
 check finishes without a full USB readback. Otherwise the task displays
 readback progress. If a block arrives incomplete, the tool discards it,
-rechecks the panel and previously read boot metadata on the same USB connection,
+reopens the selected USB port, verifies the same panel and boot metadata,
 and retries that block. It allows up to three attempts per block and 16
 restarts per session. A disconnect or exhausted retry budget stops the flash.
 The complete recovery image must pass SHA-256 verification before writing.
