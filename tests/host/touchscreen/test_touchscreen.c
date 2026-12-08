@@ -502,6 +502,37 @@ static void check_arrange_gesture(const easyiot_feature_t *light)
     label("Light 6");
 }
 
+static void check_timed_out_tile(const easyiot_feature_t *light)
+{
+    easyiot_feature_t second = *light;
+    strcpy(second.name, "Hall light");
+    panel_ui_refresh_dashboard("board-b", &second, 1);
+    lv_obj_t *card = touch_target("Desk light");
+    easyiot_session_event_t event = {.hardware_id = "board-a", .state = EASYIOT_SESSION_TIMEOUT};
+    panel_ui_apply_session_event(&event);
+    label("Desk light");
+    label("Timed out");
+    require(lv_obj_has_state(card, LV_STATE_DISABLED), "timed-out tile remains disabled");
+    require(!lv_obj_has_state(touch_target("Hall light"), LV_STATE_DISABLED),
+            "unaffected board remains usable");
+    require(!find_widget(lv_scr_act(), &lv_label_class, "OFFLINE"), "one timeout is local to its tile");
+
+    event.state = EASYIOT_SESSION_CONFIG_READY;
+    panel_ui_apply_session_event(&event);
+    require(!lv_obj_has_state(touch_target("Desk light"), LV_STATE_DISABLED) &&
+            !find_widget(lv_scr_act(), &lv_label_class, "Timed out"),
+            "authenticated configuration clears the timeout even before live events resume");
+    event.state = EASYIOT_SESSION_OFFLINE;
+    panel_ui_apply_session_event(&event);
+    require(!find_widget(lv_scr_act(), &lv_label_class, "Desk light"), "offline tile is hidden");
+    label("Hall light");
+    event.state = EASYIOT_SESSION_LIVE_ONLINE;
+    panel_ui_apply_session_event(&event);
+    require(!lv_obj_has_state(touch_target("Desk light"), LV_STATE_DISABLED),
+            "live board recovers its saved control without adding it again");
+    panel_ui_refresh_dashboard("board-b", NULL, 0);
+}
+
 int main(void)
 {
     lv_init();
@@ -523,6 +554,7 @@ int main(void)
         .milestone_binary_control = true};
     panel_ui_refresh_dashboard("board-a", &light, 1);
 
+    check_timed_out_tile(&light);
     check_idle_page("Wi-Fi", "Wi-Fi setup");
     check_idle_page("Time", "Panel time");
     check_idle_page("Display & menus", "RETURN TO HOME AFTER");

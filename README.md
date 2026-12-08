@@ -154,6 +154,7 @@ correct the address or port without retyping both.
 | --- | --- |
 | No boards found | Check that the panel is online and the board’s web interface opens from the same local network. Try **Rescan** or **Add by address**. |
 | Authentication failed | Check the local board username and password by signing in to its web interface. |
+| A control shows **Timed out** | The panel is waiting for its board. The tile stays in its saved slot with touch disabled. A recovered session makes it available again. |
 | A saved board is missing | Tap **Show offline boards** in **My boards**. When the panel reconnects to a saved Wi-Fi network, it loads that network’s Home layout. |
 | A control is reconnecting or unavailable | Check that the board is powered and reachable. Open **Settings → Diagnostics** to see the last reported issue. Readings refresh every three seconds while the page is open. |
 

@@ -33,6 +33,9 @@ validated until the relevant acceptance gate is recorded.
   use larger options in both themes. Diagnostics separates current Wi-Fi state
   from retry counts and identifies how many local sensor readings are fresh.
 
+- A board timeout leaves its saved Home controls visible and disabled with
+  **Timed out** on each tile. Other boards remain usable while the panel retries.
+
 - Home keeps the side menu open during background board refreshes. Tapping a
   control shows three dots next to its last reported state while the panel
   waits for that board. Routine refreshes preserve the tile under your finger.

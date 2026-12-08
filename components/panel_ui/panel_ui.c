@@ -385,10 +385,11 @@ static void return_idle_menu(lv_timer_t *timer)
 
 static bool dashboard_control_visible(const dashboard_control_t *control)
 {
-    return control && dashboard_control_should_render(
-                          s_dashboard_wifi_online,
-                          easyiot_session_state_is_unreachable(
-                              control->session_state));
+    if (!control) return false;
+    // Keep a timed-out control visible while the session retries.
+    const bool hide_board = control->session_state != EASYIOT_SESSION_TIMEOUT &&
+                            easyiot_session_state_is_unreachable(control->session_state);
+    return dashboard_control_should_render(s_dashboard_wifi_online, hide_board);
 }
 
 static size_t dashboard_visible_control_count(void)
@@ -510,7 +511,8 @@ static void refresh_actuator_interactivity(void)
             &s_dashboard_controls[index].tile;
         if (!tile->card) continue;
         const bool disabled = busy || !s_dashboard_wifi_online ||
-                              s_dashboard_controls[index].session_blocked;
+                              s_dashboard_controls[index].session_blocked ||
+                              s_dashboard_controls[index].session_state == EASYIOT_SESSION_TIMEOUT;
         panel_dashboard_view_set_tile_enabled(tile, !disabled);
     }
 }
@@ -3032,8 +3034,10 @@ static void update_dashboard_session(const easyiot_session_event_t *event)
         }
         if (!showing_device_list) return;
         break;
-    case EASYIOT_SESSION_AUTHENTICATING:
     case EASYIOT_SESSION_CONFIG_READY:
+        // An authenticated configuration restores Home before the live stream opens.
+        break;
+    case EASYIOT_SESSION_AUTHENTICATING:
     case EASYIOT_SESSION_RESPONSE_TOO_LARGE:
     case EASYIOT_SESSION_IDENTITY_MISMATCH:
         if (!showing_device_list) return;
