@@ -114,6 +114,8 @@ static size_t s_arrange_original_count;
 static bool s_arrange_dirty;
 static bool s_arrange_saving;
 static size_t s_arrange_drag_index = SIZE_MAX;
+static lv_point_t s_arrange_grab_offset;
+static uint8_t s_arrange_hover_slot;
 static panel_arrange_view_handles_t s_arrange_handles;
 static panel_wifi_access_point_t s_access_points[PANEL_WIFI_SCAN_RESULT_MAX];
 static uint8_t s_access_point_count;
@@ -1144,21 +1146,6 @@ static void dashboard_tile_event(lv_event_t *event)
                                        s_actions.context);
 }
 
-static size_t arrange_target_for_point(const lv_point_t *point)
-{
-    if (!point) return 0;
-    const dashboard_layout_t layout = dashboard_layout_for_count(9);
-    const int32_t pitch_x = layout.tile_width + layout.horizontal_gap;
-    const int32_t pitch_y = layout.tile_height + layout.vertical_gap;
-    int32_t column = (point->x - layout.origin_x + pitch_x / 2) / pitch_x;
-    int32_t row = (point->y - layout.origin_y + pitch_y / 2) / pitch_y;
-    if (column < 0) column = 0;
-    if (column >= layout.columns) column = layout.columns - 1;
-    if (row < 0) row = 0;
-    if (row >= layout.rows) row = layout.rows - 1;
-    return (size_t)row * layout.columns + (size_t)column;
-}
-
 static void arrange_move_control_to_slot(size_t control_index,
                                          size_t target_slot)
 {
@@ -1173,18 +1160,21 @@ static void arrange_move_control_to_slot(size_t control_index,
         return;
     for (size_t index = 0; index < s_dashboard_control_count; ++index)
         s_dashboard_controls[index].slot = slots[index];
-    s_arrange_dirty = true;
+    s_arrange_dirty = false;
+    for (size_t index = 0; index < s_dashboard_control_count; ++index)
+        if (slots[index] != s_arrange_original_order[index].slot) s_arrange_dirty = true;
 }
 
-static void arrange_position_shifted_cards(lv_obj_t *dragged)
+static void arrange_position_cards(void)
 {
     const dashboard_layout_t layout = dashboard_layout_for_count(9);
     for (size_t index = 0; index < s_dashboard_control_count; ++index) {
         lv_obj_t *card = s_arrange_handles.cards[index];
-        if (!card || card == dragged) continue;
+        if (!card) continue;
         const size_t slot = s_dashboard_controls[index].slot - 1;
         const uint8_t column = slot % layout.columns;
         const uint8_t row = slot / layout.columns;
+        lv_label_set_text_fmt(s_arrange_handles.numbers[index], "%u", (unsigned)slot + 1);
         lv_obj_set_pos(
             card,
             layout.origin_x +
@@ -1208,40 +1198,30 @@ static void arrange_position_target(size_t index)
     lv_obj_move_foreground(s_arrange_handles.target);
 }
 
-static void arrange_begin_drag(lv_obj_t *dragged)
+static void arrange_hover(uint8_t slot)
 {
-    for (size_t index = 0; index < s_dashboard_control_count; ++index) {
-        lv_obj_t *card = s_arrange_handles.cards[index];
-        if (!card) continue;
-        lv_obj_set_style_opa(card, LV_OPA_COVER, 0);
+    if (slot == s_arrange_hover_slot) return;
+    s_arrange_hover_slot = slot;
+    if (slot) {
+        arrange_position_target(slot - 1);
+        lv_obj_move_foreground(s_arrange_handles.cards[s_arrange_drag_index]);
+        lv_label_set_text_fmt(s_arrange_handles.status, "Release at position %u", (unsigned)slot);
+    } else {
+        lv_obj_add_flag(s_arrange_handles.target, LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text(s_arrange_handles.status, "Release outside the grid to cancel");
     }
-    lv_obj_set_style_border_width(dragged, 3, 0);
-    lv_obj_set_style_border_color(
-        dragged, panel_theme_color(PANEL_COLOR_BRAND), 0);
-    lv_obj_set_style_bg_color(
-        dragged, panel_theme_color(PANEL_COLOR_ON_SURFACE), 0);
-    arrange_position_target(
-        s_dashboard_controls[s_arrange_drag_index].slot - 1);
-    lv_obj_move_foreground(dragged);
 }
 
 static void arrange_drag_to_point(lv_obj_t *card, const lv_point_t *point)
 {
-    if (!card || !point || s_arrange_drag_index == SIZE_MAX) return;
-    const size_t target = arrange_target_for_point(point);
-    if (target + 1 != s_dashboard_controls[s_arrange_drag_index].slot) {
-        arrange_move_control_to_slot(s_arrange_drag_index, target);
-        arrange_position_shifted_cards(card);
-        arrange_position_target(target);
-    }
-    lv_coord_t x = point->x - lv_obj_get_width(card) / 2;
-    lv_coord_t y = point->y - lv_obj_get_height(card) / 2;
+    lv_coord_t x = point->x - s_arrange_grab_offset.x;
+    lv_coord_t y = point->y - s_arrange_grab_offset.y;
     if (x < 0) x = 0;
-    if (x > SCREEN_WIDTH - lv_obj_get_width(card))
-        x = SCREEN_WIDTH - lv_obj_get_width(card);
+    if (x > SCREEN_WIDTH - lv_obj_get_width(card)) x = SCREEN_WIDTH - lv_obj_get_width(card);
     if (y < 54) y = 54;
     if (y > 312) y = 312;
     lv_obj_set_pos(card, x, y);
+    arrange_hover(dashboard_layout_slot_at(point->x, point->y));
 }
 
 static void arrange_cancel_event(lv_event_t *event)
@@ -1313,23 +1293,37 @@ static void arrange_tile_event(lv_event_t *event)
     if (index >= s_dashboard_control_count) return;
     lv_obj_t *card = lv_event_get_target(event);
     const lv_event_code_t code = lv_event_get_code(event);
-    if (code == LV_EVENT_PRESSED) {
-        s_arrange_drag_index = index;
-        arrange_begin_drag(card);
-        return;
-    }
     lv_indev_t *input = lv_indev_get_act();
-    if (!input || s_arrange_drag_index == SIZE_MAX) return;
     lv_point_t point = {0};
-    lv_indev_get_point(input, &point);
-    if (code == LV_EVENT_PRESSING) {
-        arrange_drag_to_point(card, &point);
+    if (input) lv_indev_get_point(input, &point);
+    if (code == LV_EVENT_PRESSED && input) {
+        s_arrange_drag_index = index;
+        s_arrange_grab_offset.x = point.x - lv_obj_get_x(card);
+        s_arrange_grab_offset.y = point.y - lv_obj_get_y(card);
+        s_arrange_hover_slot = 0;
+        lv_obj_set_style_text_color(s_arrange_handles.status, panel_theme_color(PANEL_COLOR_MUTED), 0);
+        lv_obj_set_style_bg_color(card, panel_theme_color(PANEL_COLOR_ON_SURFACE), 0);
+        lv_obj_set_style_border_width(card, 3, 0);
+        lv_obj_set_style_border_color(card, panel_theme_color(PANEL_COLOR_BRAND), 0);
+        arrange_hover(s_dashboard_controls[index].slot);
         return;
     }
-    if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+    if (s_arrange_drag_index != index) return;
+    if (code == LV_EVENT_PRESSING && input) {
         arrange_drag_to_point(card, &point);
+    } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+        const uint8_t slot = code == LV_EVENT_RELEASED && input
+            ? dashboard_layout_slot_at(point.x, point.y) : 0;
+        if (slot && slot != s_dashboard_controls[index].slot)
+            arrange_move_control_to_slot(index, slot - 1);
         s_arrange_drag_index = SIZE_MAX;
-        create_arrange_view(false);
+        lv_obj_add_flag(s_arrange_handles.target, LV_OBJ_FLAG_HIDDEN);
+        panel_theme_style_surface(card, false);
+        arrange_position_cards();
+        if (s_arrange_dirty) lv_obj_clear_state(s_arrange_handles.save, LV_STATE_DISABLED);
+        else lv_obj_add_state(s_arrange_handles.save, LV_STATE_DISABLED);
+        lv_label_set_text(s_arrange_handles.status, s_arrange_dirty ?
+            "Review the order, then Save" : "Drag any control to a new position");
     }
 }
 
@@ -2161,6 +2155,8 @@ void panel_ui_apply_dashboard_order_save_result(bool saved,
     }
     if (s_arrange_handles.save)
         lv_obj_clear_state(s_arrange_handles.save, LV_STATE_DISABLED);
+    if (s_arrange_handles.cancel)
+        lv_obj_clear_state(s_arrange_handles.cancel, LV_STATE_DISABLED);
 }
 
 static void settings_back_event(lv_event_t *event)

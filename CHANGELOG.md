@@ -8,6 +8,10 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Arrange controls highlights the numbered slot under your finger. Only the
+  two tiles involved in a drop swap places. Releasing outside the grid cancels
+  the drag. After a failed save you can retry or tap Cancel.
+
 - Diagnostics refreshes its readings every three seconds while open. Stack,
   memory and connection checks run outside the touch interface.
 

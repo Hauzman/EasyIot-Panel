@@ -346,6 +346,96 @@ static void count_deletion(lv_event_t *event)
     ++deletions;
 }
 
+static lv_point_t finger_point;
+static lv_indev_state_t finger_state;
+static unsigned order_requests;
+
+static void read_finger(lv_indev_drv_t *driver, lv_indev_data_t *data)
+{
+    (void)driver;
+    data->point = finger_point;
+    data->state = finger_state;
+}
+
+static void finger(int x, int y, bool down)
+{
+    finger_point = (lv_point_t){x, y};
+    finger_state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    advance(60);
+}
+
+static panel_ui_dashboard_save_request_t capture_order(const panel_dashboard_order_item_t *items,
+                                                        size_t count, void *context)
+{
+    (void)context;
+    require(count == 6, "six arranged controls");
+    for (size_t i = 0; i < count; ++i) {
+        char id[16];
+        snprintf(id, sizeof(id), "slot-%u", (unsigned)i + 1);
+        require(!strcmp(items[i].stable_id, id), "preserve control identity");
+        unsigned expected = i == 0 ? 6 : (i == 5 ? 1 : (unsigned)i + 1);
+        require(items[i].slot == expected, "only source and destination swap");
+    }
+    ++order_requests;
+    return PANEL_UI_DASHBOARD_SAVE_QUEUED;
+}
+
+static void check_arrange_gesture(const easyiot_feature_t *light)
+{
+    panel_ui_actions_t actions = {.dashboard_order_saved = capture_order};
+    panel_ui_set_actions(&actions);
+    easyiot_feature_t controls[6];
+    for (size_t i = 0; i < 6; ++i) {
+        controls[i] = *light;
+        snprintf(controls[i].id, sizeof(controls[i].id), "slot-%u", (unsigned)i + 1);
+        snprintf(controls[i].name, sizeof(controls[i].name), "Light %u", (unsigned)i + 1);
+    }
+    panel_ui_refresh_dashboard("board-a", controls, 6);
+    lv_event_send(touch_target("Light 6"), LV_EVENT_LONG_PRESSED, NULL);
+    advance(30000);
+    label("Arrange controls");
+    static lv_indev_drv_t input;
+    lv_indev_drv_init(&input);
+    input.type = LV_INDEV_TYPE_POINTER;
+    input.read_cb = read_finger;
+    require(lv_indev_drv_register(&input) != NULL, "register touch input");
+    // Right and bottom of the sixth card. A stationary tap must preserve every slot.
+    finger(460, 249, true);
+    finger(460, 249, false);
+    lv_obj_t *save = lv_obj_get_parent(label("Save"));
+    require(lv_obj_has_state(save, LV_STATE_DISABLED), "tap near tile edge keeps order");
+    lv_obj_t *name = label("Light 6");
+    // Cross two occupied positions, then cancel outside the grid.
+    finger(415, 218, true);
+    finger(245, 218, true);
+    label("Release at position 5");
+    finger(110, 150, true);
+    label("Release at position 1");
+    finger(240, 382, true);
+    label("Release outside the grid to cancel");
+    finger(240, 382, false);
+    require(label("Light 6") == name && lv_obj_has_state(save, LV_STATE_DISABLED),
+            "cancel drag preserves original widgets and layout");
+    // Six to one crosses five and two. The release lies in the lower-right of one.
+    finger(415, 218, true);
+    finger(245, 218, true);
+    finger(245, 130, true);
+    finger(143, 159, true);
+    label("Release at position 1");
+    finger(143, 159, false);
+    require(label("Light 6") == name && !lv_obj_has_state(save, LV_STATE_DISABLED),
+            "drag changes order without rebuilding the screen");
+    lv_event_send(touch_target("Save"), LV_EVENT_CLICKED, NULL);
+    require(order_requests == 1, "save changed order");
+    panel_ui_apply_dashboard_order_save_result(false, "Save failed");
+    require(!lv_obj_has_state(lv_obj_get_parent(label("Cancel")), LV_STATE_DISABLED),
+            "failed save permits cancel");
+    lv_event_send(touch_target("Save"), LV_EVENT_CLICKED, NULL);
+    require(order_requests == 2, "retry keeps intended drop");
+    panel_ui_apply_dashboard_order_save_result(true, NULL);
+    label("Light 6");
+}
+
 int main(void)
 {
     lv_init();
@@ -383,8 +473,6 @@ int main(void)
         panel_ui_refresh_dashboard("board-a", &light, 1);
     }
     require(deletions == 0, "metadata refresh preserves the touch target");
-    lv_event_send(tile, LV_EVENT_LONG_PRESSED, NULL);
-    advance(30000);
-    label("Arrange controls");
+    check_arrange_gesture(&light);
     return EXIT_SUCCESS;
 }

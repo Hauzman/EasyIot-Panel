@@ -129,6 +129,7 @@ void panel_arrange_view_create(const panel_arrange_tile_t *tiles,
         lv_snprintf(order, sizeof(order), "%u", (unsigned)tiles[index].slot);
         lv_obj_t *number = panel_widget_label(
             card, order, panel_theme_font_caption(), PANEL_COLOR_BRAND);
+        handles->numbers[index] = number;
         lv_obj_set_pos(number, 0, 0);
         lv_obj_t *handle = panel_widget_label(
             card, LV_SYMBOL_LIST, panel_theme_font_label(), PANEL_COLOR_MUTED);
@@ -136,15 +137,13 @@ void panel_arrange_view_create(const panel_arrange_tile_t *tiles,
         lv_obj_t *name = panel_widget_label(
             card, tiles[index].name, panel_theme_font_body(), PANEL_COLOR_TEXT);
         lv_obj_set_pos(name, 0, 28);
-        lv_obj_set_size(name, layout.tile_width - 16, 20);
+        lv_obj_set_size(name, layout.tile_width - 16, tiles[index].offline ? 20 : 40);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
-        lv_obj_t *state = panel_widget_label(
-            card, tiles[index].offline ? "Offline" : "Drag to move",
-            &lv_font_montserrat_14,
-            tiles[index].offline ? PANEL_COLOR_WARNING : PANEL_COLOR_MUTED);
-        lv_obj_set_pos(state, 0, 49);
-        lv_obj_set_size(state, layout.tile_width - 16, 18);
-        lv_label_set_long_mode(state, LV_LABEL_LONG_DOT);
+        if (tiles[index].offline) {
+            lv_obj_t *state = panel_widget_label(
+                card, "Offline", &lv_font_montserrat_14, PANEL_COLOR_WARNING);
+            lv_obj_set_pos(state, 0, 49);
+        }
     }
 
     handles->status = panel_widget_label(
@@ -157,12 +156,12 @@ void panel_arrange_view_create(const panel_arrange_tile_t *tiles,
     lv_obj_set_width(handles->status, 448);
     lv_obj_set_style_text_align(handles->status, LV_TEXT_ALIGN_CENTER, 0);
 
-    lv_obj_t *cancel = action_button(screen, 96, "Cancel", PANEL_COLOR_MUTED,
+    handles->cancel = action_button(screen, 96, "Cancel", PANEL_COLOR_MUTED,
                                      cancel_callback);
     handles->save = action_button(screen, 252, "Save", PANEL_COLOR_BRAND,
                                   save_callback);
     if (saving) {
-        lv_obj_add_state(cancel, LV_STATE_DISABLED);
+        lv_obj_add_state(handles->cancel, LV_STATE_DISABLED);
         lv_obj_add_state(handles->save, LV_STATE_DISABLED);
     } else if (!dirty) {
         lv_obj_add_state(handles->save, LV_STATE_DISABLED);

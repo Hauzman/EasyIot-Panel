@@ -14,10 +14,12 @@ typedef struct {
 
 typedef struct {
     lv_obj_t *cards[9];
+    lv_obj_t *numbers[9];
     lv_obj_t *slots[9];
     lv_obj_t *target;
     lv_obj_t *status;
     lv_obj_t *save;
+    lv_obj_t *cancel;
 } panel_arrange_view_handles_t;
 
 void panel_arrange_view_create(const panel_arrange_tile_t *tiles,

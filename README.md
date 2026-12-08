@@ -102,7 +102,12 @@ correct the address or port without retyping both.
   <img src="docs/screenshots/temperature-history.png" width="280" alt="Panel temperature graph showing sample readings and a gap after a sensor disconnect">
 
 - **Rearrange controls.** Open **Menu → Arrange controls**, drag a tile to a
-  numbered slot, and tap **Save**. Dropping on an occupied slot swaps the tiles.
+  numbered slot, and tap **Save**. The lime outline follows the slot under your
+  finger. Dropping on an occupied slot swaps those two tiles. Release outside
+  the grid to cancel a drag.
+
+  <img src="docs/screenshots/arrange-controls.png" width="280" alt="Moving Outlet from position 6 over the highlighted position 5">
+
 - **Manage a saved board.** Open **My boards** and tap its name to see its Home
   controls, device ID, firmware and local address. A new scan refreshes the open
   board’s name and address. **Last address** is the most recently seen endpoint. Tap **Choose controls** to edit

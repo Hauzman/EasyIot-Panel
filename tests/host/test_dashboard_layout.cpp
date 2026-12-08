@@ -42,6 +42,23 @@ int main()
     require(nine.tile_width >= 44 && nine.tile_height >= 44,
             "every control must remain a touch-safe target");
 
+    for (int row = 0; row < nine.rows; ++row) {
+        for (int col = 0; col < nine.columns; ++col) {
+            const int left = nine.origin_x + col * (nine.tile_width + nine.horizontal_gap);
+            const int top = nine.origin_y + row * (nine.tile_height + nine.vertical_gap);
+            for (int y = top; y < top + nine.tile_height; ++y)
+                for (int x = left; x < left + nine.tile_width; ++x)
+                    require(dashboard_layout_slot_at(x, y) == 1 + row * nine.columns + col,
+                            "every pixel inside a numbered tile belongs to that slot");
+        }
+    }
+    require(dashboard_layout_slot_at(161, 130) == 1 && dashboard_layout_slot_at(162, 130) == 2,
+            "divide horizontal gaps evenly");
+    require(dashboard_layout_slot_at(84, 173) == 1 && dashboard_layout_slot_at(84, 174) == 4,
+            "divide vertical gaps evenly");
+    require(dashboard_layout_slot_at(120, 45) == 0 && dashboard_layout_slot_at(310, 435) == 0,
+            "drop outside the grid cancels");
+
     uint8_t slots[] = {1, 2, 3, 4, 5};
     require(dashboard_layout_move_slot(slots, 5, 4, 9) &&
                 slots[4] == 9 && slots[0] == 1,

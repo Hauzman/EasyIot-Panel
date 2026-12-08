@@ -46,6 +46,9 @@
   network, changed device addresses, and Cancel during a discovery refresh.
   Open a removal confirmation, let discovery refresh, then verify
   the dialog still refers to the same board. Cancel if removal is unnecessary.
+- [ ] On D1S, drag control 6 across two occupied tiles to slot 1. Check that
+  only 1 and 6 swap. Drag outside the grid to cancel, then save and reopen.
+  The host test exercises both gestures through the LVGL pointer driver.
 - [ ] Retest display, touch, Wi-Fi reconnect, and one saved control on the D1L
   with this shared image.
 - [ ] Retest the shared image on D1Pro when a working touchscreen is available.
@@ -434,6 +437,7 @@ controls when filling the last Home slots.
    Dashboard tab.
 2. [x] Let the user select individual features using device hardware ID plus feature
    stable ID and persist the selection locally.
+   A supported control can be selected from anywhere in the 64-feature catalog.
    The chooser also provides capacity-aware `Select all` and `Clear all`
    conveniences. These change only the local dashboard selection and must never
    be labelled or treated as mobile-account adoption.

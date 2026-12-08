@@ -22,6 +22,8 @@ typedef struct {
 enum { PANEL_DASHBOARD_ENVIRONMENT_Y = 354 };
 
 dashboard_layout_t dashboard_layout_for_count(size_t control_count);
+// Returns 1 through 9 for a drop inside the grid, or zero outside it.
+uint8_t dashboard_layout_slot_at(int32_t x, int32_t y);
 bool dashboard_layout_move_slot(uint8_t *slots, size_t count,
                                 size_t moved_index, uint8_t target_slot);
 

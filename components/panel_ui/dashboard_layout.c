@@ -15,6 +15,19 @@ dashboard_layout_t dashboard_layout_for_count(size_t control_count)
     };
 }
 
+uint8_t dashboard_layout_slot_at(int32_t x, int32_t y)
+{
+    const dashboard_layout_t grid = dashboard_layout_for_count(9);
+    const int32_t pitch_x = grid.tile_width + grid.horizontal_gap;
+    const int32_t pitch_y = grid.tile_height + grid.vertical_gap;
+    // Divide the gaps halfway between adjacent tiles.
+    x = x - grid.origin_x + grid.horizontal_gap / 2;
+    y = y - grid.origin_y + grid.vertical_gap / 2;
+    if (x < 0 || y < 0 || x >= grid.columns * pitch_x || y >= grid.rows * pitch_y)
+        return 0;
+    return (uint8_t)(1 + (y / pitch_y) * grid.columns + x / pitch_x);
+}
+
 bool dashboard_layout_move_slot(uint8_t *slots, size_t count,
                                 size_t moved_index, uint8_t target_slot)
 {
