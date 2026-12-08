@@ -1,7 +1,7 @@
 # EasyIot-Panel To Do
 
 - Owner: Alexandru Hauzman
-- Updated: 2026-12-07
+- Updated: 2026-12-08
 - Current checkpoint: v0.3.5
 
 ## Working rules
@@ -767,14 +767,13 @@ controls when filling the last Home slots.
    Missing/rejected credentials or a bounded connection timeout must leave the
    splash for an explicit Wi-Fi setup/reconnecting state. Keep a short readable
    minimum logo hold, but never label a network wait as completed progress. The
-   bar shows “Waiting for Wi-Fi” at 90% during the existing minimum hold and
-   connection wait. It reaches 100% as Home or Wi-Fi setup opens. The setup
-   fallback still opens after 15 seconds. Hardware timing remains to verify.
-   - [ ] Check the startup progress bar on D1S. Align its final step with
-     the transition to Home or Wi-Fi setup, and check the timing with both
-     a quick reconnect and an unavailable network. The user saw a brief LCD
-     glitch as Home appeared after the +60 USB flash. Check whether it recurs
-     on a normal startup.
+   bar tracks network search and association at 90%. The final step names the
+   destination. Home receives the online state before its first draw, and the
+   splash uses the saved theme. The setup fallback still opens after 15 seconds
+   of waiting for Wi-Fi after services start.
+   - [ ] On D1S, visually check the splash-to-Home transition in both themes and
+     the Wi-Fi setup fallback with an unavailable network. The earlier +60
+     report of a brief LCD glitch needs a physical comparison.
 13. [ ] Add an optional first-boot/recovery captive portal alongside touchscreen
    Wi-Fi setup. Follow the verified EasyIot behavior pattern—temporary SoftAP,
    wildcard DNS, AP-only HTTP handler, bounded asynchronous scan, masked password,

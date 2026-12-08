@@ -48,8 +48,7 @@ static QueueHandle_t s_persistence_commands;
 static QueueHandle_t s_appearance_commands;
 static QueueHandle_t s_display_settings_commands;
 static QueueHandle_t s_timezone_commands;
-static int64_t s_startup_minimum_end_us;
-static int64_t s_startup_connection_deadline_us;
+static int64_t s_services_ready_us;
 static TaskHandle_t s_ui_event_task;
 static TaskHandle_t s_discovery_event_task;
 static TaskHandle_t s_session_event_task;
@@ -67,14 +66,6 @@ struct dashboard_persist_command_t {
     easyiot_feature_t features[PANEL_UI_DASHBOARD_CONTROL_MAX];
     size_t feature_count;
 };
-
-void show_request_error(const char *detail)
-{
-    panel_wifi_event_t event{};
-    event.state = PANEL_WIFI_FAILED;
-    std::strncpy(event.detail, detail, sizeof(event.detail) - 1);
-    panel_ui_apply_wifi_event(&event);
-}
 
 bool color_scheme_requested(panel_color_scheme_t scheme, void *)
 {
@@ -309,7 +300,7 @@ bool install_release(const panel_update_result_t *release)
 void scan_requested(void *)
 {
     if (panel_wifi_request_scan() != ESP_OK) {
-        show_request_error("Scan request queue is full");
+        panel_ui_show_wifi_request_error("Scan request queue is full");
     }
 }
 
@@ -1202,17 +1193,13 @@ void diagnostics_requested(panel_ui_diagnostics_t *diagnostics, void *)
 
 bool connect_requested(const char *ssid, const char *password, void *)
 {
-    if (panel_wifi_request_connect(ssid, password) != ESP_OK) {
-        show_request_error("Connect request was rejected");
-        return false;
-    }
-    return true;
+    return panel_wifi_request_connect(ssid, password) == ESP_OK;
 }
 
 void forget_requested(void *)
 {
     if (panel_wifi_forget() != ESP_OK) {
-        show_request_error("Forget request queue is full");
+        panel_ui_show_wifi_request_error("Forget request queue is full");
     }
 }
 
@@ -1222,29 +1209,35 @@ void ui_event_task(void *)
     static EXT_RAM_BSS_ATTR panel_dashboard_registry_t active_dashboard;
     bool showing_devices = false;
     bool showing_wifi_setup = false;
+    bool have_wifi_state = false;
     for (;;) {
         const bool received = panel_wifi_receive(&event, pdMS_TO_TICKS(250));
-        const int64_t now = esp_timer_get_time();
         const bool at_startup = !showing_devices && !showing_wifi_setup;
-        const bool startup_timed_out =
-            at_startup && now >= s_startup_connection_deadline_us;
-        if (!received) {
-            if (!startup_timed_out) continue;
-            event = {};
-            event.state = PANEL_WIFI_RECONNECTING;
-            std::strncpy(event.detail, "Still connecting; settings are available",
-                         sizeof(event.detail) - 1);
+        bool open_setup = false;
+        panel_startup_stage_t stage = PANEL_STARTUP_SESSION_READY;
+        if (at_startup) {
+            if (received) have_wifi_state = true;
+            const uint32_t elapsed_ms = (esp_timer_get_time() - s_services_ready_us) / 1000;
+            stage = panel_startup_network_stage(have_wifi_state, event.state, elapsed_ms);
+            open_setup = stage == PANEL_STARTUP_OPEN_SETUP;
+            if (!open_setup && stage != PANEL_STARTUP_OPEN_HOME) {
+                panel_platform_lock();
+                panel_ui_apply_startup_stage(stage);
+                panel_platform_unlock();
+                continue;
+            }
+            if (!have_wifi_state || event.state == PANEL_WIFI_SCANNING ||
+                event.state == PANEL_WIFI_CONNECTING || event.state == PANEL_WIFI_RECONNECTING) {
+                event.state = PANEL_WIFI_RECONNECTING;
+                std::strncpy(event.detail, "Still connecting; settings are available",
+                             sizeof(event.detail) - 1);
+            }
+        } else {
+            if (!received) continue;
+            open_setup = event.state == PANEL_WIFI_UNCONFIGURED ||
+                         event.state == PANEL_WIFI_AUTH_FAILED ||
+                         event.state == PANEL_WIFI_FAILED;
         }
-        const bool needs_setup = event.state == PANEL_WIFI_UNCONFIGURED ||
-                                 event.state == PANEL_WIFI_AUTH_FAILED ||
-                                 event.state == PANEL_WIFI_FAILED;
-        const bool open_setup = needs_setup ||
-            (startup_timed_out && event.state != PANEL_WIFI_ONLINE);
-        const bool leaving_startup =
-            at_startup && (event.state == PANEL_WIFI_ONLINE || open_setup);
-        if (leaving_startup && now < s_startup_minimum_end_us)
-            vTaskDelay(pdMS_TO_TICKS(
-                (s_startup_minimum_end_us - now + 999) / 1000));
         bool dashboard_selected = false;
         bool dashboard_profile_changed = false;
         std::memset(&active_dashboard, 0, sizeof(active_dashboard));
@@ -1259,21 +1252,24 @@ void ui_event_task(void *)
             panel_ui_set_dashboard_available(dashboard_selected);
             (void)panel_ui_restore_dashboard_cache(&active_dashboard);
         }
-        if (leaving_startup)
-            panel_ui_apply_startup_stage(PANEL_STARTUP_COMPLETE);
+        if (at_startup) panel_ui_apply_startup_stage(stage);
+        panel_wifi_view_t destination = PANEL_WIFI_VIEW_KEEP;
         if (event.state == PANEL_WIFI_ONLINE &&
             (!showing_devices || dashboard_profile_changed)) {
-            panel_ui_create_dashboard();
+            destination = PANEL_WIFI_VIEW_HOME;
             showing_devices = true;
             showing_wifi_setup = false;
         } else if (open_setup && !showing_wifi_setup) {
-            panel_ui_create_wifi_setup(nullptr);
+            destination = PANEL_WIFI_VIEW_SETUP;
             showing_wifi_setup = true;
             showing_devices = false;
         }
-        if (showing_devices || showing_wifi_setup)
-            panel_ui_apply_wifi_event(&event);
+        panel_ui_apply_wifi_event(&event, destination);
         panel_platform_unlock();
+        if (at_startup)
+            ESP_LOGI(kTag, "Startup opened %s at %lu ms",
+                     showing_devices ? "Home" : "Wi-Fi setup",
+                     (unsigned long)(esp_timer_get_time() / 1000));
 
         if (event.state == PANEL_WIFI_ONLINE) {
             if (dashboard_profile_changed) release_saved_sessions();
@@ -1629,17 +1625,7 @@ extern "C" void panel_controller_start(void)
         .forget_requested = forget_requested,
         .context = nullptr,
     };
-    panel_platform_lock();
-    panel_ui_set_actions(&actions);
-    panel_ui_create_startup(esp_app_get_description()->version);
-    panel_ui_apply_startup_stage(PANEL_STARTUP_DISPLAY_READY);
-    panel_platform_unlock();
-
-    ESP_ERROR_CHECK(panel_environment_init());
-
     ESP_ERROR_CHECK(panel_storage_init(!ota_boot_deadline));
-    ESP_ERROR_CHECK(panel_wifi_init());
-    if (!ota_boot_deadline) panel_wifi_start_processing();
     panel_color_scheme_t color_scheme = PANEL_COLOR_SCHEME_DARK;
     bool color_scheme_found = false;
     const esp_err_t color_scheme_loaded = panel_storage_load_color_scheme(
@@ -1653,7 +1639,14 @@ extern "C" void panel_controller_start(void)
     panel_ui_set_color_scheme(color_scheme_found
                                   ? color_scheme
                                   : PANEL_COLOR_SCHEME_DARK);
+    panel_ui_set_actions(&actions);
+    panel_ui_create_startup(esp_app_get_description()->version);
+    panel_ui_apply_startup_stage(PANEL_STARTUP_DISPLAY_READY);
     panel_platform_unlock();
+
+    ESP_ERROR_CHECK(panel_environment_init());
+    ESP_ERROR_CHECK(panel_wifi_init());
+    if (!ota_boot_deadline) panel_wifi_start_processing();
     panel_display_settings_t display_settings{};
     bool display_settings_found = false;
     const esp_err_t display_settings_loaded =
@@ -1666,6 +1659,10 @@ extern "C" void panel_controller_start(void)
     }
     if (!display_settings_found)
         display_settings = {};
+    if (display_settings_found && display_settings_loaded == ESP_OK)
+        ESP_LOGI(kTag, "Saved idle timers: screen %lu s, Home %lu s",
+                 (unsigned long)panel_display_timeout_seconds(display_settings.screen),
+                 (unsigned long)panel_menu_timeout_seconds(display_settings.menu));
     ESP_ERROR_CHECK(panel_platform_set_display_timeout(display_settings.screen));
     panel_platform_lock();
     panel_ui_set_display_settings(display_settings);
@@ -1729,9 +1726,7 @@ extern "C" void panel_controller_start(void)
     panel_platform_lock();
     panel_ui_apply_startup_stage(PANEL_STARTUP_SESSION_READY);
     panel_platform_unlock();
-    const int64_t startup_complete_us = esp_timer_get_time();
-    s_startup_minimum_end_us = startup_complete_us + 900000;
-    s_startup_connection_deadline_us = startup_complete_us + 15000000;
+    s_services_ready_us = esp_timer_get_time();
 
     // Physical Diagnostics measured only 244 bytes of lifetime headroom after
     // normal dashboard/settings work. Keep this event bridge internal and give

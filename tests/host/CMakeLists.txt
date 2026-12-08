@@ -220,7 +220,7 @@ add_executable(panel_startup_test
     test_panel_startup.cpp
     ../../components/panel_ui/panel_startup.c)
 target_include_directories(panel_startup_test PRIVATE
-    ../../components/panel_ui/include)
+    ../../components/panel_ui/include ../../components/panel_wifi/include)
 target_compile_options(panel_startup_test PRIVATE
     -Wall -Wextra -Werror -Wpedantic)
 set_target_properties(panel_startup_test PROPERTIES C_STANDARD 11 CXX_STANDARD 17)

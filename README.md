@@ -52,6 +52,9 @@ doesn’t open automatically. Tap the search icon to pick your normal Wi-Fi
 network, or type the network name. Enter its password and tap **Connect panel**.
 Your phone may disconnect from the temporary network when the panel joins Wi-Fi.
 
+On restart the boot bar shows the saved Wi-Fi connection progressing. It opens
+**Home** once connected, or **Wi-Fi setup** if the connection needs attention.
+
 To switch networks later, open **Menu → Settings → Wi-Fi → Scan networks**.
 
 #### Add a board and choose controls

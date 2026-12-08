@@ -111,13 +111,17 @@ void panel_ui_set_display_settings(panel_display_settings_t settings);
 void panel_ui_set_timezone(panel_timezone_t timezone);
 size_t panel_ui_restore_dashboard_cache(
     const panel_dashboard_registry_t *registry);
-void panel_ui_create_dashboard(void);
-void panel_ui_create_wifi_setup(const panel_ui_actions_t *actions);
 void panel_ui_create_device_discovery(const panel_ui_actions_t *actions);
 void panel_ui_create_settings(const panel_ui_actions_t *actions);
 void panel_ui_create_startup(const char *firmware_version);
 void panel_ui_apply_startup_stage(panel_startup_stage_t stage);
-void panel_ui_apply_wifi_event(const panel_wifi_event_t *event);
+typedef enum {
+    PANEL_WIFI_VIEW_KEEP,
+    PANEL_WIFI_VIEW_HOME,
+    PANEL_WIFI_VIEW_SETUP,
+} panel_wifi_view_t;
+void panel_ui_show_wifi_request_error(const char *detail);
+void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_t destination);
 void panel_ui_apply_update_result(const panel_update_result_t *result);
 void panel_ui_apply_discovery_event(const easyiot_discovery_event_t *event);
 void panel_ui_apply_session_event(const easyiot_session_event_t *event);

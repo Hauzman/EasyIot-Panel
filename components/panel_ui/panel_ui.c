@@ -681,8 +681,7 @@ static void wifi_method_scan_event(lv_event_t *event)
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
     s_wifi_setup_page = panel_ui_wifi_change_network_page();
     render_wifi_setup();
-    if (s_actions.scan_requested)
-        s_actions.scan_requested(s_actions.context);
+    scan_event(event);
 }
 
 static void wifi_method_manual_event(lv_event_t *event)
@@ -718,8 +717,7 @@ static void wifi_change_network_event(lv_event_t *event)
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
     s_wifi_setup_page = panel_ui_wifi_change_network_page();
     render_wifi_setup();
-    if (s_actions.scan_requested)
-        s_actions.scan_requested(s_actions.context);
+    scan_event(event);
 }
 
 static void device_scan_event(lv_event_t *event)
@@ -1647,18 +1645,12 @@ static void update_status(panel_wifi_state_t state, const char *detail)
     }
 }
 
-static void open_wifi_setup(bool from_settings)
+static void open_wifi_setup(bool from_settings, panel_wifi_setup_page_t page)
 {
     s_wifi_opened_from_settings = from_settings;
-    s_wifi_setup_page = PANEL_WIFI_SETUP_METHODS;
+    s_wifi_setup_page = page;
     s_wifi_selected_ssid[0] = '\0';
     render_wifi_setup();
-}
-
-void panel_ui_create_wifi_setup(const panel_ui_actions_t *actions)
-{
-    panel_ui_set_actions(actions);
-    open_wifi_setup(false);
 }
 
 static void render_wifi_setup(void)
@@ -2098,7 +2090,7 @@ static void settings_devices_event(lv_event_t *event)
 static void settings_wifi_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) == LV_EVENT_CLICKED && !s_appearance_pending)
-        open_wifi_setup(true);
+        open_wifi_setup(true, PANEL_WIFI_SETUP_METHODS);
 }
 
 static void settings_appearance_event(lv_event_t *event)
@@ -2634,11 +2626,6 @@ static void create_arrange_view(bool capture_original)
         &s_arrange_handles);
 }
 
-void panel_ui_create_dashboard(void)
-{
-    create_dashboard_view();
-}
-
 void panel_ui_apply_environment_event(const panel_environment_event_t *event)
 {
     if (!event) return;
@@ -2990,7 +2977,17 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
     }
 }
 
-void panel_ui_apply_wifi_event(const panel_wifi_event_t *event)
+void panel_ui_show_wifi_request_error(const char *detail)
+{
+    if (s_view != VIEW_WIFI_SETUP || !s_status_detail) return;
+    lv_label_set_text(s_status_detail, detail);
+    lv_obj_set_style_text_color(s_status_detail, panel_theme_color(COLOR_ERROR), 0);
+    if (s_wifi_setup_page == PANEL_WIFI_SETUP_SCAN && s_network_dropdown &&
+        s_access_point_count == 0)
+        lv_dropdown_set_options(s_network_dropdown, "Scan unavailable");
+}
+
+void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_t destination)
 {
     if (event == NULL) return;
     s_wifi_state = event->state;
@@ -3017,7 +3014,13 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event)
      * The Methods page may already be visible at that point, so its initially
      * hidden identity labels must be rebuilt when portal availability changes.
      * Re-rendering does not restart the AP or generate a different setup code. */
-    if (s_view == VIEW_WIFI_SETUP &&
+    if (destination == PANEL_WIFI_VIEW_HOME) {
+        create_dashboard_view();
+        return;
+    }
+    if (destination == PANEL_WIFI_VIEW_SETUP) {
+        open_wifi_setup(false, panel_ui_wifi_page_after_state(PANEL_WIFI_SETUP_METHODS, event->state));
+    } else if (s_view == VIEW_WIFI_SETUP &&
         panel_ui_wifi_methods_need_refresh(s_wifi_setup_page,
                                            portal_was_active,
                                            s_wifi_portal_active)) {
@@ -3061,6 +3064,7 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event)
         return;
     }
 
+    if (s_view != VIEW_WIFI_SETUP) return;
     const panel_wifi_setup_page_t next_page =
         panel_ui_wifi_page_after_state(s_wifi_setup_page, event->state);
     if (next_page != s_wifi_setup_page) {

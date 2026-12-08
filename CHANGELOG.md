@@ -8,6 +8,11 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Startup uses the saved theme and shows Wi-Fi search and connection progress.
+  The final frame names Home or Wi-Fi setup. Home draws with the connected
+  state on its first frame, avoiding a second dashboard rebuild. A rejected
+  Wi-Fi setup request leaves the actual connection and phone setup status intact.
+
 - Add board fits five nearby boards on screen and keeps Rescan and Add by
   address together. In Choose controls, filling the available Home slots
   preserves checked controls. A full selection explains how to swap a choice.
