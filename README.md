@@ -94,10 +94,11 @@ defaults to port `80`. Tap **Continue**, then enter its web interface login.
   **Update board**, check the board name and both versions, then confirm. The
   board downloads its firmware and may go offline while it restarts. Keep it
   powered. You can leave this screen and return to check its status. The panel
-  shows **Firmware updated** once that board reports the expected version.
+  shows **Firmware updated** once that board reports the expected version. In
+  **My boards**, the installed version changes and the lime arrow disappears.
   If you see **Update not confirmed**, check the installed version before retrying.
 
-  <img src="docs/screenshots/board-details.png" width="320" alt="Saved board details showing Home controls, installed and available firmware, and the Update board action">
+  <img src="docs/screenshots/board-details.png" width="280" alt="Board details with the Update board button"> <img src="docs/screenshots/board-update-confirmation.png" width="280" alt="Panel confirmation dialog showing Workshop controller, installed firmware 9.248, available firmware 9.249, and Cancel and Update buttons">
 
 - **Adjust the display.** Tap the sun or moon on **Home** to switch themes. Use
   **Settings → Display power** to set the screen timeout, or **Settings → Time**
