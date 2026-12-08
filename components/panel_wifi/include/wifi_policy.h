@@ -19,6 +19,7 @@ uint32_t wifi_policy_next_scan_generation(uint32_t current_generation);
 bool wifi_policy_scan_result_is_current(uint32_t result_generation,
                                         uint32_t active_generation);
 uint64_t wifi_policy_network_id(const char *ssid);
+bool wifi_policy_can_forget_network(uint64_t expected, uint64_t active, const char *credential_ssid);
 
 #ifdef __cplusplus
 }

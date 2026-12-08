@@ -8,6 +8,10 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- In Wi-Fi settings, Back from password entry restores the selected scan result.
+  Back from manual entry returns to the setup choices. A pending Forget request
+  expires if the panel disconnects or switches to another saved network.
+
 - Arrange controls highlights the numbered slot under your finger. Only the
   two tiles involved in a drop swap places. Releasing outside the grid cancels
   the drag. After a failed save you can retry or tap Cancel.

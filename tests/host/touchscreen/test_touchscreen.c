@@ -109,6 +109,72 @@ static void check_timezone_edit(void)
     label("Desk light");
 }
 
+static unsigned scan_requests;
+static uint64_t forgotten_network;
+
+static void scan_wifi(void *context)
+{
+    (void)context;
+    ++scan_requests;
+}
+
+static void forget_wifi(uint64_t network, void *context)
+{
+    (void)context;
+    require(forgotten_network == 0, "only one confirmed Forget request");
+    forgotten_network = network;
+}
+
+static void tap(const char *text)
+{
+    lv_event_send(touch_target(text), LV_EVENT_CLICKED, NULL);
+}
+
+static void check_wifi_navigation(void)
+{
+    panel_ui_actions_t actions = {.scan_requested = scan_wifi, .forget_requested = forget_wifi};
+    panel_ui_set_actions(&actions);
+    open_setting("Wi-Fi");
+    tap(LV_SYMBOL_WIFI "  Scan networks");
+    panel_wifi_event_t scan = {.state = PANEL_WIFI_ONLINE, .network_id = 1, .scan_complete = true,
+        .access_point_count = 2, .access_points = {{.ssid = "First"}, {.ssid = "Second"}}};
+    panel_ui_apply_wifi_event(&scan, PANEL_WIFI_VIEW_KEEP);
+    lv_obj_t *picker = find_widget(lv_scr_act(), &lv_dropdown_class, NULL);
+    require(picker && lv_dropdown_get_option_cnt(picker) == 2, "two scanned networks");
+    lv_dropdown_set_selected(picker, 1);
+    tap("Use selected network");
+    label("Connect to Wi-Fi");
+    tap(LV_SYMBOL_LEFT);
+    label("Available networks");
+    picker = find_widget(lv_scr_act(), &lv_dropdown_class, NULL);
+    require(picker && lv_dropdown_get_selected(picker) == 1 && scan_requests == 1,
+            "Back restores the selected network without scanning again");
+    tap(LV_SYMBOL_LEFT);
+    tap(LV_SYMBOL_EDIT "  Enter manually");
+    tap(LV_SYMBOL_LEFT);
+    label("Wi-Fi setup");
+    tap(LV_SYMBOL_LEFT);
+    label("Display & menus");
+
+    open_setting("Wi-Fi");
+    tap(LV_SYMBOL_TRASH "  Forget this network");
+    tap("CANCEL");
+    tap(LV_SYMBOL_TRASH "  Forget this network");
+    panel_wifi_event_t wifi = {.state = PANEL_WIFI_ONLINE, .network_id = 2};
+    panel_ui_apply_wifi_event(&wifi, PANEL_WIFI_VIEW_KEEP);
+    require(!find_widget(lv_scr_act(), &lv_label_class, "FORGET") && !forgotten_network,
+            "a confirmation expires when the connected network changes");
+    tap(LV_SYMBOL_TRASH "  Forget this network");
+    tap("FORGET");
+    require(forgotten_network == 2, "only the newly confirmed network can be forgotten");
+    tap(LV_SYMBOL_TRASH "  Forget this network");
+    wifi = (panel_wifi_event_t){.state = PANEL_WIFI_RECONNECTING};
+    panel_ui_apply_wifi_event(&wifi, PANEL_WIFI_VIEW_KEEP);
+    require(!find_widget(lv_scr_act(), &lv_label_class, "FORGET"), "link loss closes confirmation");
+    wifi = (panel_wifi_event_t){.state = PANEL_WIFI_ONLINE, .network_id = 1};
+    panel_ui_apply_wifi_event(&wifi, PANEL_WIFI_VIEW_HOME);
+}
+
 static bool board_summary(const char *id, panel_ui_device_summary_t *summary, void *context)
 {
     (void)context;
@@ -462,6 +528,7 @@ int main(void)
     check_idle_page("Display & menus", "RETURN TO HOME AFTER");
     check_timezone_edit();
     check_diagnostics_refresh();
+    check_wifi_navigation();
     check_board_details(&light);
     check_large_board(&light);
     panel_ui_refresh_dashboard("board-a", &light, 1);

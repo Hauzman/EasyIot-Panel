@@ -52,6 +52,7 @@ typedef struct {
         uint16_t disconnect_reason;
         esp_ip4_addr_t ip;
         uint32_t scan_generation;
+        uint64_t expected_network_id;
         panel_wifi_credentials_t credentials;
     } data;
 } manager_message_t;
@@ -788,6 +789,10 @@ static void manager_task(void *context)
             break;
 
         case MESSAGE_COMMAND_FORGET:
+            if (!wifi_policy_can_forget_network(message.data.expected_network_id,
+                                                panel_wifi_active_network_id(),
+                                                s_has_credentials ? s_credentials.ssid : NULL))
+                break;
             (void)esp_timer_stop(s_retry_timer);
             s_reconnect_attempt = 0;
             s_auth_failure_count = 0;
@@ -934,9 +939,12 @@ esp_err_t panel_wifi_request_connect(const char *ssid, const char *password)
     return queued == pdTRUE ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
-esp_err_t panel_wifi_forget(void)
+esp_err_t panel_wifi_forget(uint64_t expected_network_id)
 {
-    const manager_message_t message = {.type = MESSAGE_COMMAND_FORGET};
+    if (!expected_network_id || expected_network_id != panel_wifi_active_network_id())
+        return ESP_ERR_INVALID_STATE;
+    const manager_message_t message = {.type = MESSAGE_COMMAND_FORGET,
+        .data.expected_network_id = expected_network_id};
     return xQueueSend(s_manager_queue, &message, 0) == pdTRUE
                ? ESP_OK
                : ESP_ERR_NO_MEM;

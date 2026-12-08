@@ -1205,10 +1205,12 @@ bool connect_requested(const char *ssid, const char *password, void *)
     return panel_wifi_request_connect(ssid, password) == ESP_OK;
 }
 
-void forget_requested(void *)
+void forget_requested(uint64_t network_id, void *)
 {
-    if (panel_wifi_forget() != ESP_OK) {
-        panel_ui_show_wifi_request_error("Forget request queue is full");
+    const esp_err_t result = panel_wifi_forget(network_id);
+    if (result != ESP_OK) {
+        panel_ui_show_wifi_request_error(result == ESP_ERR_INVALID_STATE ?
+            "Connection changed. Open Wi-Fi settings again." : "Forget request queue is full");
     }
 }
 

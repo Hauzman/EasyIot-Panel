@@ -56,6 +56,8 @@ On restart the boot bar shows the saved Wi-Fi connection progressing. It opens
 **Home** once connected, or **Wi-Fi setup** if the connection needs attention.
 
 To switch networks later, open **Menu → Settings → Wi-Fi → Scan networks**.
+From the password screen, tap **Back** to pick another result from the same scan.
+**Forget this network** removes the saved password for the connection you confirm.
 
 #### Add a board and choose controls
 

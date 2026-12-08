@@ -85,3 +85,8 @@ uint64_t wifi_policy_network_id(const char *ssid)
     }
     return hash ? hash : UINT64_C(1);
 }
+
+bool wifi_policy_can_forget_network(uint64_t expected, uint64_t active, const char *credential_ssid)
+{
+    return expected != 0 && expected == active && expected == wifi_policy_network_id(credential_ssid);
+}

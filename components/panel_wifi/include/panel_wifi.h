@@ -46,7 +46,7 @@ esp_err_t panel_wifi_init(void);
 void panel_wifi_start_processing(void);
 esp_err_t panel_wifi_request_scan(void);
 esp_err_t panel_wifi_request_connect(const char *ssid, const char *password);
-esp_err_t panel_wifi_forget(void);
+esp_err_t panel_wifi_forget(uint64_t expected_network_id);
 bool panel_wifi_receive(panel_wifi_event_t *event, TickType_t timeout);
 // Zero until the station has an address. An associated scan retains the network ID.
 uint64_t panel_wifi_active_network_id(void);

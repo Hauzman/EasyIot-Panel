@@ -97,7 +97,7 @@ typedef struct {
     bool (*timezone_requested)(panel_timezone_t timezone, void *context);
     bool (*connect_requested)(const char *ssid, const char *password,
                               void *context);
-    void (*forget_requested)(void *context);
+    void (*forget_requested)(uint64_t network_id, void *context);
     void *context;
 } panel_ui_actions_t;
 

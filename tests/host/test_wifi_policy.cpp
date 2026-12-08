@@ -75,5 +75,11 @@ int main()
     const uint64_t home = wifi_policy_network_id("home-network");
     assert(office != 0 && home != 0 && office != home);
     assert(wifi_policy_network_id("office-network") == office);
+    assert(wifi_policy_can_forget_network(home, home, "home-network"));
+    assert(!wifi_policy_can_forget_network(home, office, "office-network"));
+    assert(!wifi_policy_can_forget_network(home, home, "office-network"));
+    assert(!wifi_policy_can_forget_network(home, 0, "home-network"));
+    assert(!wifi_policy_can_forget_network(home, home, nullptr));
+    assert(!wifi_policy_can_forget_network(0, 0, nullptr));
     return 0;
 }

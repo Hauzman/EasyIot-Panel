@@ -190,6 +190,9 @@ static char s_confirmation_board_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
 static char s_pending_saved_device_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
 static panel_wifi_setup_page_t s_wifi_setup_page = PANEL_WIFI_SETUP_METHODS;
 static bool s_use_scanned_ssid;
+static bool s_wifi_credentials_from_scan;
+static uint8_t s_wifi_selected_index;
+static uint64_t s_forget_network_id;
 static char s_wifi_selected_ssid[PANEL_WIFI_SSID_MAX_LEN + 1];
 static bool s_wifi_opened_from_settings;
 static panel_wifi_state_t s_wifi_state;
@@ -466,6 +469,7 @@ static void clear_view_handles(void)
     s_open_sensor_history = NULL;
     memset(&s_sensor_graph, 0, sizeof(s_sensor_graph));
     s_confirmation_board_id[0] = '\0';
+    s_forget_network_id = 0;
     for (size_t index = 0; index < s_dashboard_control_count; ++index) {
         memset(&s_dashboard_controls[index].tile, 0,
                sizeof(s_dashboard_controls[index].tile));
@@ -682,8 +686,10 @@ static void scan_event(lv_event_t *event)
         s_actions.scan_requested != NULL) {
         s_access_point_count = 0;
         memset(s_access_points, 0, sizeof(s_access_points));
-        if (s_network_dropdown)
+        if (s_network_dropdown) {
             lv_dropdown_set_options(s_network_dropdown, "Scanning...");
+            lv_label_set_text(s_status_detail, "Searching for networks");
+        }
         if (s_connect_button)
             lv_obj_add_state(s_connect_button, LV_STATE_DISABLED);
         s_actions.scan_requested(s_actions.context);
@@ -705,6 +711,7 @@ static void wifi_method_manual_event(lv_event_t *event)
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
     s_wifi_selected_ssid[0] = '\0';
     s_use_scanned_ssid = false;
+    s_wifi_credentials_from_scan = false;
     s_wifi_setup_page = PANEL_WIFI_SETUP_CREDENTIALS;
     render_wifi_setup();
 }
@@ -713,7 +720,9 @@ static void wifi_subpage_back_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
     if (s_password_input) lv_textarea_set_text(s_password_input, "");
-    s_wifi_setup_page = PANEL_WIFI_SETUP_METHODS;
+    const bool back_to_results = s_wifi_setup_page == PANEL_WIFI_SETUP_CREDENTIALS &&
+        s_wifi_credentials_from_scan && s_access_point_count;
+    s_wifi_setup_page = back_to_results ? PANEL_WIFI_SETUP_SCAN : PANEL_WIFI_SETUP_METHODS;
     render_wifi_setup();
 }
 
@@ -723,6 +732,8 @@ static void wifi_select_network_event(lv_event_t *event)
         !s_network_dropdown || s_access_point_count == 0) return;
     const uint16_t selected = lv_dropdown_get_selected(s_network_dropdown);
     if (selected >= s_access_point_count) return;
+    s_wifi_selected_index = selected;
+    s_wifi_credentials_from_scan = true;
     s_use_scanned_ssid = true;
     strlcpy(s_wifi_selected_ssid, s_access_points[selected].ssid,
             sizeof(s_wifi_selected_ssid));
@@ -845,6 +856,7 @@ static void close_confirmation_dialog(void)
     memset(&s_board_update_confirmation, 0, sizeof(s_board_update_confirmation));
     s_confirmation_overlay = NULL;
     s_confirmation_board_id[0] = '\0';
+    s_forget_network_id = 0;
 }
 
 static bool confirm_selected_board(void)
@@ -1109,7 +1121,8 @@ static void login_back_event(lv_event_t *event)
 static void setup_back_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
-    if (s_view == VIEW_DEVICE_DISCOVERY && s_board_list_from_settings)
+    if ((s_view == VIEW_DEVICE_DISCOVERY && s_board_list_from_settings) ||
+        (s_view == VIEW_WIFI_SETUP && s_wifi_opened_from_settings))
         panel_ui_create_settings(NULL);
     else if (dashboard_return_available())
         create_dashboard_view();
@@ -1587,21 +1600,24 @@ static void connect_event(lv_event_t *event)
 static void wifi_forget_confirm_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
+    const uint64_t network_id = s_forget_network_id;
     close_confirmation_dialog();
-    if (s_actions.forget_requested)
-        s_actions.forget_requested(s_actions.context);
+    if (s_dashboard_wifi_online && panel_ui_uses_network(network_id) && s_actions.forget_requested)
+        s_actions.forget_requested(network_id, s_actions.context);
 }
 
 static void forget_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
-        !s_actions.forget_requested || s_confirmation_overlay)
+        !s_actions.forget_requested || s_confirmation_overlay ||
+        !s_dashboard_wifi_online || !s_current_network_id)
         return;
     s_confirmation_overlay = panel_confirm_dialog_create(
-        lv_scr_act(), "Forget Wi-Fi?",
-        "The panel will disconnect and remove its saved Wi-Fi password. "
-        "Network setup will be required again.",
+        lv_scr_act(), "Forget this network?",
+        "The panel will disconnect and remove this network's saved password. "
+        "It will look for another saved network.",
         "FORGET", PANEL_COLOR_ERROR, confirmation_cancel_event, wifi_forget_confirm_event);
+    if (s_confirmation_overlay) s_forget_network_id = s_current_network_id;
 }
 
 static void update_status(panel_wifi_state_t state, const char *detail)
@@ -1666,7 +1682,7 @@ static void update_status(panel_wifi_state_t state, const char *detail)
             lv_obj_clear_state(s_connect_button, LV_STATE_DISABLED);
     }
 
-    if (s_forget_button && state == PANEL_WIFI_ONLINE) {
+    if (s_forget_button && state == PANEL_WIFI_ONLINE && s_current_network_id) {
         lv_obj_clear_flag(s_forget_button, LV_OBJ_FLAG_HIDDEN);
     } else if (s_forget_button) {
         lv_obj_add_flag(s_forget_button, LV_OBJ_FLAG_HIDDEN);
@@ -1684,6 +1700,9 @@ static void update_status(panel_wifi_state_t state, const char *detail)
 static void open_wifi_setup(bool from_settings, panel_wifi_setup_page_t page)
 {
     s_wifi_opened_from_settings = from_settings;
+    s_wifi_credentials_from_scan = false;
+    s_access_point_count = 0;
+    s_wifi_selected_index = 0;
     s_wifi_setup_page = page;
     s_wifi_selected_ssid[0] = '\0';
     s_use_scanned_ssid = false;
@@ -1705,6 +1724,28 @@ static void format_ssid(const char *ssid, char display[PANEL_WIFI_SSID_MAX_LEN +
         display[i] = c < 32 || c == 127 ? ' ' : ssid[i];
     }
     display[i] = '\0';
+}
+
+static void render_wifi_scan_choices(void)
+{
+    if (!panel_ui_wifi_scan_select_enabled(s_access_point_count)) {
+        lv_dropdown_set_options(s_network_dropdown, "No networks found");
+        if (s_connect_button)
+            lv_obj_add_state(s_connect_button, LV_STATE_DISABLED);
+        return;
+    }
+
+    char options[PANEL_WIFI_SCAN_RESULT_MAX * (PANEL_WIFI_SSID_MAX_LEN + 1)] = {0};
+    size_t used = 0;
+    for (uint8_t index = 0; index < s_access_point_count; ++index) {
+        if (index) options[used++] = '\n';
+        format_ssid(s_access_points[index].ssid, options + used);
+        used += strlen(options + used);
+    }
+    lv_dropdown_set_options(s_network_dropdown, options);
+    lv_dropdown_set_selected(s_network_dropdown, s_wifi_selected_index);
+    if (s_connect_button)
+        lv_obj_clear_state(s_connect_button, LV_STATE_DISABLED);
 }
 
 static void render_wifi_setup(void)
@@ -1730,7 +1771,7 @@ static void render_wifi_setup(void)
             display_ssid, wifi_change_network_event, &handles);
     } else {
         panel_wifi_setup_view_create_methods(
-            dashboard_return_available(), s_wifi_portal_active,
+            s_wifi_opened_from_settings || dashboard_return_available(), s_wifi_portal_active,
             s_wifi_portal_ssid, s_wifi_portal_code, setup_back_event,
             wifi_method_scan_event, wifi_method_manual_event, forget_event,
             &handles);
@@ -1744,6 +1785,10 @@ static void render_wifi_setup(void)
     s_connect_button = handles.connect;
     s_forget_button = handles.forget;
     s_keyboard = handles.keyboard;
+    if (s_wifi_setup_page == PANEL_WIFI_SETUP_SCAN && s_access_point_count) {
+        render_wifi_scan_choices();
+        update_status(s_wifi_state, "Choose a network from the list");
+    }
     if (s_wifi_setup_page == PANEL_WIFI_SETUP_METHODS) {
         const char *detail = s_wifi_status_detail;
         if (!detail[0]) detail = s_wifi_state == PANEL_WIFI_ONLINE
@@ -3156,6 +3201,7 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
     if (event->state == PANEL_WIFI_ONLINE && event->network_id)
         s_current_network_id = event->network_id;
     if ((dashboard_was_online && !s_dashboard_wifi_online) || network_changed) {
+        if (s_forget_network_id && s_confirmation_overlay) close_confirmation_dialog();
         s_device_count = 0;
         memset(s_device_discovered, 0, sizeof(s_device_discovered));
         s_discovery_state = EASYIOT_DISCOVERY_RESULTS;
@@ -3280,23 +3326,6 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
         memcpy(s_access_points, event->access_points,
                s_access_point_count * sizeof(s_access_points[0]));
 
-    if (!panel_ui_wifi_scan_select_enabled(s_access_point_count)) {
-        lv_dropdown_set_options(s_network_dropdown, "No networks found");
-        if (s_connect_button)
-            lv_obj_add_state(s_connect_button, LV_STATE_DISABLED);
-        return;
-    }
-
-    char options[PANEL_WIFI_SCAN_RESULT_MAX * (PANEL_WIFI_SSID_MAX_LEN + 1)] = {0};
-    size_t used = 0;
-    for (uint8_t index = 0; index < s_access_point_count; ++index) {
-        if (index) options[used++] = '\n';
-        format_ssid(s_access_points[index].ssid, options + used);
-        used += strlen(options + used);
-    }
-    lv_dropdown_set_options(s_network_dropdown, options);
-    lv_dropdown_set_selected(s_network_dropdown, 0);
-    if (s_connect_button &&
-        panel_ui_wifi_scan_select_enabled(s_access_point_count))
-        lv_obj_clear_state(s_connect_button, LV_STATE_DISABLED);
+    s_wifi_selected_index = 0;
+    render_wifi_scan_choices();
 }
