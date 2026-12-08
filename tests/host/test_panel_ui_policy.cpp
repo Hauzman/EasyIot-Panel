@@ -272,6 +272,16 @@ int main()
             "an empty scan must not leave a stale selection enabled");
     require(panel_ui_wifi_scan_select_enabled(1),
             "a non-empty scan must allow selection");
+    require(panel_ui_wifi_can_idle_return(PANEL_WIFI_SETUP_METHODS, PANEL_WIFI_ONLINE, true, false, false) &&
+            panel_ui_wifi_can_idle_return(PANEL_WIFI_SETUP_SCAN, PANEL_WIFI_ONLINE, true, false, false),
+            "Wi-Fi browsing and finished scan results follow the Home timer");
+    require(!panel_ui_wifi_can_idle_return(PANEL_WIFI_SETUP_METHODS, PANEL_WIFI_FAILED, false, false, false) &&
+            !panel_ui_wifi_can_idle_return(PANEL_WIFI_SETUP_METHODS, PANEL_WIFI_ONLINE, true, true, false) &&
+            !panel_ui_wifi_can_idle_return(PANEL_WIFI_SETUP_SCAN, PANEL_WIFI_SCANNING, true, false, false) &&
+            !panel_ui_wifi_can_idle_return(PANEL_WIFI_SETUP_SCAN, PANEL_WIFI_ONLINE, true, false, true) &&
+            !panel_ui_wifi_can_idle_return(PANEL_WIFI_SETUP_CREDENTIALS, PANEL_WIFI_ONLINE, true, false, false) &&
+            !panel_ui_wifi_can_idle_return(PANEL_WIFI_SETUP_PROGRESS, PANEL_WIFI_CONNECTING, true, false, false),
+            "setup, portal, active scan, open picker, password and connection progress stay visible");
     require(panel_ui_wifi_methods_need_refresh(PANEL_WIFI_SETUP_METHODS,
                                                false, true),
             "starting the phone portal must refresh visible setup methods");

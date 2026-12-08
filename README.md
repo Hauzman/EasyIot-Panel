@@ -119,10 +119,13 @@ defaults to port `80`. Tap **Continue**, then enter its web interface login.
   <img src="docs/screenshots/board-updates.png" width="320" alt="Board updates review showing two available updates, one up-to-date board, one offline board, and the Update all (2) button">
 
 - **Adjust the display.** Tap the sun or moon on **Home** to switch themes. Use
-  **Settings → Display power** to choose when the screen turns off. On the same
+  **Settings → Display & menus** to choose when the screen turns off. On the same
   page, **Return to Home after** can close idle menus after 5, 15, or 30 seconds.
-  It defaults to **Off**. Setup, edits, confirmations, graphs, and update screens
-  stay open. Tap **Save display settings** to keep both choices after a restart.
+  It defaults to **Off**. Wi-Fi, Time, Display & menus, and the board lists
+  use the same timer. Touching the screen starts the countdown again.
+  **Arrange controls** and sensor graphs stay open until you leave. Setup,
+  open pickers, unsaved edits, confirmations, and updates in progress stay open too.
+  Tap **Save settings** to keep both timers after a restart.
   Set the timezone in **Settings → Time**.
 
 #### If something goes wrong

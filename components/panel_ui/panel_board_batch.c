@@ -55,11 +55,19 @@ static bool checking(panel_board_check_t state)
     return state == PANEL_BOARD_CHECK_DISCOVERING || state == PANEL_BOARD_CHECK_PENDING;
 }
 
+bool panel_board_batch_check_pending(void)
+{
+    if (!page || submitted) return false;
+    for (size_t i = 0; i < count; ++i)
+        if (checking(rows[i].check)) return true;
+    return false;
+}
+
 static void render(void)
 {
     if (!page) return;
     unsigned eligible = 0;
-    bool pending = false;
+    const bool pending = panel_board_batch_check_pending();
     for (size_t i = 0; i < count; ++i) {
         const panel_batch_row_t *row = &rows[i];
         const char *fw = row->offer.firmware.installed;
@@ -72,7 +80,6 @@ static void render(void)
             snprintf(text, sizeof(text), "%s%s%s", fw, fw[0] ? "   " : "", row_status(row));
         set_label(labels[i], text);
         eligible += row->check == PANEL_BOARD_CHECK_AVAILABLE;
-        pending |= checking(row->check);
     }
     char caption[64];
     if (running) snprintf(caption, sizeof(caption), "Updating boards...");

@@ -32,10 +32,10 @@ void panel_display_settings_view_create(
     *handles = (panel_display_settings_handles_t){0};
     lv_obj_t *screen = lv_scr_act();
     panel_theme_apply_screen(screen);
-    panel_widget_header(screen, true, back_callback, LV_SYMBOL_POWER,
+    panel_widget_header(screen, true, back_callback, LV_SYMBOL_HOME,
                         PANEL_COLOR_INFO, false, NULL, NULL, NULL);
 
-    panel_widget_page_heading(screen, "DISPLAY", "Screen and menu timers");
+    panel_widget_page_heading(screen, "DISPLAY & MENUS", "Idle timers");
     lv_obj_t *label = panel_widget_label(
         screen, "TURN SCREEN OFF AFTER", panel_theme_font_label(),
         PANEL_COLOR_MUTED);
@@ -74,7 +74,7 @@ void panel_display_settings_view_create(
     lv_obj_set_size(handles->save, PAGE_WIDTH, 54);
     panel_widget_style_primary_button(handles->save);
     lv_obj_t *save_text = panel_widget_label(
-        handles->save, "SAVE DISPLAY SETTINGS", panel_theme_font_body(),
+        handles->save, "SAVE SETTINGS", panel_theme_font_body(),
         PANEL_COLOR_BACKGROUND);
     lv_obj_center(save_text);
     lv_obj_add_event_cb(handles->save, save_callback, LV_EVENT_CLICKED, NULL);

@@ -1,5 +1,7 @@
 #include "panel_settings_view.h"
 
+#include <stdio.h>
+
 #include "panel_theme.h"
 #include "panel_ui_widgets.h"
 
@@ -57,7 +59,7 @@ void panel_settings_view_create(bool wifi_online,
                                 lv_event_cb_t wifi_callback,
                                 lv_event_cb_t appearance_callback,
                                 lv_obj_t **appearance_detail,
-                                panel_display_timeout_t display_timeout,
+                                panel_display_settings_t display,
                                 lv_event_cb_t display_callback,
                                 lv_event_cb_t time_callback,
                                 lv_event_cb_t updates_callback,
@@ -94,8 +96,13 @@ void panel_settings_view_create(bool wifi_online,
                    ? "Light theme  |  tap for dark"
                    : "Dark theme  |  tap for light",
                appearance_callback, appearance_detail);
-    create_row(content, 240, LV_SYMBOL_POWER, "Display power",
-               panel_display_timeout_label(display_timeout),
+    char return_time[16] = "Off";
+    const unsigned seconds = (unsigned)panel_menu_timeout_seconds(display.menu);
+    if (seconds) snprintf(return_time, sizeof(return_time), "%u s", seconds);
+    char timers[64];
+    snprintf(timers, sizeof(timers), "Screen: %s  |  Return to Home: %s",
+             panel_display_timeout_label(display.screen), return_time);
+    create_row(content, 240, LV_SYMBOL_HOME, "Display & menus", timers,
                display_callback, NULL);
     create_row(content, 300, LV_SYMBOL_REFRESH, "Time",
                panel_timezone_label(timezone), time_callback, NULL);

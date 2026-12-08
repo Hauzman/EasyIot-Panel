@@ -371,10 +371,13 @@ controls when filling the last Home slots.
    close this item until the restored dashboard, controls, D1Pro sensors, eight
    concurrent sessions, and a long idle are physically accepted.
 
-8. [ ] Hardware-check **Settings → Display power → Return to Home after**.
+8. [ ] Hardware-check **Settings → Display & menus → Return to Home after**.
    Off (default), 5, 15, and 30 seconds are implemented independently of
    backlight sleep. The LVGL simulator verified the touch reset, idle return
-   and protected screens. On D1S check both timers after a power cycle and
+   and protected screens. On D1S 0.3.5+73, five idle seconds returned to Home
+   from Settings with all dashboard controls visible. On the next D1S build, check
+   Wi-Fi, Time and Add board return while Arrange controls stays open.
+   Check both timers after a power cycle and
    confirm the first touch on a sleeping display only wakes it.
 
 ## Selectable dashboard (P2)

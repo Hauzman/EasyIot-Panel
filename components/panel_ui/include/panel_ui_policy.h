@@ -70,6 +70,8 @@ bool panel_ui_wifi_connect_enabled(panel_wifi_state_t state);
 bool panel_ui_wifi_keyboard_hidden(panel_wifi_setup_page_t page,
                                    panel_wifi_state_t state);
 bool panel_ui_wifi_scan_select_enabled(uint8_t access_point_count);
+bool panel_ui_wifi_can_idle_return(panel_wifi_setup_page_t page, panel_wifi_state_t state,
+                                   bool from_settings, bool portal_active, bool picker_open);
 bool panel_ui_wifi_methods_need_refresh(panel_wifi_setup_page_t page,
                                         bool previous_portal_active,
                                         bool portal_active);

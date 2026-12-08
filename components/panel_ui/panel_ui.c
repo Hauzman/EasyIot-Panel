@@ -167,6 +167,8 @@ static lv_obj_t *s_feature_checks[EASYIOT_FEATURE_MAX];
 static lv_obj_t *s_feature_select_all_button;
 static lv_obj_t *s_feature_clear_all_button;
 static size_t s_feature_option_count;
+static bool s_feature_configured;
+static bool s_feature_initial[EASYIOT_FEATURE_MAX];
 static lv_obj_t *s_feature_status;
 static lv_obj_t *s_feature_apply_button;
 static size_t s_feature_selection_limit;
@@ -178,6 +180,8 @@ static char s_confirmation_board_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
 static char s_pending_saved_device_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
 static panel_wifi_setup_page_t s_wifi_setup_page = PANEL_WIFI_SETUP_METHODS;
 static char s_wifi_selected_ssid[PANEL_WIFI_SSID_MAX_LEN + 1];
+static bool s_wifi_opened_from_settings;
+static panel_wifi_state_t s_wifi_state;
 static bool s_wifi_portal_active;
 static char s_wifi_portal_ssid[PANEL_WIFI_PORTAL_SSID_MAX + 1];
 static char s_wifi_portal_code[PANEL_WIFI_PORTAL_CODE_MAX + 1];
@@ -290,14 +294,62 @@ static bool dashboard_return_available(void)
     return s_dashboard_opened || dashboard_has_saved_controls();
 }
 
+static bool dropdown_matches_saved(lv_obj_t *dropdown, uint16_t saved)
+{
+    return dropdown && !lv_dropdown_is_open(dropdown) &&
+           lv_dropdown_get_selected(dropdown) == saved;
+}
+
+static bool menu_can_return_home(void)
+{
+    switch (s_view) {
+    case VIEW_DASHBOARD:
+        return s_navigation_overlay != NULL;
+    case VIEW_WIFI_SETUP:
+        return panel_ui_wifi_can_idle_return(s_wifi_setup_page, s_wifi_state,
+            s_wifi_opened_from_settings, s_wifi_portal_active,
+            s_network_dropdown && lv_dropdown_is_open(s_network_dropdown));
+    case VIEW_DEVICE_DISCOVERY:
+        return s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD ||
+               s_discovery_state != EASYIOT_DISCOVERY_SCANNING;
+    case VIEW_TIME_SETTINGS:
+        return !s_timezone_pending && dropdown_matches_saved(s_time_handles.timezone, s_timezone);
+    case VIEW_DISPLAY_SETTINGS:
+        return !s_display_settings_pending &&
+               dropdown_matches_saved(s_display_handles.timeout, s_display_settings.screen) &&
+               dropdown_matches_saved(s_display_handles.menu_timeout, s_display_settings.menu);
+    case VIEW_DEVICE_FEATURES:
+        if (!s_feature_configured || !s_feature_apply_button ||
+            lv_obj_has_state(s_feature_apply_button, LV_STATE_DISABLED)) return false;
+        for (size_t i = 0; i < s_feature_option_count; ++i) {
+            if (!s_feature_checks[i] ||
+                lv_obj_has_state(s_feature_checks[i], LV_STATE_CHECKED) != s_feature_initial[i])
+                return false;
+        }
+        return true;
+    case VIEW_UPDATES:
+        return s_update_result.state != PANEL_UPDATE_CHECKING;
+    case VIEW_BOARD_UPDATES:
+        return !panel_board_batch_check_pending();
+    case VIEW_SETTINGS:
+    case VIEW_BOARD_DETAIL:
+    case VIEW_DIAGNOSTICS:
+        return true;
+    case VIEW_STARTUP:
+    case VIEW_MANUAL_ENDPOINT:
+    case VIEW_DEVICE_LOGIN:
+    case VIEW_DASHBOARD_ARRANGE:
+    case VIEW_SENSOR_GRAPH:
+        return false;
+    }
+    return false;
+}
+
 static void return_idle_menu(lv_timer_t *timer)
 {
     (void)timer;
     const uint32_t timeout_ms = 1000U * panel_menu_timeout_seconds(s_display_settings.menu);
-    const bool browsing = (s_view == VIEW_DASHBOARD && s_navigation_overlay) ||
-        (s_view == VIEW_DEVICE_DISCOVERY && s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD) ||
-        s_view == VIEW_SETTINGS || s_view == VIEW_BOARD_DETAIL || s_view == VIEW_DIAGNOSTICS;
-    if (!browsing || !dashboard_return_available() || s_confirmation_overlay ||
+    if (!menu_can_return_home() || !dashboard_return_available() || s_confirmation_overlay ||
         s_appearance_pending || s_pending_saved_device_id[0] || panel_board_batch_active() ||
         s_update_result.state == PANEL_UPDATE_DOWNLOADING ||
         s_update_result.state == PANEL_UPDATE_VERIFYING ||
@@ -1595,15 +1647,18 @@ static void update_status(panel_wifi_state_t state, const char *detail)
     }
 }
 
-void panel_ui_create_wifi_setup(const panel_ui_actions_t *actions)
+static void open_wifi_setup(bool from_settings)
 {
-    if (actions != NULL) {
-        s_actions = *actions;
-    }
-
+    s_wifi_opened_from_settings = from_settings;
     s_wifi_setup_page = PANEL_WIFI_SETUP_METHODS;
     s_wifi_selected_ssid[0] = '\0';
     render_wifi_setup();
+}
+
+void panel_ui_create_wifi_setup(const panel_ui_actions_t *actions)
+{
+    panel_ui_set_actions(actions);
+    open_wifi_setup(false);
 }
 
 static void render_wifi_setup(void)
@@ -1903,7 +1958,7 @@ void panel_ui_show_device_features(const char *hardware_id,
                                       hardware_id,
                                       EASYIOT_SESSION_CONFIG_READY, false))
         return;
-    (void)selection_configured;
+    s_feature_configured = selection_configured;
     strlcpy(s_feature_device_id, hardware_id, sizeof(s_feature_device_id));
     s_feature_option_count = dashboard_collect_supported_features(
         features, feature_count, s_feature_options, EASYIOT_FEATURE_MAX);
@@ -1917,7 +1972,6 @@ void panel_ui_show_device_features(const char *hardware_id,
     lv_obj_clean(screen);
     clear_view_handles();
     s_view = VIEW_DEVICE_FEATURES;
-    bool selected[EASYIOT_FEATURE_MAX] = {false};
     for (size_t index = 0; index < s_feature_option_count; ++index) {
         bool already_selected = false;
         for (size_t existing = 0; existing < s_dashboard_control_count;
@@ -1932,12 +1986,12 @@ void panel_ui_show_device_features(const char *hardware_id,
         }
         // New boards are explicit opt-in. Authentication must not silently
         // select every feature and fill the dashboard.
-        selected[index] = already_selected;
+        s_feature_initial[index] = already_selected;
     }
     panel_feature_selector_handles_t handles = {0};
     panel_feature_selector_view_create(
         device_name, s_feature_options, s_feature_option_count,
-        s_feature_selection_limit, selected, feature_back_event,
+        s_feature_selection_limit, s_feature_initial, feature_back_event,
         feature_checkbox_event, feature_select_all_event,
         feature_clear_all_event, feature_apply_event, &handles);
     memcpy(s_feature_checks, handles.checks, sizeof(s_feature_checks));
@@ -2044,7 +2098,7 @@ static void settings_devices_event(lv_event_t *event)
 static void settings_wifi_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) == LV_EVENT_CLICKED && !s_appearance_pending)
-        panel_ui_create_wifi_setup(NULL);
+        open_wifi_setup(true);
 }
 
 static void settings_appearance_event(lv_event_t *event)
@@ -2407,7 +2461,7 @@ void panel_ui_create_settings(const panel_ui_actions_t *actions)
         settings_back_event,
         settings_devices_event, settings_wifi_event,
         settings_appearance_event, &s_appearance_detail,
-        s_display_settings.screen, settings_display_event,
+        s_display_settings, settings_display_event,
         settings_time_event, settings_updates_event,
         settings_diagnostics_event);
 }
@@ -2939,6 +2993,7 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
 void panel_ui_apply_wifi_event(const panel_wifi_event_t *event)
 {
     if (event == NULL) return;
+    s_wifi_state = event->state;
     const bool dashboard_was_online = s_dashboard_wifi_online;
     s_dashboard_wifi_online = event->state == PANEL_WIFI_ONLINE;
     if (s_dashboard_wifi_online && !s_release_check_timer)

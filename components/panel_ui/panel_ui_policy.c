@@ -227,6 +227,14 @@ bool panel_ui_wifi_scan_select_enabled(uint8_t access_point_count)
     return access_point_count > 0;
 }
 
+bool panel_ui_wifi_can_idle_return(panel_wifi_setup_page_t page, panel_wifi_state_t state,
+                                   bool from_settings, bool portal_active, bool picker_open)
+{
+    if (!from_settings || portal_active || picker_open) return false;
+    return page == PANEL_WIFI_SETUP_METHODS ||
+           (page == PANEL_WIFI_SETUP_SCAN && state != PANEL_WIFI_SCANNING);
+}
+
 bool panel_ui_wifi_methods_need_refresh(panel_wifi_setup_page_t page,
                                         bool previous_portal_active,
                                         bool portal_active)

@@ -14,8 +14,10 @@ validated until the relevant acceptance gate is recorded.
 
 - Tap a board’s climate tile or the panel’s local temperature reading to view
   its last 32 samples. The graph shows gaps when readings stop.
-- Display power settings can return idle menus to Home after 5, 15, or 30
-  seconds. This defaults to Off and is independent of the backlight timeout.
+- **Display & menus** settings can return idle menus to Home after 5, 15, or 30
+  seconds, including Wi-Fi, Time, board lists and firmware information.
+  Arrange controls stays open. The timer defaults to Off and runs independently
+  of backlight sleep.
 
 - **My boards → Check all boards** lists firmware versions for saved boards.
   **Update all** confirms the listed updates in one tap and runs them in sequence.
