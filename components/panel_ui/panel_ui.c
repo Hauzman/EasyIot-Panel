@@ -1387,6 +1387,8 @@ static void render_device_rows(void)
     const char *empty_text = "Check that the board is on this Wi-Fi, then tap Rescan.";
     if (!discover_view)
         empty_text = saved_count ? "No available boards" : "No saved boards";
+    else if (!s_dashboard_wifi_online)
+        empty_text = "Connect the panel to Wi-Fi to discover boards.";
     else if (s_discovery_state == EASYIOT_DISCOVERY_SCANNING)
         empty_text = "Nearby boards will appear here.";
     else if (s_discovery_state == EASYIOT_DISCOVERY_FAILED)
@@ -1402,7 +1404,10 @@ static void render_device_rows(void)
     refresh_board_offers(NULL);
     char detail[80];
     panel_color_t color = PANEL_COLOR_MUTED;
-    if (discover_view && s_discovery_state == EASYIOT_DISCOVERY_SCANNING) {
+    if (discover_view && !s_dashboard_wifi_online) {
+        snprintf(detail, sizeof(detail), "Wi-Fi offline");
+        color = PANEL_COLOR_WARNING;
+    } else if (discover_view && s_discovery_state == EASYIOT_DISCOVERY_SCANNING) {
         snprintf(detail, sizeof(detail), "Searching this network...");
         color = PANEL_COLOR_INFO;
     } else if (discover_view && s_discovery_state == EASYIOT_DISCOVERY_FAILED) {
@@ -1750,9 +1755,13 @@ static void update_feature_capacity_status(bool capacity_reached)
 {
     if (!s_feature_status) return;
     char status[80];
-    snprintf(status, sizeof(status), "%u of %u selected",
-             (unsigned)feature_selected_count(),
-             (unsigned)s_feature_selection_limit);
+    if (s_feature_selection_limit == 0)
+        snprintf(status, sizeof(status), "Home is full. Free a slot on another board.");
+    else if (capacity_reached)
+        snprintf(status, sizeof(status), "At the limit. Clear one choice to select another.");
+    else
+        snprintf(status, sizeof(status), "%u selected  /  limit %u",
+                 (unsigned)feature_selected_count(), (unsigned)s_feature_selection_limit);
     lv_label_set_text(s_feature_status, status);
     lv_obj_set_style_text_color(
         s_feature_status,
@@ -1804,8 +1813,10 @@ static void feature_select_all_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
     bool selection[EASYIOT_FEATURE_MAX] = {false};
-    const size_t selected = panel_ui_select_all(
-        selection, s_feature_option_count, s_feature_selection_limit);
+    for (size_t index = 0; index < s_feature_option_count; ++index)
+        selection[index] = s_feature_checks[index] &&
+            lv_obj_has_state(s_feature_checks[index], LV_STATE_CHECKED);
+    panel_ui_select_all(selection, s_feature_option_count, s_feature_selection_limit);
     for (size_t index = 0; index < s_feature_option_count; ++index) {
         if (!s_feature_checks[index]) continue;
         if (selection[index])
@@ -1813,7 +1824,7 @@ static void feature_select_all_event(lv_event_t *event)
         else
             lv_obj_clear_state(s_feature_checks[index], LV_STATE_CHECKED);
     }
-    update_feature_capacity_status(selected < s_feature_option_count);
+    update_feature_capacity_status(false);
 }
 
 static void feature_clear_all_event(lv_event_t *event)
@@ -1864,7 +1875,8 @@ static void feature_apply_event(lv_event_t *event)
 
 static void feature_back_event(lv_event_t *event)
 {
-    if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED || !s_feature_apply_button ||
+        lv_obj_has_state(s_feature_apply_button, LV_STATE_DISABLED)) return;
     panel_ui_device_summary_t summary = {0};
     if (s_feature_device_id[0] && s_actions.device_summary_requested &&
         s_actions.device_session_release_requested &&

@@ -236,6 +236,12 @@ int main()
                 !bulk_selection[2] && !bulk_selection[3] &&
                 !bulk_selection[4],
             "zero capacity must clear every bulk selection");
+    bool mixed[] = {false, false, false, true, true};
+    require(panel_ui_select_all(mixed, 5, 3) == 3 && mixed[0] && !mixed[1] &&
+                !mixed[2] && mixed[3] && mixed[4],
+            "filling available slots must preserve the user's existing choices");
+    require(panel_ui_select_all(mixed, 5, 3) == 3 && mixed[3] && mixed[4],
+            "filling a full selection again must preserve it");
     require(panel_ui_select_all(nullptr, 0, 9) == 0,
             "an empty bulk selection may omit storage");
     require(panel_ui_select_all(nullptr, 1, 9) == 0,

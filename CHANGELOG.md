@@ -8,6 +8,10 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Add board fits five nearby boards on screen and keeps Rescan and Add by
+  address together. In Choose controls, filling the available Home slots
+  preserves checked controls. A full selection explains how to swap a choice.
+
 - Tap a board’s climate tile or the panel’s local temperature reading to view
   its last 32 samples. The graph shows gaps when readings stop.
 - Display power settings can return idle menus to Home after 5, 15, or 30

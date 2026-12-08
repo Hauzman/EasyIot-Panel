@@ -40,38 +40,6 @@ static lv_obj_t *button(lv_obj_t *screen, lv_coord_t x, lv_coord_t y,
     return value;
 }
 
-static void add_by_address_row(lv_obj_t *screen, lv_event_cb_t callback)
-{
-    lv_obj_t *row = lv_btn_create(screen);
-    lv_obj_set_pos(row, PAGE_MARGIN, 114);
-    lv_obj_set_size(row, PAGE_WIDTH, 56);
-    panel_theme_style_surface(row, false);
-    lv_obj_set_style_pad_all(row, 0, 0);
-    lv_obj_set_style_bg_color(row, panel_theme_color(PANEL_COLOR_SUNK),
-                              LV_STATE_PRESSED);
-    lv_obj_add_event_cb(row, callback, LV_EVENT_CLICKED, NULL);
-
-    lv_obj_t *plus = panel_widget_label(
-        row, LV_SYMBOL_PLUS, panel_theme_font_caption(), PANEL_COLOR_BRAND);
-    lv_obj_set_size(plus, 24, 24);
-    lv_obj_set_style_border_width(plus, 1, 0);
-    lv_obj_set_style_border_color(plus, panel_theme_color(PANEL_COLOR_BRAND), 0);
-    lv_obj_set_style_radius(plus, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_text_align(plus, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_pad_top(plus, 2, 0);
-    lv_obj_align(plus, LV_ALIGN_LEFT_MID, 10, 0);
-
-    lv_obj_t *title = panel_widget_label(
-        row, "Add by address", panel_theme_font_body(), PANEL_COLOR_TEXT);
-    lv_obj_set_pos(title, ROW_TEXT_X, 6);
-    lv_obj_t *hint = panel_widget_label(
-        row, "Enter IP or hostname", panel_theme_font_caption(), PANEL_COLOR_MUTED);
-    lv_obj_set_pos(hint, ROW_TEXT_X, 29);
-    lv_obj_t *arrow = panel_widget_label(
-        row, LV_SYMBOL_RIGHT, panel_theme_font_caption(), PANEL_COLOR_MUTED);
-    lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -ROW_RIGHT_INSET, 0);
-}
-
 static void board_tab(lv_obj_t *screen, lv_coord_t x, const char *text,
                       bool selected, lv_event_cb_t callback)
 {
@@ -126,9 +94,10 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
     board_tab(tabs, 3, LV_SYMBOL_LIST "  My boards", !discover, saved_tab_callback);
     board_tab(tabs, PAGE_WIDTH / 2, LV_SYMBOL_PLUS "  Add board", discover, add_tab_callback);
     if (discover) {
-        add_by_address_row(screen, manual_callback);
-        button(screen, PAGE_MARGIN + PAGE_WIDTH - 108, 174, 108,
-               LV_SYMBOL_REFRESH "  Rescan", PANEL_COLOR_BRAND, rescan_callback);
+        button(screen, PAGE_MARGIN, 109, 220, LV_SYMBOL_REFRESH "  Rescan",
+               PANEL_COLOR_BRAND, rescan_callback);
+        button(screen, PAGE_MARGIN + 228, 109, 220, LV_SYMBOL_PLUS "  Add by address",
+               PANEL_COLOR_MUTED, manual_callback);
     } else {
         button(screen, PAGE_MARGIN, 111, 216, "Check all boards", PANEL_COLOR_BRAND, check_boards_callback);
         button(screen, 258, 111, 206,
@@ -143,16 +112,16 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
                          : "Saved boards",
         &lv_font_montserrat_14,
         PANEL_COLOR_INFO);
-    lv_obj_set_pos(handles->status, PAGE_MARGIN + 2, discover ? 187 : 162);
-    lv_obj_set_width(handles->status, discover ? PAGE_WIDTH - 120 : 228);
+    lv_obj_set_pos(handles->status, PAGE_MARGIN + 2, discover ? 156 : 162);
+    lv_obj_set_width(handles->status, PAGE_WIDTH);
 
     handles->list = lv_obj_create(screen);
-    const lv_coord_t list_y = discover ? 222 : 186;
+    const lv_coord_t list_y = discover ? 177 : 186;
     lv_obj_set_pos(handles->list, PAGE_MARGIN, list_y);
     lv_obj_set_size(handles->list, PAGE_WIDTH, 480 - PAGE_MARGIN - list_y);
     lv_obj_set_flex_flow(handles->list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(handles->list, 0, 0);
-    lv_obj_set_style_pad_row(handles->list, discover ? 3 : 1, 0);
+    lv_obj_set_style_pad_row(handles->list, 1, 0);
     lv_obj_set_style_bg_opa(handles->list, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(handles->list, 0, 0);
     lv_obj_set_style_radius(handles->list, 0, 0);
@@ -227,13 +196,13 @@ void panel_devices_view_render(
         const easyiot_discovered_device_t *device = item->device;
         const bool saved_view = handles->active_tab == PANEL_DEVICES_TAB_DASHBOARD;
         lv_obj_t *row = lv_obj_create(handles->list);
-        lv_obj_set_size(row, LV_PCT(100), ROW_HEIGHT);
+        lv_obj_set_size(row, LV_PCT(100), saved_view ? ROW_HEIGHT : 56);
         lv_obj_set_flex_grow(row, 0);
-        lv_obj_set_style_radius(row, saved_view ? 0 : 10, 0);
+        lv_obj_set_style_radius(row, 0, 0);
         lv_obj_set_style_pad_all(row, 0, 0);
         lv_obj_set_style_bg_color(row,
                                   panel_theme_color(PANEL_COLOR_SURFACE_RAISED), 0);
-        lv_obj_set_style_border_width(row, saved_view ? 1 : 0, 0);
+        lv_obj_set_style_border_width(row, 1, 0);
         lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
         lv_obj_set_style_border_color(row, panel_theme_color(PANEL_COLOR_DIVIDER), 0);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);

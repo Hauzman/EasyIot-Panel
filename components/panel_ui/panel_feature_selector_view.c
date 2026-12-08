@@ -42,14 +42,8 @@ void panel_feature_selector_view_create(
     panel_widget_style_button(handles->select_all, PANEL_COLOR_BRAND);
     lv_obj_add_event_cb(handles->select_all, select_all_callback,
                         LV_EVENT_CLICKED, NULL);
-    char select_text[24];
-    if (selection_limit == 0)
-        snprintf(select_text, sizeof(select_text), "Home is full");
-    else if (feature_count <= selection_limit)
-        snprintf(select_text, sizeof(select_text), "Select all");
-    else
-        snprintf(select_text, sizeof(select_text), "Select %u",
-                 (unsigned)selection_limit);
+    const char *select_text = feature_count <= selection_limit
+        ? "Select all" : "Fill available slots";
     lv_obj_t *select_label = panel_widget_label(
         handles->select_all, select_text, panel_theme_font_caption(),
         PANEL_COLOR_BRAND);
@@ -76,9 +70,10 @@ void panel_feature_selector_view_create(
     lv_obj_set_pos(list, PAGE_MARGIN, 166);
     lv_obj_set_size(list, PAGE_WIDTH, 218);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_all(list, 6, 0);
-    lv_obj_set_style_pad_row(list, 4, 0);
     panel_theme_style_surface(list, false);
+    lv_obj_set_style_pad_all(list, 0, 0);
+    lv_obj_set_style_pad_row(list, 1, 0);
+    lv_obj_set_style_border_width(list, 0, 0);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_ACTIVE);
     for (size_t index = 0; index < feature_count; ++index) {
         lv_obj_t *check = lv_checkbox_create(list);
@@ -89,17 +84,24 @@ void panel_feature_selector_view_create(
                  features[index].name);
         lv_checkbox_set_text(check, text);
         lv_obj_set_width(check, LV_PCT(100));
-        lv_obj_set_height(check, 48);
+        lv_obj_set_height(check, 52);
+        lv_obj_set_style_bg_opa(check, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(check, panel_theme_color(PANEL_COLOR_SURFACE_RAISED), 0);
+        lv_obj_set_style_pad_left(check, 12, 0);
+        lv_obj_set_style_pad_top(check, 14, 0);
+        lv_obj_set_style_pad_column(check, 14, 0);
         lv_obj_set_style_text_font(check, panel_theme_font_body(), 0);
         lv_obj_set_style_text_color(check, panel_theme_color(PANEL_COLOR_TEXT), 0);
         lv_obj_set_style_bg_color(check, panel_theme_color(PANEL_COLOR_SUNK),
                                   LV_PART_INDICATOR);
-        lv_obj_set_style_border_color(check, panel_theme_color(PANEL_COLOR_DIVIDER),
+        lv_obj_set_style_border_color(check, panel_theme_color(PANEL_COLOR_MUTED),
                                       LV_PART_INDICATOR);
         lv_obj_set_style_bg_color(check, panel_theme_color(PANEL_COLOR_BRAND),
                                   LV_PART_INDICATOR | LV_STATE_CHECKED);
         lv_obj_set_style_border_color(check, panel_theme_color(PANEL_COLOR_BRAND),
                                       LV_PART_INDICATOR | LV_STATE_CHECKED);
+        lv_obj_set_style_text_color(check, panel_theme_color(PANEL_COLOR_BACKGROUND),
+                                    LV_PART_INDICATOR | LV_STATE_CHECKED);
         lv_obj_add_event_cb(check, checkbox_callback,
                             LV_EVENT_VALUE_CHANGED, NULL);
         if (selected[index]) lv_obj_add_state(check, LV_STATE_CHECKED);

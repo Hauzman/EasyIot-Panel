@@ -190,11 +190,17 @@ size_t panel_ui_select_all(bool *selection, size_t feature_count,
                            size_t selection_limit)
 {
     if (!selection && feature_count > 0) return 0;
-    const size_t selected_count = feature_count < selection_limit
-                                      ? feature_count
-                                      : selection_limit;
-    for (size_t index = 0; index < feature_count; ++index)
-        selection[index] = index < selected_count;
+    size_t selected_count = 0;
+    for (size_t i = 0; i < feature_count; ++i) {
+        if (!selection[i]) continue;
+        if (selected_count < selection_limit) ++selected_count;
+        else selection[i] = false;
+    }
+    for (size_t i = 0; i < feature_count && selected_count < selection_limit; ++i) {
+        if (selection[i]) continue;
+        selection[i] = true;
+        ++selected_count;
+    }
     return selected_count;
 }
 

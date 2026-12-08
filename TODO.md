@@ -316,8 +316,10 @@ colors in both themes. Compare with the D1S screen at its actual 480x480 size.
 Use **My boards** on D1S build `0.3.5+66` as the layout reference when
 revisiting lists that open a detail screen. Keep the name and identifying
 information in the row, show connection issues when relevant, and put actions
-inside the detail screen. Back returns to the list. Review **Add board** and
-**Choose controls** together on the D1S in the next board-setup pass.
+inside the detail screen. Back returns to the list. Hardware-check the compact **Add board** results list and the larger **Choose
+controls** rows together on the D1S. The 480×480 simulator verified five
+visible discovery rows, scrolling, both themes, and preserving checked
+controls when filling the last Home slots.
 
 1. [ ] Finish a coherent 480x480 navigation shell for Dashboard, Devices, Wi-Fi,
    and Settings, using the verified OnOfre/EasyIot visual language. The 2026-08-25
