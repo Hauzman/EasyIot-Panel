@@ -17,6 +17,8 @@ typedef enum {
 
 panel_feature_visual_t panel_feature_visual_for(
     const easyiot_feature_t *feature);
+bool panel_feature_tile_layout_changed(const easyiot_feature_t *previous,
+                                       const easyiot_feature_t *next);
 
 #ifdef __cplusplus
 }

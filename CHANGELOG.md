@@ -8,6 +8,10 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Home keeps the side menu open during background board refreshes. Tapping a
+  control shows three dots next to its last reported state while the panel
+  waits for that board. Routine refreshes preserve the tile under your finger.
+
 - Home keeps up with board changes while a menu is open. Returning from board
   details brings the selected board back into view. My boards shows how many
   saved boards are currently available when the offline filter hides others.

@@ -1,6 +1,7 @@
 #include "panel_dashboard_view.h"
 
 #include <time.h>
+#include <string.h>
 
 #include "dashboard_layout.h"
 #include "panel_clock.h"
@@ -315,14 +316,22 @@ void panel_dashboard_view_update_tile(
     }
 }
 
-void panel_dashboard_view_set_tile_reconnecting(
-    const panel_dashboard_tile_handles_t *handles, bool reconnecting)
+void panel_dashboard_view_set_tile_activity(
+    const panel_dashboard_tile_handles_t *handles, bool reconnecting, bool pending)
 {
-    if (!handles || !handles->reconnect_icon) return;
-    if (reconnecting)
-        lv_obj_clear_flag(handles->reconnect_icon, LV_OBJ_FLAG_HIDDEN);
-    else
-        lv_obj_add_flag(handles->reconnect_icon, LV_OBJ_FLAG_HIDDEN);
+    if (!handles || !handles->activity_label) return;
+    lv_obj_t *label = handles->activity_label;
+    if (!pending && !reconnecting) {
+        lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    const char *text = pending ? "..." : LV_SYMBOL_REFRESH;
+    if (strcmp(lv_label_get_text(label), text) != 0) {
+        lv_label_set_text_static(label, text);
+        lv_obj_set_style_text_color(label, panel_theme_color(
+            pending ? PANEL_COLOR_TEXT : PANEL_COLOR_WARNING), 0);
+    }
+    lv_obj_clear_flag(label, LV_OBJ_FLAG_HIDDEN);
 }
 
 void panel_dashboard_view_update_climate(
@@ -569,12 +578,12 @@ void panel_dashboard_view_create(
             tiles[index].interactive ? (layout.tile_height - TILE_ICON_SIZE) / 2
                                      : 8);
 
-        tile_handles->reconnect_icon = panel_widget_label(
+        tile_handles->activity_label = panel_widget_label(
             tile_handles->card, LV_SYMBOL_REFRESH,
             panel_theme_font_label(), PANEL_COLOR_WARNING);
-        lv_obj_set_pos(tile_handles->reconnect_icon,
+        lv_obj_set_pos(tile_handles->activity_label,
                        layout.tile_width - 23, 3);
-        lv_obj_add_flag(tile_handles->reconnect_icon, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(tile_handles->activity_label, LV_OBJ_FLAG_HIDDEN);
 
         lv_obj_t *name = panel_widget_label(
             tile_handles->card, tiles[index].name, panel_theme_font_body(),

@@ -28,3 +28,11 @@ panel_feature_visual_t panel_feature_visual_for(
         return PANEL_FEATURE_VISUAL_SENSOR;
     return PANEL_FEATURE_VISUAL_SWITCH;
 }
+
+bool panel_feature_tile_layout_changed(const easyiot_feature_t *previous,
+                                       const easyiot_feature_t *next)
+{
+    return strcmp(previous->name, next->name) != 0 ||
+           previous->milestone_binary_control != next->milestone_binary_control ||
+           panel_feature_visual_for(previous) != panel_feature_visual_for(next);
+}

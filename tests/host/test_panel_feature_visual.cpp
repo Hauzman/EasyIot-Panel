@@ -63,5 +63,20 @@ int main()
             "unknown actuators must not infer semantics from their name");
     require(panel_feature_visual_for(nullptr) == PANEL_FEATURE_VISUAL_SWITCH,
             "missing metadata must fail closed to the generic switch visual");
+    auto refreshed = light;
+    refreshed.numeric_state = 100;
+    require(!panel_feature_tile_layout_changed(&light, &refreshed),
+            "a live state change must preserve the touched tile");
+    require(!panel_feature_tile_layout_changed(&light, &legacy_light),
+            "equivalent family spellings must keep the existing icon");
+    std::strcpy(refreshed.name, "Desk");
+    require(panel_feature_tile_layout_changed(&light, &refreshed),
+            "a renamed board feature must refresh the tile label");
+    refreshed = light;
+    refreshed.milestone_binary_control = true;
+    require(panel_feature_tile_layout_changed(&light, &refreshed),
+            "a changed control capability must refresh touch bindings");
+    require(panel_feature_tile_layout_changed(&light, &cover),
+            "a different feature visual must refresh its tile icon");
     return 0;
 }

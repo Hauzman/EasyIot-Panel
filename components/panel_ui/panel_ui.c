@@ -74,6 +74,7 @@ typedef struct {
     uint8_t slot;
     panel_dashboard_tile_handles_t tile;
     bool session_blocked;
+    bool command_pending;
     panel_status_role_t session_role;
     easyiot_session_state_t session_state;
     bool has_temperature;
@@ -123,7 +124,7 @@ static easyiot_discovery_state_t s_discovery_state = EASYIOT_DISCOVERY_RESULTS;
 static dashboard_control_t
     s_dashboard_controls[PANEL_UI_DASHBOARD_CONTROL_MAX];
 static size_t s_dashboard_control_count;
-static bool s_command_pending;
+static bool s_dashboard_redraw_due;
 static bool s_dashboard_wifi_online;
 static bool s_dashboard_available;
 static bool s_dashboard_opened;
@@ -419,6 +420,7 @@ static void update_dashboard_health_badge(void)
 static void clear_view_handles(void)
 {
     s_menu_entered_at = lv_tick_get();
+    s_dashboard_redraw_due = false;
     s_status_badge = NULL;
     s_status_detail = NULL;
     s_network_dropdown = NULL;
@@ -480,15 +482,23 @@ void panel_ui_apply_startup_stage(panel_startup_stage_t stage)
     panel_startup_view_apply(stage);
 }
 
+static bool dashboard_command_pending(void)
+{
+    for (size_t i = 0; i < s_dashboard_control_count; ++i)
+        if (s_dashboard_controls[i].command_pending) return true;
+    return false;
+}
+
 static void refresh_actuator_interactivity(void)
 {
+    const bool busy = dashboard_command_pending();
     for (size_t index = 0; index < s_dashboard_control_count; ++index) {
         if (!s_dashboard_controls[index].feature.milestone_binary_control)
             continue;
         panel_dashboard_tile_handles_t *tile =
             &s_dashboard_controls[index].tile;
         if (!tile->card) continue;
-        const bool disabled = s_command_pending || !s_dashboard_wifi_online ||
+        const bool disabled = busy || !s_dashboard_wifi_online ||
                               s_dashboard_controls[index].session_blocked;
         panel_dashboard_view_set_tile_enabled(tile, !disabled);
     }
@@ -518,6 +528,7 @@ static void render_dashboard_control_state(dashboard_control_t *control)
     const easyiot_session_state_t state = control->session_state;
     const bool exceptional =
         state == EASYIOT_SESSION_COMMAND_UNCONFIRMED ||
+        state == EASYIOT_SESSION_HTTP_ERROR ||
         state == EASYIOT_SESSION_AUTH_FAILED ||
         state == EASYIOT_SESSION_BUSY ||
         state == EASYIOT_SESSION_CAPACITY_REACHED ||
@@ -575,6 +586,9 @@ static void render_dashboard_control_state(dashboard_control_t *control)
         if (state == EASYIOT_SESSION_COMMAND_UNCONFIRMED) {
             color = COLOR_ERROR;
             action = "Unconfirmed";
+        } else if (state == EASYIOT_SESSION_HTTP_ERROR) {
+            color = COLOR_ERROR;
+            action = "Request failed";
         } else if (state == EASYIOT_SESSION_AUTH_FAILED) {
             color = COLOR_ERROR;
             action = "Authentication failed";
@@ -600,7 +614,8 @@ static void render_dashboard_control_state(dashboard_control_t *control)
         panel_dashboard_view_update_tile(&control->tile, is_on, action,
                                          color, exceptional);
     }
-    panel_dashboard_view_set_tile_reconnecting(&control->tile, reconnecting);
+    panel_dashboard_view_set_tile_activity(&control->tile, reconnecting,
+                                           control->command_pending);
 }
 
 static void keyboard_event(lv_event_t *event)
@@ -1106,7 +1121,7 @@ static void dashboard_tile_event(lv_event_t *event)
         open_remote_temperature(control);
         return;
     }
-    if (!s_actions.device_control_requested || s_command_pending ||
+    if (!s_actions.device_control_requested || dashboard_command_pending() ||
         !control->feature.milestone_binary_control || !control->tile.card ||
         lv_obj_has_state(control->tile.card, LV_STATE_DISABLED))
         return;
@@ -1114,7 +1129,8 @@ static void dashboard_tile_event(lv_event_t *event)
         control->feature.numeric_state == 100 ? 0 : 100;
     // Keep the last device-confirmed state visible. The card becomes temporarily
     // non-interactive, but only a later device event may change ON/OFF.
-    s_command_pending = true;
+    control->command_pending = true;
+    render_dashboard_control_state(control);
     refresh_actuator_interactivity();
     s_actions.device_control_requested(control->hardware_id,
                                        control->feature.id, requested_state,
@@ -2439,6 +2455,10 @@ static void navigation_close_event(lv_event_t *event)
     if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
         !s_navigation_overlay)
         return;
+    if (s_dashboard_redraw_due) {
+        create_dashboard_view();
+        return;
+    }
     lv_obj_del_async(s_navigation_overlay);
     s_navigation_overlay = NULL;
 }
@@ -2708,6 +2728,12 @@ void panel_ui_apply_environment_event(const panel_environment_event_t *event)
                                              &s_environment);
 }
 
+static void redraw_dashboard_layout(void)
+{
+    if (s_navigation_overlay) s_dashboard_redraw_due = true;
+    else create_dashboard_view();
+}
+
 static void merge_dashboard(const char *hardware_id,
                             const easyiot_feature_t *features,
                             size_t feature_count, bool navigate)
@@ -2731,6 +2757,7 @@ static void merge_dashboard(const char *hardware_id,
     memcpy(previous, s_dashboard_controls,
            previous_count * sizeof(previous[0]));
     bool selected_used[PANEL_UI_DASHBOARD_CONTROL_MAX] = {false};
+    bool layout_changed = false;
     size_t write = 0;
     for (size_t index = 0; index < previous_count; ++index) {
         if (strcmp(previous[index].hardware_id, hardware_id) != 0) {
@@ -2746,11 +2773,16 @@ static void merge_dashboard(const char *hardware_id,
                 break;
             }
         }
-        if (match == selected_count) continue;
+        if (match == selected_count) {
+            layout_changed = true;
+            continue;
+        }
         selected_used[match] = true;
         dashboard_control_t refreshed = previous[index];
-        refreshed.feature = selected[match];
-        memset(&refreshed.tile, 0, sizeof(refreshed.tile));
+        const easyiot_feature_t *next = &selected[match];
+        if (panel_feature_tile_layout_changed(&refreshed.feature, next))
+            layout_changed = true;
+        refreshed.feature = *next;
         s_dashboard_controls[write++] = refreshed;
     }
     s_dashboard_control_count = write;
@@ -2759,6 +2791,7 @@ static void merge_dashboard(const char *hardware_id,
          s_dashboard_control_count < PANEL_UI_DASHBOARD_CONTROL_MAX;
          ++index) {
         if (selected_used[index]) continue;
+        layout_changed = true;
         dashboard_control_t *control =
             &s_dashboard_controls[s_dashboard_control_count++];
         memset(control, 0, sizeof(*control));
@@ -2780,10 +2813,21 @@ static void merge_dashboard(const char *hardware_id,
         control->session_role = PANEL_STATUS_HEALTHY;
         control->session_state = EASYIOT_SESSION_CONFIG_READY;
     }
-    // Reaching this view requires a successful config response over Wi-Fi.
-    s_dashboard_wifi_online = true;
-    s_command_pending = false;
-    if (navigate || s_view == VIEW_DASHBOARD) create_dashboard_view();
+    if (navigate && s_view != VIEW_DASHBOARD) {
+        create_dashboard_view();
+        return;
+    }
+    if (s_view != VIEW_DASHBOARD) return;
+    if (layout_changed) {
+        redraw_dashboard_layout();
+        return;
+    }
+    if (s_dashboard_redraw_due) return;
+    // Metadata can arrive between touch-down and release, even during a command.
+    // Only the confirmed value of an existing tile needs repainting here.
+    for (size_t i = 0; i < s_dashboard_control_count; ++i)
+        if (previous[i].feature.numeric_state != s_dashboard_controls[i].feature.numeric_state)
+            render_dashboard_control_state(&s_dashboard_controls[i]);
 }
 
 void panel_ui_merge_dashboard(const char *hardware_id,
@@ -2884,15 +2928,23 @@ static void update_dashboard_session(const easyiot_session_event_t *event)
     }
     switch (event->state) {
     case EASYIOT_SESSION_COMMAND_PENDING:
-        s_command_pending = true;
+        if (matched) matched->command_pending = true;
         break;
     case EASYIOT_SESSION_COMMAND_CONFIRMED:
     case EASYIOT_SESSION_COMMAND_UNCONFIRMED:
-        s_command_pending = false;
+    case EASYIOT_SESSION_AUTH_FAILED:
+    case EASYIOT_SESSION_BUSY:
+        if (matched) matched->command_pending = false;
+        break;
+    case EASYIOT_SESSION_HTTP_ERROR:
+        if (matched) {
+            matched->command_pending = false;
+            break;
+        }
+        if (!showing_device_list) return;
         break;
     case EASYIOT_SESSION_AUTHENTICATING:
     case EASYIOT_SESSION_CONFIG_READY:
-    case EASYIOT_SESSION_HTTP_ERROR:
     case EASYIOT_SESSION_RESPONSE_TOO_LARGE:
     case EASYIOT_SESSION_IDENTITY_MISMATCH:
         if (!showing_device_list) return;
@@ -2928,9 +2980,10 @@ static void update_dashboard_session(const easyiot_session_event_t *event)
     if (s_view != VIEW_DASHBOARD)
         return;
     if (visible_before != dashboard_visible_control_count()) {
-        create_dashboard_view();
+        redraw_dashboard_layout();
         return;
     }
+    if (s_dashboard_redraw_due) return;
     for (size_t index = 0; index < s_dashboard_control_count; ++index) {
         dashboard_control_t *control = &s_dashboard_controls[index];
         if (matched && control != matched) continue;
@@ -3099,7 +3152,7 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
 
     if (s_view == VIEW_DASHBOARD) {
         if (dashboard_was_online != s_dashboard_wifi_online) {
-            create_dashboard_view();
+            redraw_dashboard_layout();
         } else {
             panel_dashboard_view_style_wifi(s_status_badge,
                                             s_dashboard_wifi_online);

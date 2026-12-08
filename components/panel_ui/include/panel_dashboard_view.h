@@ -13,7 +13,7 @@ typedef struct {
     lv_obj_t *card;
     lv_obj_t *state;
     lv_obj_t *icon;
-    lv_obj_t *reconnect_icon;
+    lv_obj_t *activity_label;
 } panel_dashboard_tile_handles_t;
 
 typedef struct {
@@ -62,8 +62,8 @@ void panel_dashboard_view_set_tile_enabled(
 void panel_dashboard_view_update_tile(
     const panel_dashboard_tile_handles_t *handles, bool is_on,
     const char *action, uint32_t color, bool exceptional);
-void panel_dashboard_view_set_tile_reconnecting(
-    const panel_dashboard_tile_handles_t *handles, bool reconnecting);
+void panel_dashboard_view_set_tile_activity(
+    const panel_dashboard_tile_handles_t *handles, bool reconnecting, bool pending);
 void panel_dashboard_view_update_climate(
     const panel_dashboard_tile_handles_t *handles, bool has_temperature,
     float temperature, bool has_humidity, float humidity,
