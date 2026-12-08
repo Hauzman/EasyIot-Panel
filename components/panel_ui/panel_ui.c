@@ -12,6 +12,7 @@
 #include "panel_arrange_view.h"
 #include "panel_dashboard_view.h"
 #include "panel_devices_view.h"
+#include "panel_board_batch.h"
 #include "panel_device_setup_view.h"
 #include "panel_feature_selector_view.h"
 #include "panel_diagnostics_view.h"
@@ -53,6 +54,7 @@ typedef enum {
     VIEW_DEVICE_DISCOVERY,
     VIEW_MANUAL_ENDPOINT,
     VIEW_BOARD_DETAIL,
+    VIEW_BOARD_UPDATES,
     VIEW_DEVICE_LOGIN,
     VIEW_DEVICE_FEATURES,
     VIEW_DASHBOARD,
@@ -853,7 +855,7 @@ static panel_ui_board_update_state_t selected_board_update_state(void)
 static bool board_update_enabled(const panel_board_offer_t *offer,
                                  panel_ui_board_update_state_t state)
 {
-    return s_actions.board_update_requested && s_actions.board_update_status &&
+    return !panel_board_batch_active() && s_actions.board_update_requested && s_actions.board_update_status &&
            s_selected_device.hardware_id[0] && !s_pending_saved_device_id[0] &&
            offer->installed[0] && offer->available[0] && state != PANEL_UI_BOARD_UPDATE_SENDING &&
            state != PANEL_UI_BOARD_UPDATE_VERIFYING && state != PANEL_UI_BOARD_UPDATE_BUSY;
@@ -896,7 +898,7 @@ static void board_update_confirm_event(lv_event_t *event)
         strcmp(confirmed.installed, offer.installed) || strcmp(confirmed.available, offer.available)) {
         board_action_status("Update offer changed. Check board info.", PANEL_COLOR_WARNING);
     } else if (!s_actions.board_update_requested(s_selected_device.hardware_id,
-                                                 confirmed.installed, confirmed.available)) {
+                                                 confirmed.installed, confirmed.available, NULL)) {
         board_action_status("Could not start the board update.", PANEL_COLOR_WARNING);
     } else {
         lv_label_set_text(s_status_detail, "");
@@ -1573,6 +1575,40 @@ static void render_wifi_setup(void)
     s_keyboard = handles.keyboard;
 }
 
+static panel_board_check_t lookup_saved_board(const char *id, panel_board_check_offer_t *offer,
+                                              bool first_check)
+{
+    if (!s_dashboard_wifi_online) return PANEL_BOARD_CHECK_OFFLINE;
+    panel_session_status_t status = {0};
+    const bool known = dashboard_device_session_status(id, &status);
+    if (known && status.role != PANEL_STATUS_HEALTHY) return PANEL_BOARD_CHECK_OFFLINE;
+    size_t index = panel_ui_device_index_by_id(s_devices, s_device_count, id);
+    bool discovered = index < s_device_count && s_device_discovered[index];
+    if (!known && s_discovery_state == EASYIOT_DISCOVERY_SCANNING) return PANEL_BOARD_CHECK_DISCOVERING;
+    if (!known && !discovered) return PANEL_BOARD_CHECK_OFFLINE;
+    panel_board_check_t result = s_actions.check_board_release(id, offer);
+    if (result != PANEL_BOARD_CHECK_OFFLINE || !discovered) return result;
+    // Saved boards without Home controls may have no session after a reboot.
+    if (first_check && (!s_actions.prepare_saved_board_check ||
+        !s_actions.prepare_saved_board_check(&s_devices[index]))) return PANEL_BOARD_CHECK_UNAVAILABLE;
+    return PANEL_BOARD_CHECK_PENDING;
+}
+
+static void start_board_check(void)
+{
+    if (s_actions.refresh_board_releases(s_dashboard_wifi_online))
+        s_discovery_state = EASYIOT_DISCOVERY_SCANNING;
+}
+
+static void check_boards_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
+    lv_obj_clean(lv_scr_act());
+    clear_view_handles();
+    s_view = VIEW_BOARD_UPDATES;
+    panel_board_batch_open(&s_actions, lookup_saved_board, start_board_check, navigation_my_boards_event);
+}
+
 void panel_ui_create_device_discovery(const panel_ui_actions_t *actions)
 {
     if (actions != NULL) {
@@ -1588,7 +1624,7 @@ void panel_ui_create_device_discovery(const panel_ui_actions_t *actions)
         dashboard_return_available(), s_dashboard_wifi_online, s_devices_tab,
         s_show_offline_saved, setup_back_event, navigation_my_boards_event,
         navigation_add_board_event, manual_open_event, device_scan_event,
-        offline_saved_filter_event, &handles);
+        offline_saved_filter_event, check_boards_event, &handles);
     s_status_badge = handles.header_status;
     s_status_detail = handles.status;
     s_device_list = handles.list;

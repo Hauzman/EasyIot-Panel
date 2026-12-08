@@ -141,6 +141,30 @@ const char *latest_board_release(size_t index)
     return nullptr;
 }
 
+bool refresh_board_releases(bool scan_network)
+{
+    for (auto &channel : board_channels) {
+        channel.next_check_us = 0;
+        channel.latest[0] = 0;
+    }
+    return scan_network && easyiot_discovery_request() == ESP_OK;
+}
+
+panel_board_check_t check_board_release(const char *id, panel_board_check_offer_t *offer)
+{
+    auto &fw = offer->firmware;
+    if (easyiot_session_board_firmware(id, &fw) != ESP_OK) return PANEL_BOARD_CHECK_OFFLINE;
+    const size_t index = panel_board_catalog::find(fw.variant);
+    if (index == panel_board_catalog::count || !panel_board_version_valid(fw.installed))
+        return PANEL_BOARD_CHECK_UNSUPPORTED;
+    const char *latest = latest_board_release(index);
+    if (!latest) return PANEL_BOARD_CHECK_PENDING;
+    if (!latest[0]) return PANEL_BOARD_CHECK_UNAVAILABLE;
+    if (!panel_board_release_newer(latest, fw.installed)) return PANEL_BOARD_CHECK_CURRENT;
+    strlcpy(offer->target, latest, sizeof(offer->target));
+    return PANEL_BOARD_CHECK_AVAILABLE;
+}
+
 bool discovered_board_update_available(const char *installed, const char *mcu)
 {
     return panel_board_catalog::discovery_offer(installed, mcu, latest_board_release);
@@ -449,22 +473,33 @@ void reconcile_discovered_endpoints(const easyiot_discovery_event_t *event)
     }
 }
 
-bool saved_device_login_requested(const easyiot_discovered_device_t *device,
-                                  void *)
+bool copy_saved_credentials(const char *id, panel_device_credentials_t &credentials)
 {
-    if (!device || !device->hardware_id[0] || !s_device_registry_mutex)
-        return false;
-    panel_device_credentials_t credentials{};
+    if (!id || !id[0] || !s_device_registry_mutex) return false;
     xSemaphoreTake(s_device_registry_mutex, portMAX_DELAY);
     for (size_t index = 0; index < s_device_registry.count; ++index) {
-        if (std::strcmp(s_device_registry.devices[index].hardware_id,
-                        device->hardware_id) == 0) {
+        if (std::strcmp(s_device_registry.devices[index].hardware_id, id) == 0) {
             credentials = s_device_registry.devices[index];
             break;
         }
     }
     xSemaphoreGive(s_device_registry_mutex);
-    if (!credentials.hardware_id[0]) return false;
+    return credentials.hardware_id[0];
+}
+
+bool prepare_saved_board_check(const easyiot_discovered_device_t *device)
+{
+    panel_device_credentials_t credentials{};
+    if (!device || !copy_saved_credentials(device->hardware_id, credentials)) return false;
+    const auto result = queue_device_session(device, credentials.username, credentials.password, true);
+    secure_zero(&credentials, sizeof(credentials));
+    return result == ESP_OK;
+}
+
+bool saved_device_login_requested(const easyiot_discovered_device_t *device, void *)
+{
+    panel_device_credentials_t credentials{};
+    if (!device || !copy_saved_credentials(device->hardware_id, credentials)) return false;
 
     const char *discovered_host =
         device->ipv4[0] ? device->ipv4 : device->hostname;
@@ -539,7 +574,8 @@ bool device_summary_requested(const char *hardware_id,
     return saved;
 }
 
-bool board_update_requested(const char *id, const char *installed, const char *target)
+bool board_update_requested(const char *id, const char *installed, const char *target,
+                            const char *expected_variant)
 {
     using namespace panel_board_update;
     refresh_board_update();
@@ -548,7 +584,8 @@ bool board_update_requested(const char *id, const char *installed, const char *t
     if (active(board_update) || !installed || !target ||
         !device_summary_requested(id, &summary, nullptr) ||
         easyiot_session_board_firmware(id, &fw) != ESP_OK ||
-        std::strcmp(fw.installed, installed) != 0) return false;
+        std::strcmp(fw.installed, installed) != 0 ||
+        (expected_variant && std::strcmp(fw.variant, expected_variant) != 0)) return false;
     const size_t index = panel_board_catalog::find(fw.variant);
     if (index == panel_board_catalog::count) return false;
     const char *latest = latest_board_release(index);
@@ -1578,6 +1615,9 @@ extern "C" void panel_controller_start(void)
         .dashboard_order_saved = dashboard_order_saved,
         .diagnostics_requested = diagnostics_requested,
         .board_release_requested = board_release_requested,
+        .refresh_board_releases = refresh_board_releases,
+        .prepare_saved_board_check = prepare_saved_board_check,
+        .check_board_release = check_board_release,
         .discovered_board_update_available = discovered_board_update_available,
         .board_update_requested = board_update_requested,
         .board_update_status = board_update_status,

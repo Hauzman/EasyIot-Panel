@@ -828,7 +828,9 @@ inside the detail screen. Back returns to the list. Review **Add board** and
    On D1S +69, a saved ESP8266 board updated from 9.248 to 9.249. After an
    initial verification timeout, the panel displayed **Firmware updated**.
    My boards showed FW 9.249 and the lime update arrow cleared. Verify Cancel on
-   hardware when another board has an update available. Bulk updates remain open.
+   hardware when another board has an update available.
+   **Check all boards** and **Update all** are implemented. Hardware checks remain
+   for two eligible boards, an unavailable board and a verification timeout.
    Availability is implemented. Like the EasyIot WebUI, the panel reads `mcu` and `firmware`
    from the board's local `/config`, then looks up the plain-text release at
    `https://update.bhonofre.pt/firmware/latest-version/{mcu}`. Use the exact

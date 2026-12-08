@@ -8,6 +8,10 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- **My boards → Check all boards** lists firmware versions for saved boards.
+  **Update all** confirms the listed updates in one tap and runs them in sequence.
+  The panel skips changed offers and stops the queue if it cannot verify an installation.
+
 - Update one saved EasyIot board from its details screen. Confirm the board and
   versions before it restarts. The panel checks the reported firmware after
   reconnecting and shows when an update could not be confirmed.

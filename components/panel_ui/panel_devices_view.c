@@ -103,6 +103,7 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
                                lv_event_cb_t manual_callback,
                                lv_event_cb_t rescan_callback,
                                lv_event_cb_t offline_filter_callback,
+                               lv_event_cb_t check_boards_callback,
                                panel_devices_view_handles_t *handles)
 {
     lv_obj_t *screen = lv_scr_act();
@@ -129,6 +130,7 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
         button(screen, PAGE_MARGIN + PAGE_WIDTH - 108, 174, 108,
                LV_SYMBOL_REFRESH "  Rescan", PANEL_COLOR_BRAND, rescan_callback);
     } else {
+        button(screen, PAGE_MARGIN, 111, 216, "Check all boards", PANEL_COLOR_BRAND, check_boards_callback);
         button(screen, 258, 111, 206,
                show_offline_saved ? LV_SYMBOL_EYE_CLOSE "  Hide offline boards"
                                   : LV_SYMBOL_EYE_OPEN "  Show offline boards",
@@ -141,11 +143,11 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
                          : "Saved boards",
         &lv_font_montserrat_14,
         PANEL_COLOR_INFO);
-    lv_obj_set_pos(handles->status, PAGE_MARGIN + 2, discover ? 187 : 125);
+    lv_obj_set_pos(handles->status, PAGE_MARGIN + 2, discover ? 187 : 162);
     lv_obj_set_width(handles->status, discover ? PAGE_WIDTH - 120 : 228);
 
     handles->list = lv_obj_create(screen);
-    const lv_coord_t list_y = discover ? 222 : 161;
+    const lv_coord_t list_y = discover ? 222 : 186;
     lv_obj_set_pos(handles->list, PAGE_MARGIN, list_y);
     lv_obj_set_size(handles->list, PAGE_WIDTH, 480 - PAGE_MARGIN - list_y);
     lv_obj_set_flex_flow(handles->list, LV_FLEX_FLOW_COLUMN);

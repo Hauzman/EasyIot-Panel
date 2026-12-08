@@ -100,6 +100,15 @@ defaults to port `80`. Tap **Continue**, then enter its web interface login.
 
   <img src="docs/screenshots/board-details.png" width="280" alt="Board details with the Update board button"> <img src="docs/screenshots/board-update-confirmation.png" width="280" alt="Panel confirmation dialog showing Workshop controller, installed firmware 9.248, available firmware 9.249, and Cancel and Update buttons">
 
+- **Update several boards.** Open **My boards → Check all boards** to review
+  the installed and available versions. Tap **Update all (N)** once to
+  confirm the listed updates. You can leave the screen while the boards update.
+  If a board’s offer changes, the panel skips it. If an installation cannot
+  be confirmed, the panel stops the queue. Return to **Check all boards** to
+  see the results, then tap **Check again** to review what remains.
+
+  <img src="docs/screenshots/board-updates.png" width="320" alt="Board updates review showing two available updates, one up-to-date board, one offline board, and the Update all (2) button">
+
 - **Adjust the display.** Tap the sun or moon on **Home** to switch themes. Use
   **Settings → Display power** to set the screen timeout, or **Settings → Time**
   to set the timezone.

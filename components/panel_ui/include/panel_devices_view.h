@@ -45,6 +45,7 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
                                lv_event_cb_t manual_callback,
                                lv_event_cb_t rescan_callback,
                                lv_event_cb_t offline_filter_callback,
+                               lv_event_cb_t check_boards_callback,
                                panel_devices_view_handles_t *handles);
 void panel_devices_view_render(
     const panel_devices_view_handles_t *handles,

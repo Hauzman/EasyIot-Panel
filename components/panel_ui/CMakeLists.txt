@@ -10,7 +10,7 @@ idf_component_register(
          "panel_navigation_view.c"
          "panel_clock.c"
          "panel_device_metadata.c"
-         "panel_devices_view.c"
+         "panel_devices_view.c" "panel_board_batch.c" "panel_board_batch_policy.c"
          "panel_device_setup_view.c"
          "panel_feature_selector_view.c"
          "panel_feature_visual.c"

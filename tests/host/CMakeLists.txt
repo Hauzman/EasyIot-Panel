@@ -272,6 +272,22 @@ target_compile_options(panel_ui_policy_test PRIVATE
 set_target_properties(panel_ui_policy_test PROPERTIES C_STANDARD 11 CXX_STANDARD 17)
 add_test(NAME panel_ui_policy COMMAND panel_ui_policy_test)
 
+add_executable(panel_board_batch_test
+    test_board_batch.c
+    ../../components/panel_ui/panel_board_batch_policy.c)
+target_include_directories(panel_board_batch_test PRIVATE
+    ../../components/panel_ui/include
+    ../../components/panel_storage/include
+    ../../components/panel_updates/include
+    ../../components/panel_time/include
+    ../../components/easyiot_discovery/include
+    ../../components/easyiot_session/include
+    ../../components/easyiot_protocol/include
+    ../../components/panel_wifi/include)
+target_compile_options(panel_board_batch_test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(panel_board_batch_test PROPERTIES C_STANDARD 11)
+add_test(NAME panel_board_batch COMMAND panel_board_batch_test)
+
 add_executable(panel_device_metadata_test
     test_panel_device_metadata.cpp
     ../../components/panel_ui/panel_device_metadata.c)

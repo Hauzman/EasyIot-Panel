@@ -9,6 +9,7 @@
 #include "panel_environment.h"
 #include "panel_updates.h"
 #include "panel_ui_policy.h"
+#include "panel_board_batch_policy.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -81,8 +82,12 @@ typedef struct {
                                   void *context);
     void (*board_release_requested)(const char *hardware_id, const char *advertised,
                                     panel_board_offer_t *offer);
+    bool (*refresh_board_releases)(bool scan_network);
+    bool (*prepare_saved_board_check)(const easyiot_discovered_device_t *device);
+    panel_board_check_t (*check_board_release)(const char *id, panel_board_check_offer_t *offer);
     bool (*discovered_board_update_available)(const char *installed, const char *mcu);
-    bool (*board_update_requested)(const char *id, const char *installed, const char *target);
+    bool (*board_update_requested)(const char *id, const char *installed, const char *target,
+                                   const char *expected_variant);
     panel_ui_board_update_state_t (*board_update_status)(const char *id);
     bool (*release_check_requested)(void *context);
     bool (*install_release)(const panel_update_result_t *release);
