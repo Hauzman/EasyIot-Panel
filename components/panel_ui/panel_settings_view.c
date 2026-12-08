@@ -8,8 +8,11 @@
 enum {
     PAGE_MARGIN = 16,
     PAGE_WIDTH = 448,
-    ROW_HEIGHT = 58,
+    ROW_HEIGHT = 52,
+    CONNECTIVITY_Y = 80,
+    PANEL_Y = 214,
 };
+_Static_assert(PANEL_Y + 5 * ROW_HEIGHT <= 480, "All settings must fit the screen");
 
 static lv_obj_t *create_row(lv_obj_t *screen, lv_coord_t y,
                             const char *symbol, const char *title,
@@ -28,13 +31,13 @@ static lv_obj_t *create_row(lv_obj_t *screen, lv_coord_t y,
     if (symbol)
         panel_widget_icon_plate(
             row, symbol, callback ? PANEL_COLOR_BRAND : PANEL_COLOR_MUTED,
-            8, 14, 30);
+            8, (ROW_HEIGHT - 30) / 2, 30);
     lv_obj_t *name = panel_widget_label(
         row, title, panel_theme_font_body(), PANEL_COLOR_TEXT);
-    lv_obj_set_pos(name, 45, 7);
+    lv_obj_set_pos(name, 48, 4);
     lv_obj_t *metadata = panel_widget_label(
         row, detail, &lv_font_montserrat_14, PANEL_COLOR_MUTED);
-    lv_obj_set_pos(metadata, 45, 29);
+    lv_obj_set_pos(metadata, 48, 27);
     lv_obj_set_width(metadata, 332);
     lv_label_set_long_mode(metadata, LV_LABEL_LONG_DOT);
     if (detail_handle) *detail_handle = metadata;
@@ -51,7 +54,7 @@ static lv_obj_t *create_row(lv_obj_t *screen, lv_coord_t y,
     return row;
 }
 
-void panel_settings_view_create(bool wifi_online,
+lv_obj_t *panel_settings_view_create(bool wifi_online,
                                 panel_color_scheme_t color_scheme,
                                 panel_timezone_t timezone,
                                 lv_event_cb_t back_callback,
@@ -67,31 +70,23 @@ void panel_settings_view_create(bool wifi_online,
 {
     lv_obj_t *screen = lv_scr_act();
     panel_theme_apply_screen(screen);
+    lv_obj_t *wifi_badge = NULL;
     panel_widget_header(screen, true, back_callback, LV_SYMBOL_WIFI,
                         wifi_online ? PANEL_COLOR_HEALTHY
                                     : PANEL_COLOR_WARNING,
-                        false, NULL, NULL, NULL);
+                        false, NULL, NULL, &wifi_badge);
 
-    lv_obj_t *content = lv_obj_create(screen);
-    lv_obj_set_pos(content, 0, 56);
-    lv_obj_set_size(content, 480, 424);
-    lv_obj_set_style_bg_opa(content, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(content, 0, 0);
-    lv_obj_set_style_pad_all(content, 0, 0);
-    lv_obj_set_scroll_dir(content, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_AUTO);
-
-    panel_widget_section_heading(content, "Connectivity", 4);
-    lv_obj_t *boards = create_row(content, 32, NULL, "Boards",
+    panel_widget_section_heading(screen, "Connectivity", 54);
+    lv_obj_t *boards = create_row(screen, CONNECTIVITY_Y, NULL, "Boards",
                                   "Add boards and manage saved ones",
                                   devices_callback, NULL);
     panel_widget_board_icon(boards);
-    create_row(content, 94, LV_SYMBOL_WIFI, "Wi-Fi",
+    create_row(screen, CONNECTIVITY_Y + ROW_HEIGHT, LV_SYMBOL_WIFI, "Wi-Fi",
                "Networks and connection settings",
                wifi_callback, NULL);
 
-    panel_widget_section_heading(content, "Panel", 152);
-    create_row(content, 180, LV_SYMBOL_EYE_OPEN, "Appearance",
+    panel_widget_section_heading(screen, "Panel", 188);
+    create_row(screen, PANEL_Y, LV_SYMBOL_EYE_OPEN, "Appearance",
                color_scheme == PANEL_COLOR_SCHEME_LIGHT
                    ? "Light theme  |  tap for dark"
                    : "Dark theme  |  tap for light",
@@ -102,14 +97,15 @@ void panel_settings_view_create(bool wifi_online,
     char timers[64];
     snprintf(timers, sizeof(timers), "Screen: %s  |  Return to Home: %s",
              panel_display_timeout_label(display.screen), return_time);
-    create_row(content, 240, LV_SYMBOL_HOME, "Display & menus", timers,
+    create_row(screen, PANEL_Y + ROW_HEIGHT, LV_SYMBOL_HOME, "Display & menus", timers,
                display_callback, NULL);
-    create_row(content, 300, LV_SYMBOL_REFRESH, "Time",
+    create_row(screen, PANEL_Y + 2 * ROW_HEIGHT, LV_SYMBOL_REFRESH, "Time",
                panel_timezone_label(timezone), time_callback, NULL);
-    create_row(content, 360, LV_SYMBOL_DOWNLOAD, "Updates",
+    create_row(screen, PANEL_Y + 3 * ROW_HEIGHT, LV_SYMBOL_DOWNLOAD, "Updates",
                "Firmware version and updates",
                updates_callback, NULL);
-    create_row(content, 420, LV_SYMBOL_SETTINGS, "Diagnostics",
+    create_row(screen, PANEL_Y + 4 * ROW_HEIGHT, LV_SYMBOL_SETTINGS, "Diagnostics",
                "Version, memory, sessions, local status",
                diagnostics_callback, NULL);
+    return wifi_badge;
 }

@@ -8,6 +8,11 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Settings fits all seven rows on the 480×480 screen. Time shows the panel's
+  current clock and saved zone. The network, time zone and idle timer pickers
+  use larger options in both themes. Diagnostics separates current Wi-Fi state
+  from retry counts and identifies how many local sensor readings are fresh.
+
 - Home keeps the side menu open during background board refreshes. Tapping a
   control shows three dots next to its last reported state while the panel
   waits for that board. Routine refreshes preserve the tile under your finger.

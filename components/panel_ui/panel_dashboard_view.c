@@ -1,10 +1,8 @@
 #include "panel_dashboard_view.h"
 
-#include <time.h>
 #include <string.h>
 
 #include "dashboard_layout.h"
-#include "panel_clock.h"
 #include "panel_environment_protocol.h"
 #include "panel_theme.h"
 #include "panel_ui_widgets.h"
@@ -50,33 +48,12 @@ static const uint32_t s_environment_colors[ENVIRONMENT_VALUE_COUNT] = {
     0xEEBF41, 0x4EACE4, 0x529D53, 0xE06D3D,
 };
 
-static void refresh_clock(lv_timer_t *timer)
-{
-    lv_obj_t *label = timer ? (lv_obj_t *)timer->user_data : NULL;
-    if (!label) return;
-    char text[PANEL_CLOCK_TEXT_SIZE];
-    panel_clock_format(time(NULL), text);
-    lv_label_set_text(label, text);
-}
-
-static void delete_clock_timer(lv_event_t *event)
-{
-    lv_timer_t *timer = (lv_timer_t *)lv_event_get_user_data(event);
-    if (timer) lv_timer_del(timer);
-}
-
 static void create_header_clock(lv_obj_t *header)
 {
-    char text[PANEL_CLOCK_TEXT_SIZE];
-    panel_clock_format(time(NULL), text);
-    lv_obj_t *clock = panel_widget_label(
-        header, text, panel_theme_font_body(), PANEL_COLOR_TEXT);
+    lv_obj_t *clock = panel_widget_clock(header, panel_theme_font_body());
     lv_obj_set_pos(clock, HEADER_CLOCK_X, 1);
     lv_obj_set_width(clock, HEADER_CLOCK_WIDTH);
     lv_obj_set_style_text_align(clock, LV_TEXT_ALIGN_CENTER, 0);
-
-    lv_timer_t *timer = lv_timer_create(refresh_clock, 1000, clock);
-    lv_obj_add_event_cb(clock, delete_clock_timer, LV_EVENT_DELETE, timer);
 }
 
 static lv_obj_t *theme_shape(lv_obj_t *parent, lv_coord_t x, lv_coord_t y,

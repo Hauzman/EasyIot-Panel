@@ -11,8 +11,8 @@
 enum {
     PAGE_MARGIN = 16,
     PAGE_WIDTH = 448,
-    CARD_PADDING = 10,
-    FIRST_VALUE_Y = 20,
+    CARD_PADDING = 8,
+    FIRST_VALUE_Y = 19,
     VALUE_ROW_HEIGHT = 22,
 };
 
@@ -58,23 +58,22 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
                         diagnostics->verbose_enabled ? PANEL_COLOR_WARNING
                                                      : PANEL_COLOR_HEALTHY,
                         false, NULL, NULL, NULL);
-    char subtitle[64] = "Redacted local panel status";
+    char subtitle[64] = "Waiting for local sensor readings";
     if (diagnostics->environment_link_state ==
         PANEL_ENVIRONMENT_LINK_LIVE) {
         snprintf(subtitle, sizeof(subtitle),
-                 "Redacted | RP2040 LIVE %u/%u",
+                 "Local sensors: %u of %u readings fresh",
                  (unsigned)diagnostics->environment_fresh_kind_count,
                  PANEL_ENVIRONMENT_KIND_COUNT);
     } else if (diagnostics->environment_link_state ==
                PANEL_ENVIRONMENT_LINK_STALE) {
         snprintf(subtitle, sizeof(subtitle),
-                 "Redacted | RP2040 STALE");
+                 "Local sensor readings are stale");
     }
-    panel_widget_page_heading(screen, LV_SYMBOL_SETTINGS "  DIAGNOSTICS",
-                              subtitle);
+    panel_widget_page_heading(screen, "Diagnostics", subtitle);
 
     char value[64];
-    lv_obj_t *system = create_card(screen, 102, 126, "SYSTEM");
+    lv_obj_t *system = create_card(screen, 110, 119, "SYSTEM");
     snprintf(value, sizeof(value), "v%s",
              diagnostics->firmware_version ? diagnostics->firmware_version
                                            : "unknown");
@@ -88,7 +87,7 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
              (unsigned long)(diagnostics->internal_free_bytes / 1024U),
              (unsigned long)(diagnostics->internal_largest_block_bytes /
                              1024U));
-    add_value(system, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2), "Free / largest",
+    add_value(system, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2), "Free / largest block",
               value, PANEL_COLOR_HEALTHY);
     if (diagnostics->internal_task_count) {
         snprintf(value, sizeof(value), "%lu KiB | %s %lu B",
@@ -110,7 +109,7 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
     add_value(system, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 3), "Stack headroom",
               value, stack_color);
 
-    lv_obj_t *wifi = create_card(screen, 232, 104, "WI-FI RECOVERY");
+    lv_obj_t *wifi = create_card(screen, 234, 98, "WI-FI");
     const panel_color_t wifi_color =
         diagnostics->wifi_state == PANEL_WIFI_ONLINE
             ? PANEL_COLOR_HEALTHY
@@ -120,43 +119,37 @@ void panel_diagnostics_view_create(const panel_ui_diagnostics_t *diagnostics,
                   : PANEL_COLOR_WARNING;
     add_value(wifi, FIRST_VALUE_Y, "Current state",
               panel_ui_wifi_state_text(diagnostics->wifi_state), wifi_color);
-    snprintf(value, sizeof(value), "%u/%u saved | %lu retry",
+    snprintf(value, sizeof(value), "%u of %u  |  %lu %s",
              (unsigned)diagnostics->wifi_saved_network_count,
              PANEL_WIFI_CREDENTIAL_MAX,
-             (unsigned long)diagnostics->wifi_reconnect_count);
-    add_value(wifi, FIRST_VALUE_Y + VALUE_ROW_HEIGHT, "Networks", value,
-              diagnostics->wifi_reconnect_count ? PANEL_COLOR_WARNING
-                  : diagnostics->wifi_saved_network_count
-                      ? PANEL_COLOR_HEALTHY
-                      : PANEL_COLOR_MUTED);
+             (unsigned long)diagnostics->wifi_reconnect_count,
+             diagnostics->wifi_reconnect_count == 1 ? "retry" : "retries");
+    add_value(wifi, FIRST_VALUE_Y + VALUE_ROW_HEIGHT, "Saved networks", value,
+              PANEL_COLOR_TEXT);
     add_value(wifi, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2), "Last issue",
               panel_ui_wifi_issue_text(diagnostics->wifi_last_issue),
               diagnostics->wifi_last_issue == PANEL_WIFI_ISSUE_NONE
                   ? PANEL_COLOR_MUTED
                   : PANEL_COLOR_WARNING);
 
-    lv_obj_t *local = create_card(screen, 340, 130, "LOCAL CONTROL");
+    lv_obj_t *local = create_card(screen, 337, 128, "LOCAL CONTROL");
     snprintf(value, sizeof(value), "%u/%u active | %u saved",
              (unsigned)diagnostics->active_sessions,
              EASYIOT_SESSION_ACTIVE_MAX,
              (unsigned)diagnostics->saved_devices);
-    add_value(local, FIRST_VALUE_Y, "Devices", value,
+    add_value(local, FIRST_VALUE_Y, "Boards", value,
               diagnostics->active_sessions ? PANEL_COLOR_HEALTHY
                                            : PANEL_COLOR_MUTED);
     snprintf(value, sizeof(value), "%u / %u",
              (unsigned)diagnostics->dashboard_controls,
              PANEL_UI_DASHBOARD_CONTROL_MAX);
-    add_value(local, FIRST_VALUE_Y + VALUE_ROW_HEIGHT, "Dashboard", value,
+    add_value(local, FIRST_VALUE_Y + VALUE_ROW_HEIGHT, "Home slots", value,
               PANEL_COLOR_BRAND);
-    snprintf(value, sizeof(value), "%lu live | %lu busy",
+    snprintf(value, sizeof(value), "%lu stream | %lu busy",
              (unsigned long)diagnostics->local_reconnect_count,
              (unsigned long)diagnostics->local_busy_recovery_count);
     add_value(local, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 2),
-              "Recoveries", value,
-              diagnostics->local_reconnect_count ||
-                      diagnostics->local_busy_recovery_count
-                  ? PANEL_COLOR_WARNING
-                  : PANEL_COLOR_MUTED);
+              "Recoveries", value, PANEL_COLOR_TEXT);
     add_value(local, FIRST_VALUE_Y + (VALUE_ROW_HEIGHT * 3), "Last issue",
               panel_ui_session_issue_text(diagnostics->local_last_issue),
               diagnostics->local_last_issue == EASYIOT_SESSION_ISSUE_NONE

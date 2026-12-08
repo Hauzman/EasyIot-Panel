@@ -133,7 +133,10 @@ correct the address or port without retyping both.
   **Arrange controls** and sensor graphs stay open until you leave. Setup,
   open pickers, unsaved edits, confirmations, and updates in progress stay open too.
   Tap **Save settings** to keep both timers after a restart.
-  Set the timezone in **Settings → Time**.
+  Open **Settings → Time** to see the panel clock and its saved time zone.
+  Choose a new zone and tap **Save time zone** to apply it.
+
+  <img src="docs/screenshots/settings.png" width="270" alt="All seven Settings rows on the panel, including Display and menus, Time, and Diagnostics"> <img src="docs/screenshots/time.png" width="270" alt="Time settings showing the current clock, saved time zone, time zone picker, and Save time zone">
 
 #### If something goes wrong
 

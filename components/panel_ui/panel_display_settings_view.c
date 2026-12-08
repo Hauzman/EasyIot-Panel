@@ -44,7 +44,7 @@ void panel_display_settings_view_create(
     handles->timeout = lv_dropdown_create(screen);
     lv_obj_set_pos(handles->timeout, PAGE_MARGIN, 156);
     lv_obj_set_size(handles->timeout, PAGE_WIDTH, 52);
-    panel_theme_style_field(handles->timeout);
+    panel_theme_style_picker(handles->timeout);
     char options[96];
     timeout_options(options, sizeof(options));
     lv_dropdown_set_options(handles->timeout, options);
@@ -58,7 +58,7 @@ void panel_display_settings_view_create(
     handles->menu_timeout = lv_dropdown_create(screen);
     lv_obj_set_pos(handles->menu_timeout, PAGE_MARGIN, 248);
     lv_obj_set_size(handles->menu_timeout, PAGE_WIDTH, 52);
-    panel_theme_style_field(handles->menu_timeout);
+    panel_theme_style_picker(handles->menu_timeout);
     lv_dropdown_set_options_static(handles->menu_timeout, "Off\n5 seconds\n15 seconds\n30 seconds");
     lv_dropdown_set_selected(handles->menu_timeout, (uint16_t)settings.menu);
 

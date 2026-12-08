@@ -2525,7 +2525,7 @@ void panel_ui_create_settings(const panel_ui_actions_t *actions)
     lv_obj_clean(screen);
     clear_view_handles();
     s_view = VIEW_SETTINGS;
-    panel_settings_view_create(
+    s_status_badge = panel_settings_view_create(
         s_dashboard_wifi_online, s_color_scheme, s_timezone,
         settings_back_event,
         settings_devices_event, settings_wifi_event,

@@ -116,7 +116,7 @@ void panel_wifi_setup_view_create_scan(
     lv_obj_set_pos(handles->network_dropdown, PAGE_MARGIN, 132);
     lv_obj_set_size(handles->network_dropdown, 322, 54);
     lv_dropdown_set_options(handles->network_dropdown, "Scanning...");
-    panel_theme_style_field(handles->network_dropdown);
+    panel_theme_style_picker(handles->network_dropdown);
     lv_obj_add_event_cb(handles->network_dropdown, dropdown_callback,
                         LV_EVENT_VALUE_CHANGED, NULL);
 

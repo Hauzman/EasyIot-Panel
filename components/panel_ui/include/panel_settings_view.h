@@ -7,7 +7,7 @@
 #include "panel_display_power.h"
 #include "panel_time.h"
 
-void panel_settings_view_create(bool wifi_online,
+lv_obj_t *panel_settings_view_create(bool wifi_online,
                                 panel_color_scheme_t color_scheme,
                                 panel_timezone_t timezone,
                                 lv_event_cb_t back_callback,

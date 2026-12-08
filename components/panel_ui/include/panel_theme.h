@@ -40,6 +40,7 @@ void panel_theme_style_surface(lv_obj_t *object, bool raised);
 void panel_theme_style_button(lv_obj_t *button, panel_color_t accent,
                               bool filled);
 void panel_theme_style_field(lv_obj_t *field);
+void panel_theme_style_picker(lv_obj_t *dropdown);
 void panel_theme_style_badge(lv_obj_t *badge, panel_color_t color);
 void panel_theme_style_keyboard(lv_obj_t *keyboard);
 

@@ -10,6 +10,7 @@ const char *panel_widget_feature_symbol(const easyiot_feature_t *feature);
 
 lv_obj_t *panel_widget_label(lv_obj_t *parent, const char *text,
                              const lv_font_t *font, uint32_t color);
+lv_obj_t *panel_widget_clock(lv_obj_t *parent, const lv_font_t *font);
 lv_obj_t *panel_widget_entry_field(lv_obj_t *screen, const char *label, const char *placeholder,
                        lv_coord_t x, lv_coord_t y, lv_coord_t width, size_t max_length,
                        lv_event_cb_t input_callback);

@@ -1,6 +1,10 @@
 #include "panel_ui_widgets.h"
 
+#include <string.h>
+#include <time.h>
+
 #include "onofre_logo.h"
+#include "panel_clock.h"
 #include "panel_theme.h"
 #include "panel_feature_visual.h"
 
@@ -19,6 +23,30 @@ lv_obj_t *panel_widget_label(lv_obj_t *parent, const char *text,
     lv_label_set_text(label, text ? text : "");
     lv_obj_set_style_text_font(label, font, 0);
     lv_obj_set_style_text_color(label, panel_theme_color(color), 0);
+    return label;
+}
+
+static void refresh_clock(lv_timer_t *timer)
+{
+    lv_obj_t *label = timer->user_data;
+    char text[PANEL_CLOCK_TEXT_SIZE];
+    panel_clock_format(time(NULL), text);
+    if (strcmp(lv_label_get_text(label), text) != 0)
+        lv_label_set_text(label, text);
+}
+
+static void delete_clock_timer(lv_event_t *event)
+{
+    lv_timer_del(lv_event_get_user_data(event));
+}
+
+lv_obj_t *panel_widget_clock(lv_obj_t *parent, const lv_font_t *font)
+{
+    char text[PANEL_CLOCK_TEXT_SIZE];
+    panel_clock_format(time(NULL), text);
+    lv_obj_t *label = panel_widget_label(parent, text, font, PANEL_COLOR_TEXT);
+    lv_timer_t *timer = lv_timer_create(refresh_clock, 1000, label);
+    if (timer) lv_obj_add_event_cb(label, delete_clock_timer, LV_EVENT_DELETE, timer);
     return label;
 }
 

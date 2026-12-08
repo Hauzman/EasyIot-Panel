@@ -94,6 +94,31 @@ void panel_theme_style_field(lv_obj_t *field)
                                   LV_STATE_FOCUSED);
 }
 
+void panel_theme_style_picker(lv_obj_t *dropdown)
+{
+    panel_theme_style_field(dropdown);
+    lv_obj_t *list = lv_dropdown_get_list(dropdown);
+    const lv_font_t *font = panel_theme_font_body();
+    const lv_coord_t spacing = 44 - lv_font_get_line_height(font);
+    panel_theme_style_surface(list, false);
+    lv_obj_set_style_max_width(list, 448, 0);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+    lv_obj_set_style_text_color(list, color(PANEL_COLOR_TEXT), 0);
+    lv_obj_set_style_text_font(list, font, 0);
+    lv_obj_set_style_text_font(list, font, LV_PART_SELECTED);
+    lv_obj_set_style_text_line_space(list, spacing, 0);
+    lv_obj_set_style_text_line_space(list, spacing, LV_PART_SELECTED);
+    lv_obj_set_style_pad_ver(list, spacing / 2, 0);
+    lv_obj_set_style_bg_color(list, color(PANEL_COLOR_ON_SURFACE),
+                              LV_PART_SELECTED | LV_STATE_CHECKED);
+    lv_obj_set_style_text_color(list, color(PANEL_COLOR_BRAND),
+                                LV_PART_SELECTED | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(list, color(PANEL_COLOR_SURFACE_RAISED),
+                              LV_PART_SELECTED | LV_STATE_PRESSED);
+    lv_obj_set_style_text_color(list, color(PANEL_COLOR_TEXT),
+                                LV_PART_SELECTED | LV_STATE_PRESSED);
+}
+
 void panel_theme_style_badge(lv_obj_t *badge, panel_color_t badge_color)
 {
     lv_obj_set_style_text_color(badge, color(badge_color), 0);
