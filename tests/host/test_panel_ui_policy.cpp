@@ -188,6 +188,10 @@ int main()
     require(panel_ui_login_event_matches("board-a", "board-a",
                                          EASYIOT_SESSION_CONFIG_READY, false),
             "the selected board's foreground event must update login");
+    require(!panel_ui_login_event_matches("board-a", "board-a", EASYIOT_SESSION_LIVE_UPDATE, false) &&
+            !panel_ui_login_event_matches("board-a", "board-a", EASYIOT_SESSION_COMMAND_CONFIRMED, false) &&
+            !panel_ui_login_event_matches("board-a", "board-a", EASYIOT_SESSION_CONFIG_READY, true),
+            "background updates from the same board must leave its login form alone");
     require(!panel_ui_login_event_matches("board-a", "board-b",
                                           EASYIOT_SESSION_CONFIG_READY, false),
             "another board must not update the selected login view");

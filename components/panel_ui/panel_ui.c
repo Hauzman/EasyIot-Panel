@@ -177,6 +177,7 @@ static lv_obj_t *s_feature_apply_button;
 static size_t s_feature_selection_limit;
 static panel_devices_tab_t s_devices_tab = PANEL_DEVICES_TAB_DISCOVER;
 static bool s_show_offline_saved;
+static lv_coord_t s_board_list_scroll;
 static lv_obj_t *s_navigation_overlay;
 static lv_obj_t *s_confirmation_overlay;
 static char s_confirmation_board_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
@@ -726,16 +727,31 @@ static void device_scan_event(lv_event_t *event)
 static void create_device_login(const easyiot_discovered_device_t *device, bool from_manual);
 static void create_manual_endpoint(bool restore);
 
+static void return_to_board_list(const char *hardware_id)
+{
+    panel_ui_create_device_discovery(NULL);
+    if (s_board_list_scroll > 0) {
+        lv_obj_update_layout(s_device_list);
+        lv_obj_scroll_to_y(s_device_list, s_board_list_scroll, LV_ANIM_OFF);
+    }
+    if (hardware_id && hardware_id[0]) {
+        size_t i = panel_ui_device_index_by_id(s_devices, s_device_count, hardware_id);
+        if (i < s_device_count && s_board_row_firmware[i].metadata)
+            lv_obj_scroll_to_view(lv_obj_get_parent(s_board_row_firmware[i].metadata), LV_ANIM_OFF);
+    }
+}
+
 static void manual_open_event(lv_event_t *event)
 {
-    if (lv_event_get_code(event) == LV_EVENT_CLICKED)
-        create_manual_endpoint(false);
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
+    s_board_list_scroll = lv_obj_get_scroll_y(s_device_list);
+    create_manual_endpoint(false);
 }
 
 static void manual_back_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) == LV_EVENT_CLICKED)
-        panel_ui_create_device_discovery(NULL);
+        return_to_board_list(s_view == VIEW_BOARD_DETAIL ? s_selected_device.hardware_id : NULL);
 }
 
 static void manual_continue_event(lv_event_t *event)
@@ -787,6 +803,7 @@ static void device_row_event(lv_event_t *event)
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
     const size_t index = (size_t)(uintptr_t)lv_event_get_user_data(event);
     if (index >= s_device_count) return;
+    s_board_list_scroll = lv_obj_get_scroll_y(s_device_list);
     if (s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD) {
         s_selected_device = s_devices[index];
         s_selected_discovered = s_device_discovered[index];
@@ -1048,9 +1065,12 @@ static void login_event(lv_event_t *event)
                                     panel_theme_color(COLOR_ERROR), 0);
         return;
     }
-    s_actions.device_login_requested(&s_selected_device, username,
-                                     password ? password : "",
-                                     s_actions.context);
+    if (!s_actions.device_login_requested(&s_selected_device, username,
+                                          password ? password : "", s_actions.context)) {
+        lv_label_set_text(s_status_detail, "Could not start login. Tap Connect to retry.");
+        lv_obj_set_style_text_color(s_status_detail, panel_theme_color(COLOR_WARNING), 0);
+        return;
+    }
     lv_textarea_set_text(s_password_input, "");
     lv_obj_add_state(s_connect_button, LV_STATE_DISABLED);
 }
@@ -1061,7 +1081,7 @@ static void login_back_event(lv_event_t *event)
     if (s_password_input) lv_textarea_set_text(s_password_input, "");
     if (s_login_from_manual) create_manual_endpoint(true);
     else if (s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD) create_board_detail();
-    else panel_ui_create_device_discovery(NULL);
+    else return_to_board_list(s_selected_device.hardware_id);
 }
 
 static void setup_back_event(lv_event_t *event)
@@ -1468,6 +1488,9 @@ static void render_device_rows(void)
                  (unsigned)discovered_count,
                  discovered_count == 1 ? "" : "s");
         color = discovered_count ? PANEL_COLOR_BRAND : PANEL_COLOR_MUTED;
+    } else if (!s_show_offline_saved && item_count < saved_count) {
+        snprintf(detail, sizeof(detail), "%u available  /  %u saved",
+                 (unsigned)item_count, (unsigned)saved_count);
     } else {
         snprintf(detail, sizeof(detail), "%u saved board%s",
                  (unsigned)saved_count, saved_count == 1 ? "" : "s");
@@ -1966,8 +1989,7 @@ static void feature_back_event(lv_event_t *event)
         s_actions.device_session_release_requested(s_feature_device_id,
                                                    s_actions.context);
     if (s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD) create_board_detail();
-    else if (dashboard_return_available()) create_dashboard_view();
-    else panel_ui_create_device_discovery(NULL);
+    else return_to_board_list(s_feature_device_id);
 }
 
 void panel_ui_show_device_features(const char *hardware_id,
@@ -2036,11 +2058,13 @@ void panel_ui_apply_dashboard_save_result(
         const bool selected_from_feature_list =
             s_view == VIEW_DEVICE_FEATURES;
         merge_dashboard(hardware_id, features, feature_count, false);
-        if (selected_from_feature_list)
+        if (selected_from_feature_list && s_devices_tab != PANEL_DEVICES_TAB_DASHBOARD) {
+            s_board_list_scroll = 0;
             s_devices_tab = PANEL_DEVICES_TAB_DASHBOARD;
+        }
         // Saving controls is not an explicit request to open the dashboard.
         // Return to board management so another board can be added.
-        panel_ui_create_device_discovery(NULL);
+        return_to_board_list(hardware_id);
         return;
     }
     if (s_view == VIEW_BOARD_DETAIL && strcmp(hardware_id, s_selected_device.hardware_id) == 0)
@@ -2067,7 +2091,7 @@ void panel_ui_apply_saved_device_remove_result(
     if (removed) {
         merge_dashboard(hardware_id, NULL, 0, false);
         s_devices_tab = PANEL_DEVICES_TAB_DASHBOARD;
-        panel_ui_create_device_discovery(NULL);
+        return_to_board_list(NULL);
         return;
     }
     if (s_view == VIEW_BOARD_DETAIL && strcmp(hardware_id, s_selected_device.hardware_id) == 0) {
@@ -2800,6 +2824,125 @@ void panel_ui_apply_discovery_event(const easyiot_discovery_event_t *event)
     }
 }
 
+static void update_dashboard_session(const easyiot_session_event_t *event)
+{
+    if (!event->hardware_id[0]) return;
+    const bool showing_device_list = s_view == VIEW_DEVICE_DISCOVERY;
+    const size_t visible_before = s_view == VIEW_DASHBOARD
+                                      ? dashboard_visible_control_count()
+                                      : 0;
+    const bool showing_saved_boards =
+        showing_device_list && s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD;
+    panel_session_status_t row_before = {0};
+    const bool row_was_known = showing_saved_boards &&
+        dashboard_device_session_status(event->hardware_id, &row_before);
+    dashboard_control_t *matched = NULL;
+    if (event->stable_id[0]) {
+        for (size_t index = 0; index < s_dashboard_control_count; ++index) {
+            if (dashboard_identity_matches(
+                    event->hardware_id, event->stable_id,
+                    s_dashboard_controls[index].hardware_id,
+                    s_dashboard_controls[index].feature.id)) {
+                matched = &s_dashboard_controls[index];
+                break;
+            }
+        }
+        if (!matched) return;
+    }
+    if (matched && event->has_actual_state &&
+        (event->actual_state == 0 || event->actual_state == 100))
+        matched->feature.numeric_state = event->actual_state;
+    if (matched && easyiot_feature_is_climate_sensor(&matched->feature)) {
+        if (event->has_temperature) {
+            matched->has_temperature = true;
+            matched->temperature = event->temperature;
+        }
+        if (event->has_humidity) {
+            matched->has_humidity = true;
+            matched->humidity = event->humidity;
+        }
+    }
+
+    const bool block_device =
+        event->state == EASYIOT_SESSION_AUTH_FAILED ||
+        event->state == EASYIOT_SESSION_CAPACITY_REACHED ||
+        easyiot_session_state_is_unreachable(event->state) ||
+        event->state == EASYIOT_SESSION_UNSUPPORTED_FEATURES ||
+        event->state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR ||
+        event->state == EASYIOT_SESSION_PROTOCOL_ERROR;
+    const bool unblock_device =
+        event->state == EASYIOT_SESSION_CONFIG_READY ||
+        event->state == EASYIOT_SESSION_CONFIG_REFRESHED ||
+        event->state == EASYIOT_SESSION_LIVE_ONLINE ||
+        event->state == EASYIOT_SESSION_LIVE_UPDATE ||
+        event->state == EASYIOT_SESSION_COMMAND_CONFIRMED;
+    if (block_device || unblock_device) {
+        for (size_t index = 0; index < s_dashboard_control_count; ++index)
+            if (strcmp(event->hardware_id,
+                       s_dashboard_controls[index].hardware_id) == 0)
+                s_dashboard_controls[index].session_blocked = block_device;
+    }
+    switch (event->state) {
+    case EASYIOT_SESSION_COMMAND_PENDING:
+        s_command_pending = true;
+        break;
+    case EASYIOT_SESSION_COMMAND_CONFIRMED:
+    case EASYIOT_SESSION_COMMAND_UNCONFIRMED:
+        s_command_pending = false;
+        break;
+    case EASYIOT_SESSION_AUTHENTICATING:
+    case EASYIOT_SESSION_CONFIG_READY:
+    case EASYIOT_SESSION_HTTP_ERROR:
+    case EASYIOT_SESSION_RESPONSE_TOO_LARGE:
+    case EASYIOT_SESSION_IDENTITY_MISMATCH:
+        if (!showing_device_list) return;
+        break;
+    default:
+        break;
+    }
+
+    const panel_session_status_t session_status =
+        panel_ui_session_status(event->state);
+    for (size_t index = 0; index < s_dashboard_control_count; ++index) {
+        dashboard_control_t *control = &s_dashboard_controls[index];
+        if ((matched && control == matched) ||
+            (!matched &&
+             strcmp(event->hardware_id, control->hardware_id) == 0)) {
+            control->session_role = session_status.role;
+            control->session_state = event->state;
+        }
+    }
+    if (showing_device_list) {
+        if (showing_saved_boards) {
+            panel_session_status_t row_after = {0};
+            const bool row_is_known = dashboard_device_session_status(
+                event->hardware_id, &row_after);
+            if (row_was_known != row_is_known ||
+                (row_is_known && row_was_known &&
+                 (row_before.role != row_after.role ||
+                  strcmp(row_before.text, row_after.text) != 0)))
+                render_device_rows();
+        }
+        return;
+    }
+    if (s_view != VIEW_DASHBOARD)
+        return;
+    if (visible_before != dashboard_visible_control_count()) {
+        create_dashboard_view();
+        return;
+    }
+    for (size_t index = 0; index < s_dashboard_control_count; ++index) {
+        dashboard_control_t *control = &s_dashboard_controls[index];
+        if (matched && control != matched) continue;
+        if (!matched &&
+            strcmp(event->hardware_id, control->hardware_id) != 0)
+            continue;
+        render_dashboard_control_state(control);
+    }
+    update_dashboard_health_badge();
+    refresh_actuator_interactivity();
+}
+
 void panel_ui_apply_session_event(const easyiot_session_event_t *event)
 {
     if (!event) return;
@@ -2824,129 +2967,7 @@ void panel_ui_apply_session_event(const easyiot_session_event_t *event)
         mark_sensor_history_gap(event->hardware_id);
     }
 
-    const bool showing_device_list = s_view == VIEW_DEVICE_DISCOVERY;
-    if (s_view == VIEW_DASHBOARD || s_view == VIEW_DASHBOARD_ARRANGE ||
-        s_view == VIEW_SETTINGS || s_view == VIEW_UPDATES ||
-        s_view == VIEW_SENSOR_GRAPH || s_view == VIEW_BOARD_DETAIL || showing_device_list) {
-        const size_t visible_before = s_view == VIEW_DASHBOARD
-                                          ? dashboard_visible_control_count()
-                                          : 0;
-        const bool showing_saved_boards =
-            showing_device_list && s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD;
-        panel_session_status_t row_before = {0};
-        const bool row_was_known = showing_saved_boards &&
-            dashboard_device_session_status(event->hardware_id, &row_before);
-        dashboard_control_t *matched = NULL;
-        if (event->stable_id[0] && event->hardware_id[0]) {
-            for (size_t index = 0; index < s_dashboard_control_count; ++index) {
-                if (dashboard_identity_matches(
-                        event->hardware_id, event->stable_id,
-                        s_dashboard_controls[index].hardware_id,
-                        s_dashboard_controls[index].feature.id)) {
-                    matched = &s_dashboard_controls[index];
-                    break;
-                }
-            }
-            if (!matched) return;
-        }
-        if (matched && event->has_actual_state &&
-            (event->actual_state == 0 || event->actual_state == 100))
-            matched->feature.numeric_state = event->actual_state;
-        if (matched && easyiot_feature_is_climate_sensor(&matched->feature)) {
-            if (event->has_temperature) {
-                matched->has_temperature = true;
-                matched->temperature = event->temperature;
-            }
-            if (event->has_humidity) {
-                matched->has_humidity = true;
-                matched->humidity = event->humidity;
-            }
-        }
-
-        const bool block_device =
-            event->state == EASYIOT_SESSION_AUTH_FAILED ||
-            event->state == EASYIOT_SESSION_CAPACITY_REACHED ||
-            easyiot_session_state_is_unreachable(event->state) ||
-            event->state == EASYIOT_SESSION_UNSUPPORTED_FEATURES ||
-            event->state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR ||
-            event->state == EASYIOT_SESSION_PROTOCOL_ERROR;
-        const bool unblock_device =
-            event->state == EASYIOT_SESSION_CONFIG_READY ||
-            event->state == EASYIOT_SESSION_CONFIG_REFRESHED ||
-            event->state == EASYIOT_SESSION_LIVE_ONLINE ||
-            event->state == EASYIOT_SESSION_LIVE_UPDATE ||
-            event->state == EASYIOT_SESSION_COMMAND_CONFIRMED;
-        if (event->hardware_id[0] && (block_device || unblock_device)) {
-            for (size_t index = 0; index < s_dashboard_control_count; ++index)
-                if (strcmp(event->hardware_id,
-                           s_dashboard_controls[index].hardware_id) == 0)
-                    s_dashboard_controls[index].session_blocked = block_device;
-        }
-        if (event->state == EASYIOT_SESSION_COMMAND_PENDING) {
-            s_command_pending = true;
-        } else if (event->state == EASYIOT_SESSION_COMMAND_CONFIRMED) {
-            s_command_pending = false;
-        } else if (event->state == EASYIOT_SESSION_COMMAND_UNCONFIRMED) {
-            s_command_pending = false;
-        } else if (event->state == EASYIOT_SESSION_CONFIG_REFRESHED) {
-        } else if (event->state == EASYIOT_SESSION_LIVE_ONLINE) {
-        } else if (event->state == EASYIOT_SESSION_LIVE_UPDATE) {
-        } else if (event->state == EASYIOT_SESSION_LIVE_RECONNECTING) {
-        } else if (event->state == EASYIOT_SESSION_AUTH_FAILED) {
-        } else if (event->state == EASYIOT_SESSION_BUSY) {
-        } else if (event->state == EASYIOT_SESSION_CAPACITY_REACHED) {
-        } else if (easyiot_session_state_is_unreachable(event->state)) {
-        } else if (event->state == EASYIOT_SESSION_UNSUPPORTED_FEATURES) {
-        } else if (event->state == EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR) {
-        } else if (event->state == EASYIOT_SESSION_PROTOCOL_ERROR) {
-        } else if (event->state != EASYIOT_SESSION_LIVE_CONNECTING &&
-                   !showing_device_list) {
-            return;
-        }
-
-        const panel_session_status_t session_status =
-            panel_ui_session_status(event->state);
-        for (size_t index = 0; index < s_dashboard_control_count; ++index) {
-            dashboard_control_t *control = &s_dashboard_controls[index];
-            if ((matched && control == matched) ||
-                (!matched && event->hardware_id[0] &&
-                 strcmp(event->hardware_id, control->hardware_id) == 0)) {
-                control->session_role = session_status.role;
-                control->session_state = event->state;
-            }
-        }
-        if (showing_device_list) {
-            if (showing_saved_boards) {
-                panel_session_status_t row_after = {0};
-                const bool row_is_known = dashboard_device_session_status(
-                    event->hardware_id, &row_after);
-                if (row_was_known != row_is_known ||
-                    (row_is_known && row_was_known &&
-                     (row_before.role != row_after.role ||
-                      strcmp(row_before.text, row_after.text) != 0)))
-                    render_device_rows();
-            }
-            return;
-        }
-        if (s_view != VIEW_DASHBOARD)
-            return;
-        if (visible_before != dashboard_visible_control_count()) {
-            create_dashboard_view();
-            return;
-        }
-        for (size_t index = 0; index < s_dashboard_control_count; ++index) {
-            dashboard_control_t *control = &s_dashboard_controls[index];
-            if (matched && control != matched) continue;
-            if (!matched && event->hardware_id[0] &&
-                strcmp(event->hardware_id, control->hardware_id) != 0)
-                continue;
-            control->session_role = session_status.role;
-            render_dashboard_control_state(control);
-        }
-        update_dashboard_health_badge();
-        refresh_actuator_interactivity();
-        return;
-    }
+    update_dashboard_session(event);
     if (s_view != VIEW_DEVICE_LOGIN || !s_status_detail ||
         !panel_ui_login_event_matches(s_selected_device.hardware_id,
                                       event->hardware_id,

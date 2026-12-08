@@ -8,6 +8,10 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Home keeps up with board changes while a menu is open. Returning from board
+  details brings the selected board back into view. My boards shows how many
+  saved boards are currently available when the offline filter hides others.
+
 - Add by address opens a large IP keypad and keeps the address and port when
   you go back from board login. Wi-Fi setup and board login keep Connect
   within reach while typing. The Wi-Fi picker keeps its results and selection

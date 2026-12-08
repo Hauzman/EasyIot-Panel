@@ -64,7 +64,7 @@ typedef struct {
                                       size_t capacity, void *context);
     panel_ui_dashboard_save_request_t (*saved_device_remove_requested)(
         const char *hardware_id, void *context);
-    void (*device_login_requested)(
+    bool (*device_login_requested)(
         const easyiot_discovered_device_t *device, const char *username,
         const char *password, void *context);
     void (*device_session_release_requested)(const char *hardware_id,

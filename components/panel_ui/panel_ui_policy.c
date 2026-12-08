@@ -165,7 +165,20 @@ bool panel_ui_login_event_matches(const char *selected_hardware_id,
                                   easyiot_session_state_t state,
                                   bool automatic_restore)
 {
-    if (!selected_hardware_id || !event_hardware_id) return false;
+    if (!selected_hardware_id || !event_hardware_id || automatic_restore) return false;
+    switch (state) {
+    case EASYIOT_SESSION_LIVE_CONNECTING:
+    case EASYIOT_SESSION_LIVE_ONLINE:
+    case EASYIOT_SESSION_LIVE_UPDATE:
+    case EASYIOT_SESSION_LIVE_RECONNECTING:
+    case EASYIOT_SESSION_COMMAND_PENDING:
+    case EASYIOT_SESSION_COMMAND_CONFIRMED:
+    case EASYIOT_SESSION_COMMAND_UNCONFIRMED:
+    case EASYIOT_SESSION_CONFIG_REFRESHED:
+        return false;
+    default:
+        break;
+    }
 
     /* A discovered/saved board has a stable identity before login, so only its
      * events may alter that login view. A manual endpoint has no verified
@@ -174,8 +187,7 @@ bool panel_ui_login_event_matches(const char *selected_hardware_id,
     if (selected_hardware_id[0])
         return event_hardware_id[0] &&
                strcmp(selected_hardware_id, event_hardware_id) == 0;
-    return !automatic_restore &&
-           (!event_hardware_id[0] || state == EASYIOT_SESSION_CONFIG_READY);
+    return !event_hardware_id[0] || state == EASYIOT_SESSION_CONFIG_READY;
 }
 
 bool panel_ui_config_opens_feature_selection(bool metadata_refresh,

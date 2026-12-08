@@ -405,11 +405,6 @@ bool request_device_session(const easyiot_discovered_device_t *device,
     if (result != ESP_OK) {
         ESP_LOGE(kTag, "Device authentication request rejected: %s",
                  esp_err_to_name(result));
-        easyiot_session_event_t event{};
-        event.state = EASYIOT_SESSION_CONFIG_PROTOCOL_ERROR;
-        std::strncpy(event.detail, "Authentication request was rejected",
-                     sizeof(event.detail) - 1);
-        panel_ui_apply_session_event(&event);
         return false;
     }
     return true;
@@ -710,10 +705,10 @@ void recover_pending_saved_device_removal()
     (void)dashboard_removed;
 }
 
-void device_login_requested(const easyiot_discovered_device_t *device,
+bool device_login_requested(const easyiot_discovered_device_t *device,
                             const char *username, const char *password, void *)
 {
-    (void)request_device_session(device, username, password);
+    return request_device_session(device, username, password);
 }
 
 void device_session_release_requested(const char *hardware_id, void *)
