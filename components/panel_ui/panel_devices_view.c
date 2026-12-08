@@ -322,10 +322,11 @@ void panel_board_detail_update_action(const panel_board_detail_handles_t *handle
     panel_color_t color = PANEL_COLOR_MUTED;
     switch (state) {
     case PANEL_UI_BOARD_UPDATE_SENDING: status = "Sending update request..."; break;
-    case PANEL_UI_BOARD_UPDATE_RECONNECTING: status = "Waiting for board to reconnect..."; break;
+    case PANEL_UI_BOARD_UPDATE_VERIFYING: status = "Checking installed firmware..."; break;
     case PANEL_UI_BOARD_UPDATE_UPDATED: status = "Firmware updated"; color = PANEL_COLOR_HEALTHY; break;
     case PANEL_UI_BOARD_UPDATE_FAILED: status = "Update request failed"; color = PANEL_COLOR_ERROR; break;
     case PANEL_UI_BOARD_UPDATE_UNCONFIRMED: status = "Update not confirmed"; color = PANEL_COLOR_WARNING; break;
+    case PANEL_UI_BOARD_UPDATE_OTHER_VERSION: status = "Board reported a different firmware version"; color = PANEL_COLOR_WARNING; break;
     case PANEL_UI_BOARD_UPDATE_BUSY: status = "Another board is updating"; break;
     case PANEL_UI_BOARD_UPDATE_IDLE: break;
     }
@@ -337,7 +338,7 @@ void panel_board_detail_update_action(const panel_board_detail_handles_t *handle
     else lv_obj_add_flag(handles->status, LV_OBJ_FLAG_HIDDEN);
     if (can_update) lv_obj_clear_flag(handles->update, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(handles->update, LV_OBJ_FLAG_HIDDEN);
-    if (state == PANEL_UI_BOARD_UPDATE_SENDING || state == PANEL_UI_BOARD_UPDATE_RECONNECTING)
+    if (state == PANEL_UI_BOARD_UPDATE_SENDING || state == PANEL_UI_BOARD_UPDATE_VERIFYING)
         lv_obj_add_state(handles->remove, LV_STATE_DISABLED);
     else lv_obj_clear_state(handles->remove, LV_STATE_DISABLED);
 }

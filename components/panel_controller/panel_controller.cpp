@@ -171,10 +171,11 @@ panel_ui_board_update_state_t board_update_status(const char *id)
     switch (board_update.phase) {
         case Phase::requested: return PANEL_UI_BOARD_UPDATE_SENDING;
         case Phase::updating:
-        case Phase::unconfirmed: return PANEL_UI_BOARD_UPDATE_RECONNECTING;
+        case Phase::unconfirmed: return PANEL_UI_BOARD_UPDATE_VERIFYING;
         case Phase::updated: return PANEL_UI_BOARD_UPDATE_UPDATED;
         case Phase::rejected: return PANEL_UI_BOARD_UPDATE_FAILED;
-        case Phase::timed_out: return PANEL_UI_BOARD_UPDATE_UNCONFIRMED;
+        case Phase::timed_out: return board_update.other_version_observed
+            ? PANEL_UI_BOARD_UPDATE_OTHER_VERSION : PANEL_UI_BOARD_UPDATE_UNCONFIRMED;
         default: return PANEL_UI_BOARD_UPDATE_IDLE;
     }
 }

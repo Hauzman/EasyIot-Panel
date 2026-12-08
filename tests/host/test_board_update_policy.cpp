@@ -35,7 +35,11 @@ int main()
     update::observe(s, id, "9.249", mcu, 301, 300);
     update::observe(s, "board-b", "9.249", mcu, 250, 300);
     update::observe(s, id, "9.249", "ESP8266-HAN", 250, 300);
+    update::observe(s, id, "", mcu, 250, 300);
+    update::observe(s, id, "9.248", mcu, 199, 300);
+    assert(!s.other_version_observed);
     update::observe(s, id, "9.248", mcu, 250, 300);
+    assert(s.other_version_observed);
     update::observe(s, id, "9.250", mcu, 250, 300);
     update::observe(s, id, "9.249.0", mcu, 250, 300);
     update::dispatched(s, first, update::Dispatch::rejected, 205);
@@ -48,6 +52,7 @@ int main()
     // A lost response leaves the operation pending. Verify by reading the
     // target firmware, including when a powered-off board comes back late.
     assert(update::begin(s, id, "9.249", mcu, "9.250", 500));
+    assert(!s.other_version_observed);
     update::dispatched(s, s.attempt, update::Dispatch::uncertain, 510);
     assert(update::active(s) && s.phase == update::Phase::unconfirmed);
     assert(!update::begin(s, id, "9.249", mcu, "9.250", 520));

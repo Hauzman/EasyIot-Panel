@@ -20,6 +20,7 @@ struct State {
     char hardware_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1]{};
     char variant[sizeof(easyiot_board_firmware_t::variant)]{};
     char target[sizeof(easyiot_board_firmware_t::installed)]{};
+    bool other_version_observed = false;
     int64_t requested_us = 0;
     int64_t dispatched_us = -1;
 };
@@ -86,8 +87,12 @@ inline void observe(State &state, const char *id, const char *installed, const c
         state.phase != Phase::timed_out) return;
     if (state.dispatched_us < 0 || config_started_us <= state.dispatched_us ||
         config_started_us > now_us || !id || !installed || !variant) return;
-    if (std::strcmp(id, state.hardware_id) == 0 && std::strcmp(variant, state.variant) == 0 &&
-        std::strcmp(installed, state.target) == 0) state.phase = Phase::updated;
+    if (std::strcmp(id, state.hardware_id) != 0 || std::strcmp(variant, state.variant) != 0 ||
+        !installed[0]) return;
+    if (std::strcmp(installed, state.target) == 0)
+        state.phase = Phase::updated;
+    else
+        state.other_version_observed = true;
 }
 
 }

@@ -856,7 +856,7 @@ static bool board_update_enabled(const panel_board_offer_t *offer,
     return s_actions.board_update_requested && s_actions.board_update_status &&
            s_selected_device.hardware_id[0] && !s_pending_saved_device_id[0] &&
            offer->installed[0] && offer->available[0] && state != PANEL_UI_BOARD_UPDATE_SENDING &&
-           state != PANEL_UI_BOARD_UPDATE_RECONNECTING && state != PANEL_UI_BOARD_UPDATE_BUSY;
+           state != PANEL_UI_BOARD_UPDATE_VERIFYING && state != PANEL_UI_BOARD_UPDATE_BUSY;
 }
 
 static void refresh_board_offers(lv_timer_t *timer)

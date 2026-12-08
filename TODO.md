@@ -825,8 +825,10 @@ inside the detail screen. Back returns to the list. Review **Add board** and
    and hardware compatibility rules before enabling installation.
    The single-board path uses the board’s local `POST /auto-update` after
    confirmation and a fresh identity, variant and installed-version check.
-   Verify on hardware that Cancel leaves the board running, then confirm once
-   and check that the board returns on the offered version. Bulk updates remain open.
+   On D1S +69, a saved ESP8266 board updated from 9.248 to 9.249. After an
+   initial verification timeout, the panel displayed **Firmware updated**.
+   Check that the arrow clears when reopening My boards. Verify Cancel on
+   hardware when another board has an update available. Bulk updates remain open.
    Availability is implemented. Like the EasyIot WebUI, the panel reads `mcu` and `firmware`
    from the board's local `/config`, then looks up the plain-text release at
    `https://update.bhonofre.pt/firmware/latest-version/{mcu}`. Use the exact
@@ -835,9 +837,7 @@ inside the detail screen. Back returns to the list. Review **Add board** and
    matching the advertised MCU has a newer release. On D1S +68, the user saw the
    arrow appear a few seconds after discovery, before saving.
    Compare dotted versions numerically. On lookup failure, leave availability
-   unknown. For the D1S check, keep the test board on 9.248 and confirm the lime
-   arrow and available version agree with its WebUI. The ESP8266 lookup
-   returned 9.249 on 2026-12-07.
+   unknown. The ESP8266 lookup returned 9.249 on 2026-12-07.
 
 17. [ ] Add **Reboot board** to the selected board’s details. Confirm the named
    board before sending the authenticated request and verify its return on the LAN.

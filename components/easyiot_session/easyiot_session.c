@@ -1259,6 +1259,7 @@ static easyiot_session_update_result_t send_board_update(
     int status;
     esp_err_t err = perform_authenticated(request, "/auto-update", HTTP_METHOD_POST,
                                           NULL, &response, &status, &failure, true);
+    ESP_LOGI(TAG, "Board update POST: HTTP %d, transport %s", status, esp_err_to_name(err));
     return easyiot_session_update_http_result(err == ESP_OK, status);
 }
 
