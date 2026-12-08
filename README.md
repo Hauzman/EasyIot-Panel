@@ -90,7 +90,14 @@ defaults to port `80`. Tap **Continue**, then enter its web interface login.
   the selection. **Clear Home selection** keeps the saved login. **Remove from
   panel** also deletes the board’s saved login. Both removal actions ask for confirmation.
 
-  <img src="docs/screenshots/board-details.png" width="320" alt="Board details with Home features, device information and Remove from panel">
+- **Update a board.** In **My boards**, open the board with a lime arrow. Tap
+  **Update board**, check the board name and both versions, then confirm. The
+  board downloads its firmware and may go offline while it restarts. Keep it
+  powered. You can leave this screen and return to check its status. The panel
+  shows **Firmware updated** once that board reports the expected version.
+  If you see **Update not confirmed**, check the installed version before retrying.
+
+  <img src="docs/screenshots/board-details.png" width="320" alt="Saved board details showing Home controls, installed and available firmware, and the Update board action">
 
 - **Adjust the display.** Tap the sun or moon on **Home** to switch themes. Use
   **Settings → Display power** to set the screen timeout, or **Settings → Time**
@@ -139,8 +146,10 @@ advertise only their chip family. For those, the arrow appears once every suppor
 firmware variant for that family has a newer release. Tap the row to continue setup.
 In **My boards**, a lime up-arrow on a board icon means a newer
 release is available for that board’s verified firmware variant. Tap the row
-to see both versions. Opening the row only displays information. The check
-needs internet access and a synchronized panel clock.
+to see both versions. The panel checks release availability over the internet
+using its synchronized clock. After you confirm, it asks that board to run its
+own updater. The panel checks the version through the board’s local API when it
+reconnects.
 On a panel with the two-slot updater, a green **FW.** label with a download
 arrow means a newer panel update is available. Tap it, choose **Update**, and
 confirm the version. Keep the panel powered while the bar fills. After the

@@ -315,11 +315,39 @@ static lv_obj_t *board_info_row(lv_obj_t *parent, lv_coord_t y, const char *labe
     return text;
 }
 
+void panel_board_detail_update_action(const panel_board_detail_handles_t *handles,
+                                      panel_ui_board_update_state_t state, bool can_update)
+{
+    const char *status = "";
+    panel_color_t color = PANEL_COLOR_MUTED;
+    switch (state) {
+    case PANEL_UI_BOARD_UPDATE_SENDING: status = "Sending update request..."; break;
+    case PANEL_UI_BOARD_UPDATE_RECONNECTING: status = "Waiting for board to reconnect..."; break;
+    case PANEL_UI_BOARD_UPDATE_UPDATED: status = "Firmware updated"; color = PANEL_COLOR_HEALTHY; break;
+    case PANEL_UI_BOARD_UPDATE_FAILED: status = "Update request failed"; color = PANEL_COLOR_ERROR; break;
+    case PANEL_UI_BOARD_UPDATE_UNCONFIRMED: status = "Update not confirmed"; color = PANEL_COLOR_WARNING; break;
+    case PANEL_UI_BOARD_UPDATE_BUSY: status = "Another board is updating"; break;
+    case PANEL_UI_BOARD_UPDATE_IDLE: break;
+    }
+    if (strcmp(status, lv_label_get_text(handles->status)) != 0) {
+        lv_label_set_text(handles->status, status);
+        lv_obj_set_style_text_color(handles->status, panel_theme_color(color), 0);
+    }
+    if (status[0]) lv_obj_clear_flag(handles->status, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(handles->status, LV_OBJ_FLAG_HIDDEN);
+    if (can_update) lv_obj_clear_flag(handles->update, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(handles->update, LV_OBJ_FLAG_HIDDEN);
+    if (state == PANEL_UI_BOARD_UPDATE_SENDING || state == PANEL_UI_BOARD_UPDATE_RECONNECTING)
+        lv_obj_add_state(handles->remove, LV_STATE_DISABLED);
+    else lv_obj_clear_state(handles->remove, LV_STATE_DISABLED);
+}
+
 lv_obj_t *panel_board_detail_view_create(
     const easyiot_discovered_device_t *device, bool discovered,
     const easyiot_feature_t *const *features, size_t count,
     lv_event_cb_t back, lv_event_cb_t choose,
-    lv_event_cb_t remove_controls, lv_event_cb_t remove_board, lv_obj_t **firmware_label)
+    lv_event_cb_t remove_controls, lv_event_cb_t remove_board, lv_event_cb_t update_board,
+    panel_board_detail_handles_t *handles)
 {
     lv_obj_t *screen = lv_scr_act();
     panel_theme_apply_screen(screen);
@@ -382,7 +410,7 @@ lv_obj_t *panel_board_detail_view_create(
     lv_obj_set_style_pad_all(info, 0, 0);
     lv_obj_clear_flag(info, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     board_info_row(info, 10, "Device ID", device->hardware_id);
-    *firmware_label = board_info_row(info, 40, "Firmware", device->firmware);
+    handles->firmware = board_info_row(info, 40, "Firmware", device->firmware);
     const char *host = device->ipv4[0] ? device->ipv4 : device->hostname;
     char address[80];
     if (host[0] && device->port && device->port != 80)
@@ -391,9 +419,20 @@ lv_obj_t *panel_board_detail_view_create(
     board_info_row(info, 70, discovered ? (panel_device_host_is_ipv4(host) ? "IP address" : "Hostname")
                                         : "Last address", address);
     y += 112;
-    button(body, 0, y, PAGE_WIDTH, "Remove from panel", PANEL_COLOR_ERROR, remove_board);
-    lv_obj_t *feedback = panel_widget_label(body, "", panel_theme_font_caption(),
-                                            PANEL_COLOR_MUTED);
-    lv_obj_set_pos(feedback, 2, y + 48);
-    return feedback;
+    lv_obj_t *actions = lv_obj_create(body);
+    lv_obj_remove_style_all(actions);
+    lv_obj_set_pos(actions, 0, y);
+    lv_obj_set_size(actions, PAGE_WIDTH, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(actions, 8, 0);
+    lv_obj_clear_flag(actions, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    handles->status = panel_widget_label(actions, "", panel_theme_font_caption(), PANEL_COLOR_MUTED);
+    lv_obj_add_flag(handles->status, LV_OBJ_FLAG_HIDDEN);
+    handles->update = button(actions, 0, 0, PAGE_WIDTH, "Update board", PANEL_COLOR_BACKGROUND,
+                             update_board);
+    panel_widget_style_primary_button(handles->update);
+    lv_obj_add_flag(handles->update, LV_OBJ_FLAG_HIDDEN);
+    handles->remove = button(actions, 0, 0, PAGE_WIDTH, "Remove from panel", PANEL_COLOR_ERROR,
+                             remove_board);
+    return panel_widget_label(actions, "", panel_theme_font_caption(), PANEL_COLOR_MUTED);
 }

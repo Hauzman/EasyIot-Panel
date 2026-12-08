@@ -55,10 +55,20 @@ void panel_devices_view_render(
 void panel_board_row_show_update(const panel_board_row_firmware_t *widgets, bool show);
 void panel_board_row_update_firmware(const panel_board_row_firmware_t *widgets,
     const easyiot_discovered_device_t *device, bool discovered, const panel_board_offer_t *offer);
+typedef struct {
+    lv_obj_t *firmware;
+    lv_obj_t *status;
+    lv_obj_t *update;
+    lv_obj_t *remove;
+} panel_board_detail_handles_t;
+
+void panel_board_detail_update_action(const panel_board_detail_handles_t *handles,
+                                     panel_ui_board_update_state_t state, bool can_update);
 void panel_board_detail_update_firmware(lv_obj_t *label, const char *fallback, bool discovered,
                                         const panel_board_offer_t *offer);
 lv_obj_t *panel_board_detail_view_create(
     const easyiot_discovered_device_t *device, bool discovered,
     const easyiot_feature_t *const *features, size_t count,
     lv_event_cb_t back, lv_event_cb_t choose,
-    lv_event_cb_t remove_controls, lv_event_cb_t remove_board, lv_obj_t **firmware_label);
+    lv_event_cb_t remove_controls, lv_event_cb_t remove_board, lv_event_cb_t update_board,
+    panel_board_detail_handles_t *handles);

@@ -823,13 +823,17 @@ inside the detail screen. Back returns to the list. Review **Add board** and
    reported version after each reconnect. Show offline, unsupported, interrupted,
    and failed results per board. Verify the supported EasyIot board update API
    and hardware compatibility rules before enabling installation.
+   The single-board path uses the board’s local `POST /auto-update` after
+   confirmation and a fresh identity, variant and installed-version check.
+   Verify on hardware that Cancel leaves the board running, then confirm once
+   and check that the board returns on the offered version. Bulk updates remain open.
    Availability is implemented. Like the EasyIot WebUI, the panel reads `mcu` and `firmware`
    from the board's local `/config`, then looks up the plain-text release at
    `https://update.bhonofre.pt/firmware/latest-version/{mcu}`. Use the exact
    authenticated variant because mDNS can advertise only the chip family.
    Add board can show the icon before saving when every supported variant
-   matching the advertised MCU has a newer release. Test a new scan with an unsaved
-   outdated board, then open its row to check that setup still works.
+   matching the advertised MCU has a newer release. On D1S +68, the user saw the
+   arrow appear a few seconds after discovery, before saving.
    Compare dotted versions numerically. On lookup failure, leave availability
    unknown. For the D1S check, keep the test board on 9.248 and confirm the lime
    arrow and available version agree with its WebUI. The ESP8266 lookup

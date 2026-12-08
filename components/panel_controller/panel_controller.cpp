@@ -28,6 +28,7 @@
 #include "panel_ota_boot.h"
 #include "panel_clock.h"
 #include "panel_board_catalog.hpp"
+#include "panel_board_update_policy.hpp"
 
 namespace {
 constexpr char kTag[] = "easyiot_panel";
@@ -101,6 +102,9 @@ struct board_release_channel_t {
 };
 static board_release_channel_t board_channels[panel_board_catalog::count];
 static bool board_release_busy;
+// The LVGL lock also serializes confirmation, the HTTP worker callback and
+// observations from the session event task. Nothing here resends a request.
+static panel_board_update::State board_update{};
 // One TLS exchange at a time on the panel's shared internal heap.
 static SemaphoreHandle_t s_release_transport;
 
@@ -142,6 +146,50 @@ bool discovered_board_update_available(const char *installed, const char *mcu)
     return panel_board_catalog::discovery_offer(installed, mcu, latest_board_release);
 }
 
+void refresh_board_update()
+{
+    using namespace panel_board_update;
+    if (board_update.phase == Phase::idle) return;
+    if (board_update.phase == Phase::updating || board_update.phase == Phase::unconfirmed ||
+        board_update.phase == Phase::timed_out) {
+        easyiot_board_firmware_t fw{};
+        int64_t observed_us = 0;
+        if (easyiot_session_board_firmware_observed(board_update.hardware_id, &fw,
+                                                   &observed_us) == ESP_OK)
+            observe(board_update, board_update.hardware_id, fw.installed, fw.variant,
+                    observed_us, esp_timer_get_time());
+    }
+    tick(board_update, esp_timer_get_time());
+}
+
+panel_ui_board_update_state_t board_update_status(const char *id)
+{
+    using namespace panel_board_update;
+    refresh_board_update();
+    if (!id || std::strcmp(id, board_update.hardware_id) != 0)
+        return active(board_update) ? PANEL_UI_BOARD_UPDATE_BUSY : PANEL_UI_BOARD_UPDATE_IDLE;
+    switch (board_update.phase) {
+        case Phase::requested: return PANEL_UI_BOARD_UPDATE_SENDING;
+        case Phase::updating:
+        case Phase::unconfirmed: return PANEL_UI_BOARD_UPDATE_RECONNECTING;
+        case Phase::updated: return PANEL_UI_BOARD_UPDATE_UPDATED;
+        case Phase::rejected: return PANEL_UI_BOARD_UPDATE_FAILED;
+        case Phase::timed_out: return PANEL_UI_BOARD_UPDATE_UNCONFIRMED;
+        default: return PANEL_UI_BOARD_UPDATE_IDLE;
+    }
+}
+
+void board_update_dispatched(uint32_t attempt, easyiot_session_update_result_t result)
+{
+    using namespace panel_board_update;
+    Dispatch outcome = Dispatch::uncertain;
+    if (result == EASYIOT_SESSION_UPDATE_ACCEPTED) outcome = Dispatch::accepted;
+    if (result == EASYIOT_SESSION_UPDATE_REJECTED) outcome = Dispatch::rejected;
+    panel_platform_lock();
+    dispatched(board_update, attempt, outcome, esp_timer_get_time());
+    panel_platform_unlock();
+}
+
 void board_release_requested(const char *id, const char *advertised,
                              panel_board_offer_t *offer)
 {
@@ -149,8 +197,12 @@ void board_release_requested(const char *id, const char *advertised,
     if (easyiot_session_board_firmware(id, &fw) != ESP_OK || !fw.installed[0])
         return;
     // A changed discovery version can precede the next authenticated refresh.
-    if (advertised && advertised[0] && std::strcmp(advertised, fw.installed) != 0)
-        return;
+    const bool confirmed_update = board_update.phase == panel_board_update::Phase::updated &&
+        std::strcmp(id, board_update.hardware_id) == 0 &&
+        std::strcmp(fw.variant, board_update.variant) == 0 &&
+        std::strcmp(fw.installed, board_update.target) == 0;
+    if (!confirmed_update && advertised && advertised[0] &&
+        std::strcmp(advertised, fw.installed) != 0) return;
     strlcpy(offer->installed, fw.installed, sizeof(offer->installed));
     const size_t index = panel_board_catalog::find(fw.variant);
     if (index == panel_board_catalog::count) return;
@@ -484,6 +536,28 @@ bool device_summary_requested(const char *hardware_id,
     summary->dashboard_configured = stored.dashboard_control_count > 0;
     summary->dashboard_control_count = stored.dashboard_control_count;
     return saved;
+}
+
+bool board_update_requested(const char *id, const char *installed, const char *target)
+{
+    using namespace panel_board_update;
+    refresh_board_update();
+    panel_ui_device_summary_t summary{};
+    easyiot_board_firmware_t fw{};
+    if (active(board_update) || !installed || !target ||
+        !device_summary_requested(id, &summary, nullptr) ||
+        easyiot_session_board_firmware(id, &fw) != ESP_OK ||
+        std::strcmp(fw.installed, installed) != 0) return false;
+    const size_t index = panel_board_catalog::find(fw.variant);
+    if (index == panel_board_catalog::count) return false;
+    const char *latest = latest_board_release(index);
+    if (!latest || std::strcmp(latest, target) != 0 ||
+        !begin(board_update, id, installed, fw.variant, target, esp_timer_get_time()))
+        return false;
+    if (easyiot_session_request_board_update(id, &fw, board_update.attempt,
+                                            board_update_dispatched) == ESP_OK) return true;
+    dispatched(board_update, board_update.attempt, Dispatch::rejected, esp_timer_get_time());
+    return false;
 }
 
 size_t saved_devices_requested(panel_saved_device_view_t *devices,
@@ -1374,6 +1448,7 @@ void session_event_task(void *)
             std::memset(s_profile_cache, 0, sizeof(*s_profile_cache));
         }
         panel_platform_lock();
+        if (config_loaded) refresh_board_update();
         panel_ui_apply_session_event(&rendered_event);
         if (config_loaded) {
             const bool foreground_feature_selection =
@@ -1503,6 +1578,8 @@ extern "C" void panel_controller_start(void)
         .diagnostics_requested = diagnostics_requested,
         .board_release_requested = board_release_requested,
         .discovered_board_update_available = discovered_board_update_available,
+        .board_update_requested = board_update_requested,
+        .board_update_status = board_update_status,
         .release_check_requested = release_check_requested,
         .install_release = install_release,
         .color_scheme_requested = color_scheme_requested,

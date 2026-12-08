@@ -12,6 +12,15 @@ easyiot_session_state_t easyiot_session_state_for_http_status(int status)
     return EASYIOT_SESSION_HTTP_ERROR;
 }
 
+easyiot_session_update_result_t easyiot_session_update_http_result(
+    bool response_complete, int status)
+{
+    if (!response_complete) return EASYIOT_SESSION_UPDATE_UNCONFIRMED;
+    if (status == 200) return EASYIOT_SESSION_UPDATE_ACCEPTED;
+    if (status >= 400 && status < 500) return EASYIOT_SESSION_UPDATE_REJECTED;
+    return EASYIOT_SESSION_UPDATE_UNCONFIRMED;
+}
+
 bool easyiot_session_host_valid(const char *host)
 {
     if (!host) return false;

@@ -116,6 +116,24 @@ set_target_properties(panel_update_metadata_test PROPERTIES
     CXX_STANDARD 17)
 add_test(NAME panel_update_metadata COMMAND panel_update_metadata_test)
 
+add_executable(board_update_policy_test
+    test_board_update_policy.cpp
+    ../../components/panel_updates/panel_update_metadata.c
+    ../../components/easyiot_protocol/easyiot_protocol.c
+    ../../components/easyiot_protocol/easyiot_feature.c
+    ${IDF_PATH}/components/json/cJSON/cJSON.c)
+target_include_directories(board_update_policy_test PRIVATE
+    ../../components/panel_controller/include
+    ../../components/panel_updates/include
+    ../../components/easyiot_session/include
+    ../../components/easyiot_protocol/include
+    ${IDF_PATH}/components/json/cJSON)
+target_compile_options(board_update_policy_test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+set_target_properties(board_update_policy_test PROPERTIES
+    C_STANDARD 11 CXX_STANDARD 17)
+add_test(NAME board_update_policy COMMAND board_update_policy_test)
+
 add_executable(easyiot_sse_test
     test_easyiot_sse.cpp
     ../../components/easyiot_protocol/easyiot_sse.c)

@@ -8,6 +8,10 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Update one saved EasyIot board from its details screen. Confirm the board and
+  versions before it restarts. The panel checks the reported firmware after
+  reconnecting and shows when an update could not be confirmed.
+
 - Add board shows the same lime update icon before saving when discovery and
   the release service confirm an update for every matching firmware variant.
 - My boards checks the release service for each connected board’s verified

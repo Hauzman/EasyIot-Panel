@@ -8,6 +8,7 @@
 #include "panel_startup.h"
 #include "panel_environment.h"
 #include "panel_updates.h"
+#include "panel_ui_policy.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -81,6 +82,8 @@ typedef struct {
     void (*board_release_requested)(const char *hardware_id, const char *advertised,
                                     panel_board_offer_t *offer);
     bool (*discovered_board_update_available)(const char *installed, const char *mcu);
+    bool (*board_update_requested)(const char *id, const char *installed, const char *target);
+    panel_ui_board_update_state_t (*board_update_status)(const char *id);
     bool (*release_check_requested)(void *context);
     bool (*install_release)(const panel_update_result_t *release);
     bool (*color_scheme_requested)(panel_color_scheme_t scheme,

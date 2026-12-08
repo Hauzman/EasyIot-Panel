@@ -1,6 +1,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cerrno>
+#include <initializer_list>
 
 #include "easyiot_session.h"
 
@@ -28,6 +29,20 @@ int main()
     require(easyiot_session_state_for_http_status(500) ==
                 EASYIOT_SESSION_HTTP_ERROR,
             "server errors must remain visible");
+    require(easyiot_session_update_http_result(true, 200) ==
+                EASYIOT_SESSION_UPDATE_ACCEPTED,
+            "completed board update acknowledgement should be accepted");
+    for (const int status : {401, 403, 404, 409})
+        require(easyiot_session_update_http_result(true, status) ==
+                    EASYIOT_SESSION_UPDATE_REJECTED,
+                "board update rejection must be explicit");
+    for (const int status : {0, 204, 301, 500, 503})
+        require(easyiot_session_update_http_result(true, status) ==
+                    EASYIOT_SESSION_UPDATE_UNCONFIRMED,
+                "unknown update response must stay unconfirmed");
+    require(easyiot_session_update_http_result(false, 200) ==
+                EASYIOT_SESSION_UPDATE_UNCONFIRMED,
+            "interrupted response cannot establish update acceptance");
 
     require(easyiot_session_host_valid("fan.local"),
             "mDNS hostname should be valid");

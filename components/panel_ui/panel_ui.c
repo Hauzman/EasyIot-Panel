@@ -94,7 +94,8 @@ static lv_obj_t *s_forget_button;
 static lv_obj_t *s_keyboard;
 static lv_obj_t *s_device_list;
 static panel_board_row_firmware_t s_board_row_firmware[DEVICE_LIST_MAX];
-static lv_obj_t *s_board_detail_firmware;
+static panel_board_detail_handles_t s_board_detail;
+static panel_board_offer_t s_board_update_confirmation;
 static lv_timer_t *s_board_release_timer;
 static lv_obj_t *s_session_badge;
 static panel_dashboard_environment_handles_t s_environment_handles;
@@ -332,7 +333,8 @@ static void clear_view_handles(void)
     s_forget_button = NULL;
     s_keyboard = NULL;
     s_device_list = NULL;
-    s_board_detail_firmware = NULL;
+    memset(&s_board_detail, 0, sizeof(s_board_detail));
+    memset(&s_board_update_confirmation, 0, sizeof(s_board_update_confirmation));
     memset(s_board_row_firmware, 0, sizeof(s_board_row_firmware));
     if (s_board_release_timer) lv_timer_del(s_board_release_timer);
     s_board_release_timer = NULL;
@@ -712,6 +714,7 @@ static void board_choose_event(lv_event_t *event)
 static void close_confirmation_dialog(void)
 {
     if (s_confirmation_overlay) lv_obj_del_async(s_confirmation_overlay);
+    memset(&s_board_update_confirmation, 0, sizeof(s_board_update_confirmation));
     s_confirmation_overlay = NULL;
     s_confirmation_board_id[0] = '\0';
 }
@@ -730,7 +733,7 @@ static void board_action_status(const char *text, panel_color_t color)
     if (s_view != VIEW_BOARD_DETAIL || !s_status_detail) return;
     lv_label_set_text(s_status_detail, text);
     lv_obj_set_style_text_color(s_status_detail, panel_theme_color(color), 0);
-    lv_obj_scroll_to_view(s_status_detail, LV_ANIM_OFF);
+    lv_obj_scroll_to_view_recursive(s_status_detail, LV_ANIM_OFF);
 }
 
 static void confirmation_cancel_event(lv_event_t *event)
@@ -776,7 +779,7 @@ static void device_remove_dashboard_event(lv_event_t *event)
              s_selected_device.instance[0] ? s_selected_device.instance
                                          : "this board");
     s_confirmation_overlay = panel_confirm_dialog_create(
-        lv_scr_act(), "Remove from dashboard?", detail, "REMOVE",
+        lv_scr_act(), "Remove from dashboard?", detail, "REMOVE", PANEL_COLOR_ERROR,
         confirmation_cancel_event, device_remove_confirm_event);
     if (s_confirmation_overlay)
         strlcpy(s_confirmation_board_id, s_selected_device.hardware_id,
@@ -820,7 +823,7 @@ static void device_remove_saved_event(lv_event_t *event)
              s_selected_device.instance[0] ? s_selected_device.instance
                                          : "this board");
     s_confirmation_overlay = panel_confirm_dialog_create(
-        lv_scr_act(), "Remove saved board?", detail, "DELETE",
+        lv_scr_act(), "Remove saved board?", detail, "DELETE", PANEL_COLOR_ERROR,
         confirmation_cancel_event, device_remove_saved_confirm_event);
     if (s_confirmation_overlay)
         strlcpy(s_confirmation_board_id, s_selected_device.hardware_id,
@@ -841,13 +844,30 @@ static panel_board_offer_t board_offer(const easyiot_discovered_device_t *device
     return offer;
 }
 
+static panel_ui_board_update_state_t selected_board_update_state(void)
+{
+    return s_actions.board_update_status
+        ? s_actions.board_update_status(s_selected_device.hardware_id) : PANEL_UI_BOARD_UPDATE_IDLE;
+}
+
+static bool board_update_enabled(const panel_board_offer_t *offer,
+                                 panel_ui_board_update_state_t state)
+{
+    return s_actions.board_update_requested && s_actions.board_update_status &&
+           s_selected_device.hardware_id[0] && !s_pending_saved_device_id[0] &&
+           offer->installed[0] && offer->available[0] && state != PANEL_UI_BOARD_UPDATE_SENDING &&
+           state != PANEL_UI_BOARD_UPDATE_RECONNECTING && state != PANEL_UI_BOARD_UPDATE_BUSY;
+}
+
 static void refresh_board_offers(lv_timer_t *timer)
 {
     (void)timer;
-    if (s_board_detail_firmware) {
+    if (s_board_detail.firmware) {
+        const panel_ui_board_update_state_t state = selected_board_update_state();
         const panel_board_offer_t offer = board_offer(&s_selected_device, s_selected_discovered);
-        panel_board_detail_update_firmware(s_board_detail_firmware, s_selected_device.firmware,
+        panel_board_detail_update_firmware(s_board_detail.firmware, s_selected_device.firmware,
                                            s_selected_discovered, &offer);
+        panel_board_detail_update_action(&s_board_detail, state, board_update_enabled(&offer, state));
         return;
     }
     for (size_t i = 0; i < s_device_count; ++i) {
@@ -866,6 +886,47 @@ static void refresh_board_offers(lv_timer_t *timer)
     }
 }
 
+static void board_update_confirm_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED || !s_confirmation_overlay) return;
+    const panel_board_offer_t confirmed = s_board_update_confirmation;
+    if (!confirm_selected_board()) return;
+    const panel_board_offer_t offer = board_offer(&s_selected_device, s_selected_discovered);
+    if (!board_update_enabled(&offer, selected_board_update_state()) ||
+        strcmp(confirmed.installed, offer.installed) || strcmp(confirmed.available, offer.available)) {
+        board_action_status("Update offer changed. Check board info.", PANEL_COLOR_WARNING);
+    } else if (!s_actions.board_update_requested(s_selected_device.hardware_id,
+                                                 confirmed.installed, confirmed.available)) {
+        board_action_status("Could not start the board update.", PANEL_COLOR_WARNING);
+    } else {
+        lv_label_set_text(s_status_detail, "");
+    }
+    refresh_board_offers(NULL);
+}
+
+static void board_update_event(lv_event_t *event)
+{
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED || s_view != VIEW_BOARD_DETAIL ||
+        s_confirmation_overlay) return;
+    const panel_board_offer_t offer = board_offer(&s_selected_device, s_selected_discovered);
+    if (!board_update_enabled(&offer, selected_board_update_state())) {
+        refresh_board_offers(NULL);
+        return;
+    }
+    char detail[224];
+    snprintf(detail, sizeof(detail), "%s\nInstalled %s  |  Available %s\n"
+             "The board will fetch its latest firmware and restart.",
+             s_selected_device.instance[0] ? s_selected_device.instance : s_selected_device.hardware_id,
+             offer.installed, offer.available);
+    s_confirmation_overlay = panel_confirm_dialog_create(
+        lv_scr_act(), "Update board?", detail, "UPDATE", PANEL_COLOR_BRAND,
+        confirmation_cancel_event, board_update_confirm_event);
+    if (s_confirmation_overlay) {
+        strlcpy(s_confirmation_board_id, s_selected_device.hardware_id, sizeof(s_confirmation_board_id));
+        s_board_update_confirmation = offer;
+    }
+}
+
 static void create_board_detail(void)
 {
     const easyiot_feature_t *features[PANEL_UI_DASHBOARD_CONTROL_MAX];
@@ -880,7 +941,7 @@ static void create_board_detail(void)
     s_status_detail = panel_board_detail_view_create(
         &s_selected_device, s_selected_discovered, features, count, manual_back_event,
         board_choose_event, count ? device_remove_dashboard_event : NULL,
-        device_remove_saved_event, &s_board_detail_firmware);
+        device_remove_saved_event, board_update_event, &s_board_detail);
     refresh_board_offers(NULL);
     s_board_release_timer = lv_timer_create(refresh_board_offers, 3000, NULL);
 }
@@ -1381,7 +1442,7 @@ static void forget_event(lv_event_t *event)
         lv_scr_act(), "Forget Wi-Fi?",
         "The panel will disconnect and remove its saved Wi-Fi password. "
         "Network setup will be required again.",
-        "FORGET", confirmation_cancel_event, wifi_forget_confirm_event);
+        "FORGET", PANEL_COLOR_ERROR, confirmation_cancel_event, wifi_forget_confirm_event);
 }
 
 static void update_status(panel_wifi_state_t state, const char *detail)
@@ -2127,7 +2188,8 @@ static void offer_install_event(lv_event_t *event)
     snprintf(detail, sizeof(detail), "Install %s%s? The panel will restart. Keep it powered on.",
              s_update_result.preview ? "test version " : "version ", s_update_result.version);
     s_confirmation_overlay = panel_confirm_dialog_create(
-        lv_scr_act(), "Update panel?", detail, "UPDATE", confirmation_cancel_event, confirm_install_event);
+        lv_scr_act(), "Update panel?", detail, "UPDATE", PANEL_COLOR_ERROR,
+        confirmation_cancel_event, confirm_install_event);
 }
 
 static void create_updates_view(lv_event_cb_t back)

@@ -76,6 +76,18 @@ typedef struct {
     easyiot_session_issue_t last_issue;
 } easyiot_session_diagnostics_t;
 
+typedef enum {
+    EASYIOT_SESSION_UPDATE_REJECTED,
+    EASYIOT_SESSION_UPDATE_ACCEPTED,
+    EASYIOT_SESSION_UPDATE_UNCONFIRMED,
+} easyiot_session_update_result_t;
+
+typedef void (*easyiot_session_update_callback_t)(
+    uint32_t token, easyiot_session_update_result_t result);
+
+easyiot_session_update_result_t easyiot_session_update_http_result(
+    bool response_complete, int status);
+
 typedef struct {
     uint32_t evidence_epoch;
     uint8_t failure_count;
@@ -178,6 +190,11 @@ esp_err_t easyiot_session_request_config(
 esp_err_t easyiot_session_request_control(const char *hardware_id,
                                           const char *stable_id,
                                           int32_t requested_state);
+/* After a successful enqueue, done runs once on the serialized HTTP worker.
+ * ACCEPTED only means the board accepted the request. */
+esp_err_t easyiot_session_request_board_update(
+    const char *hardware_id, const easyiot_board_firmware_t *expected,
+    uint32_t token, easyiot_session_update_callback_t done);
 esp_err_t easyiot_session_request_cached_config(const char *hardware_id,
                                                 const char *firmware);
 esp_err_t easyiot_session_release(const char *hardware_id);
@@ -185,6 +202,10 @@ bool easyiot_session_receive(easyiot_session_event_t *event,
                              TickType_t timeout);
 esp_err_t easyiot_session_board_firmware(const char *hardware_id,
                                          easyiot_board_firmware_t *out);
+/* observed_us is the request-start time of the successful /config read
+ * that supplied out. Cached request replay and SSE do not advance it. */
+esp_err_t easyiot_session_board_firmware_observed(const char *hardware_id,
+    easyiot_board_firmware_t *out, int64_t *observed_us);
 esp_err_t easyiot_session_copy_config(const char *hardware_id,
                                       easyiot_config_t *output);
 esp_err_t easyiot_session_copy_active_request(

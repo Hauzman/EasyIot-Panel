@@ -18,6 +18,8 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "lwip/netdb.h"
+#include "lwip/inet.h"
 
 enum {
     COMMAND_QUEUE_LENGTH = 16,
@@ -33,13 +35,24 @@ enum {
     METADATA_REFRESH_INTERVAL_MS = 15000,
     RESTORE_RETRY_POLL_INTERVAL_MS = 1000,
     CONFIG_BUSY_RETRY_WINDOW_MS = 2000,
+    BOARD_UPDATE_MAX_QUEUE_AGE_US = 15000000,
 };
 
 typedef enum {
     COMMAND_LOAD_CONFIG,
     COMMAND_CONTROL,
     COMMAND_REFRESH_METADATA,
+    COMMAND_BOARD_UPDATE,
 } command_type_t;
+typedef struct {
+    char hardware_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
+    easyiot_board_firmware_t expected;
+    int64_t deadline_us;
+    uint32_t generation;
+    uint8_t slot_index;
+    uint32_t token;
+    easyiot_session_update_callback_t done;
+} board_update_command_t;
 typedef struct {
     command_type_t type;
     union {
@@ -50,6 +63,7 @@ typedef struct {
             int32_t requested_state;
         } control;
         char refresh_hardware_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
+        board_update_command_t board_update;
     } data;
 } session_command_t;
 typedef struct {
@@ -61,6 +75,7 @@ typedef struct {
     size_t incoming_nul_count;
     uint8_t data_events_with_nul;
     int64_t declared_length;
+    int64_t request_started_us;
     bool too_large;
     bool chunked;
     bool content_type_seen;
@@ -74,6 +89,7 @@ typedef struct {
 typedef struct {
     easyiot_session_request_t request;
     easyiot_config_t config;
+    int64_t firmware_observed_us;
     uint32_t generation;
     TaskHandle_t sse_task;
     uint8_t index;
@@ -381,7 +397,7 @@ static bool copy_next_active_id(size_t *cursor, char *id, size_t id_size)
 }
 
 static int install_session(const easyiot_session_request_t *request,
-                           const easyiot_config_t *config)
+                           const easyiot_config_t *config, int64_t observed_us)
 {
     int index;
     xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
@@ -395,6 +411,7 @@ static int install_session(const easyiot_session_request_t *request,
         secure_zero(&slot->request, sizeof(slot->request));
         slot->request = *request;
         slot->config = *config;
+        slot->firmware_observed_us = observed_us;
         memset(&slot->refresh_health, 0, sizeof(slot->refresh_health));
         slot->active = true;
         ++slot->generation;
@@ -598,7 +615,7 @@ static esp_err_t perform_authenticated(
     const easyiot_session_request_t *session, const char *path,
     esp_http_client_method_t method, const char *body,
     response_buffer_t *response, int *status,
-    transport_failure_info_t *failure)
+    transport_failure_info_t *failure, bool close_after_response)
 {
     memset(s_response_data, 0, EASYIOT_CONFIG_MAX_BYTES + 1);
     *response = (response_buffer_t){.data = s_response_data};
@@ -626,7 +643,13 @@ static esp_err_t perform_authenticated(
             result = esp_http_client_set_post_field(client, body,
                                                      (int)strlen(body));
     }
+    if (result == ESP_OK && close_after_response)
+        result = esp_http_client_set_header(client, "Connection", "close");
+    response->request_started_us = esp_timer_get_time();
     if (result == ESP_OK) result = esp_http_client_perform(client);
+    if (result == ESP_OK && close_after_response &&
+        !esp_http_client_is_complete_data_received(client))
+        result = ESP_ERR_INVALID_RESPONSE;
     *status = esp_http_client_get_status_code(client);
     response->declared_length = esp_http_client_get_content_length(client);
     response->chunked = esp_http_client_is_chunked_response(client);
@@ -649,7 +672,7 @@ static esp_err_t perform_authenticated_with_busy_retry(
     bool retry_logged = false;
     for (;;) {
         const esp_err_t result = perform_authenticated(
-            session, path, method, body, response, status, failure);
+            session, path, method, body, response, status, failure, false);
         const easyiot_session_state_t response_state =
             result == ESP_OK && !response->too_large
                 ? easyiot_session_state_for_http_status(*status)
@@ -833,7 +856,7 @@ static void log_invalid_config_shape(const response_buffer_t *response,
 
 static easyiot_session_state_t fetch_config_once(
     const easyiot_session_request_t *session, easyiot_config_t *output,
-    const char **detail, bool allow_busy_retry)
+    const char **detail, bool allow_busy_retry, int64_t *observed_us)
 {
     response_buffer_t response;
     int status;
@@ -894,22 +917,23 @@ static easyiot_session_state_t fetch_config_once(
         return EASYIOT_SESSION_IDENTITY_MISMATCH;
     }
     *detail = "Device configuration loaded";
+    if (observed_us) *observed_us = response.request_started_us;
     return EASYIOT_SESSION_CONFIG_READY;
 }
 
 static easyiot_session_state_t fetch_config(
     const easyiot_session_request_t *session, easyiot_config_t *output,
-    const char **detail, bool allow_foreground_retries)
+    const char **detail, bool allow_foreground_retries, int64_t *observed_us)
 {
     easyiot_session_state_t state = fetch_config_once(
-        session, output, detail, allow_foreground_retries);
+        session, output, detail, allow_foreground_retries, observed_us);
     if (!allow_foreground_retries ||
         !easyiot_session_protocol_retry_allowed(state, 0))
         return state;
     ESP_LOGW(TAG, "Retrying invalid local configuration once");
     vTaskDelay(pdMS_TO_TICKS(150));
     return fetch_config_once(session, output, detail,
-                             allow_foreground_retries);
+                             allow_foreground_retries, observed_us);
 }
 
 static void process_config(easyiot_session_request_t *request)
@@ -917,8 +941,9 @@ static void process_config(easyiot_session_request_t *request)
     publish_config(request, request->advertised_hardware_id,
                    EASYIOT_SESSION_AUTHENTICATING, "Authenticating");
     const char *detail = NULL;
+    int64_t observed_us = 0;
     easyiot_session_state_t state =
-        fetch_config(request, &s_parsed_config, &detail, true);
+        fetch_config(request, &s_parsed_config, &detail, true, &observed_us);
     if (state != EASYIOT_SESSION_CONFIG_READY) {
         if (request->automatic_restore &&
             easyiot_session_automatic_restore_retry_allowed(
@@ -942,7 +967,7 @@ static void process_config(easyiot_session_request_t *request)
     size_t controls = 0;
     for (size_t i = 0; i < s_parsed_config.feature_count; ++i)
         if (s_parsed_config.features[i].milestone_binary_control) ++controls;
-    if (install_session(request, &s_parsed_config) < 0) {
+    if (install_session(request, &s_parsed_config, observed_us) < 0) {
         publish_config(request, s_parsed_config.chip_id,
                        EASYIOT_SESSION_CAPACITY_REACHED,
                        "Eight active-device limit reached");
@@ -1051,8 +1076,9 @@ static void process_control(const char *id, const char *stable_id,
         return;
     }
     const char *detail = NULL;
+    int64_t observed_us = 0;
     easyiot_session_state_t refresh =
-        fetch_config(&request, &s_parsed_config, &detail, true);
+        fetch_config(&request, &s_parsed_config, &detail, true, &observed_us);
     secure_zero(&request, sizeof(request));
     if (refresh != EASYIOT_SESSION_CONFIG_READY ||
         strcmp(s_parsed_config.chip_id, id) != 0) {
@@ -1082,8 +1108,10 @@ static void process_control(const char *id, const char *stable_id,
     }
     xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
     if (s_slots[slot_index].active &&
-        s_slots[slot_index].generation == generation)
+        s_slots[slot_index].generation == generation) {
         s_slots[slot_index].config = s_parsed_config;
+        s_slots[slot_index].firmware_observed_us = observed_us;
+    }
     xSemaphoreGive(s_slots_mutex);
     if (!found) {
         publish_control(id, EASYIOT_SESSION_COMMAND_UNCONFIRMED,
@@ -1121,8 +1149,9 @@ static void process_metadata_refresh(const char *id)
     if (!found) return;
 
     const char *detail = NULL;
+    int64_t observed_us = 0;
     const easyiot_session_state_t state =
-        fetch_config(&request, &s_parsed_config, &detail, false);
+        fetch_config(&request, &s_parsed_config, &detail, false, &observed_us);
     secure_zero(&request, sizeof(request));
     const easyiot_session_background_refresh_action_t action =
         easyiot_session_background_refresh_action(state);
@@ -1171,6 +1200,7 @@ static void process_metadata_refresh(const char *id)
         changed = memcmp(&s_slots[slot_index].config, &s_parsed_config,
                          sizeof(s_parsed_config)) != 0;
         s_slots[slot_index].config = s_parsed_config;
+        s_slots[slot_index].firmware_observed_us = observed_us;
     } else {
         found = false;
     }
@@ -1188,6 +1218,63 @@ static void process_metadata_refresh(const char *id)
             controls);
 }
 
+// Resolve a hostname once so the version/identity check and the update POST
+// address the same IPv4 endpoint even if its mDNS answer changes between them.
+static bool pin_update_address(easyiot_session_request_t *request)
+{
+    struct in_addr address;
+    if (inet_pton(AF_INET, request->host, &address) == 1) return true;
+    const struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM};
+    struct addrinfo *resolved = NULL;
+    if (getaddrinfo(request->host, NULL, &hints, &resolved) != 0 || !resolved)
+        return false;
+    const struct sockaddr_in *peer = (const struct sockaddr_in *)resolved->ai_addr;
+    bool ok = peer && resolved->ai_addrlen >= sizeof(*peer) &&
+              inet_ntop(AF_INET, &peer->sin_addr, request->host, sizeof(request->host));
+    freeaddrinfo(resolved);
+    return ok;
+}
+
+static easyiot_session_update_result_t send_board_update(
+    const board_update_command_t *command, easyiot_session_request_t *request)
+{
+    if (esp_timer_get_time() >= command->deadline_us ||
+        !pin_update_address(request)) return EASYIOT_SESSION_UPDATE_REJECTED;
+
+    const char *detail = NULL;
+    if (fetch_config(request, &s_parsed_config, &detail, false, NULL) !=
+            EASYIOT_SESSION_CONFIG_READY ||
+        strcmp(s_parsed_config.chip_id, command->hardware_id) ||
+        strcmp(s_parsed_config.firmware.installed, command->expected.installed) ||
+        strcmp(s_parsed_config.firmware.variant, command->expected.variant) ||
+        !generation_current(command->slot_index, command->generation) ||
+        esp_timer_get_time() >= command->deadline_us)
+        return EASYIOT_SESSION_UPDATE_REJECTED;
+
+    // The board starts its own OTA after the HTTP connection closes. Only a
+    // 401 Digest challenge may resend the POST. Never replay a busy response,
+    // timeout, dropped connection or ambiguous server response.
+    response_buffer_t response;
+    transport_failure_info_t failure;
+    int status;
+    esp_err_t err = perform_authenticated(request, "/auto-update", HTTP_METHOD_POST,
+                                          NULL, &response, &status, &failure, true);
+    return easyiot_session_update_http_result(err == ESP_OK, status);
+}
+
+static void process_board_update(const board_update_command_t *command)
+{
+    easyiot_session_request_t request = {0};
+    uint32_t generation = 0;
+    char id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1] = {0};
+    easyiot_session_update_result_t result = EASYIOT_SESSION_UPDATE_REJECTED;
+    if (copy_slot(command->slot_index, &request, &generation, id, sizeof(id)) &&
+        generation == command->generation && !strcmp(id, command->hardware_id))
+        result = send_board_update(command, &request);
+    secure_zero(&request, sizeof(request));
+    command->done(command->token, result);
+}
+
 static void session_task(void *context)
 {
     (void)context;
@@ -1201,6 +1288,8 @@ static void session_task(void *context)
             process_control(command.data.control.hardware_id,
                             command.data.control.stable_id,
                             command.data.control.requested_state);
+        else if (command.type == COMMAND_BOARD_UPDATE)
+            process_board_update(&command.data.board_update);
         else
             process_metadata_refresh(command.data.refresh_hardware_id);
         secure_zero(&command, sizeof(command));
@@ -1399,6 +1488,37 @@ esp_err_t easyiot_session_request_control(const char *hardware_id,
                ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
+esp_err_t easyiot_session_request_board_update(
+    const char *hardware_id, const easyiot_board_firmware_t *expected,
+    uint32_t token, easyiot_session_update_callback_t done)
+{
+    if (!hardware_id || !hardware_id[0] ||
+        strnlen(hardware_id, EASYIOT_SESSION_HARDWARE_ID_MAX + 1) >
+            EASYIOT_SESSION_HARDWARE_ID_MAX || !done || !expected ||
+        !expected->installed[0] || !expected->variant[0] ||
+        !memchr(expected->installed, 0, sizeof(expected->installed)) ||
+        !memchr(expected->variant, 0, sizeof(expected->variant)))
+        return ESP_ERR_INVALID_ARG;
+    if (!s_commands || !s_slots_mutex) return ESP_ERR_INVALID_STATE;
+
+    session_command_t command = {.type = COMMAND_BOARD_UPDATE};
+    board_update_command_t *update = &command.data.board_update;
+    xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
+    const int index = find_slot_locked(hardware_id);
+    if (index >= 0) {
+        update->slot_index = (uint8_t)index;
+        update->generation = s_slots[index].generation;
+    }
+    xSemaphoreGive(s_slots_mutex);
+    if (index < 0) return ESP_ERR_NOT_FOUND;
+    strlcpy(update->hardware_id, hardware_id, sizeof(update->hardware_id));
+    update->expected = *expected;
+    update->token = token;
+    update->done = done;
+    update->deadline_us = esp_timer_get_time() + BOARD_UPDATE_MAX_QUEUE_AGE_US;
+    return xQueueSend(s_commands, &command, 0) == pdTRUE ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
 esp_err_t easyiot_session_request_cached_config(const char *hardware_id,
                                                 const char *firmware)
 {
@@ -1475,10 +1595,19 @@ bool easyiot_session_receive(easyiot_session_event_t *event, TickType_t timeout)
 esp_err_t easyiot_session_board_firmware(const char *hardware_id,
                                          easyiot_board_firmware_t *out)
 {
+    return easyiot_session_board_firmware_observed(hardware_id, out, NULL);
+}
+
+esp_err_t easyiot_session_board_firmware_observed(const char *hardware_id,
+    easyiot_board_firmware_t *out, int64_t *observed_us)
+{
     if (!hardware_id || !out || !s_slots_mutex) return ESP_ERR_INVALID_ARG;
     xSemaphoreTake(s_slots_mutex, portMAX_DELAY);
     const int index = find_slot_locked(hardware_id);
-    if (index >= 0) *out = s_slots[index].config.firmware;
+    if (index >= 0) {
+        *out = s_slots[index].config.firmware;
+        if (observed_us) *observed_us = s_slots[index].firmware_observed_us;
+    }
     xSemaphoreGive(s_slots_mutex);
     return index >= 0 ? ESP_OK : ESP_ERR_NOT_FOUND;
 }
