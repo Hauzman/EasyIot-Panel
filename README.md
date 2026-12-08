@@ -102,7 +102,8 @@ correct the address or port without retyping both.
 - **Rearrange controls.** Open **Menu → Arrange controls**, drag a tile to a
   numbered slot, and tap **Save**. Dropping on an occupied slot swaps the tiles.
 - **Manage a saved board.** Open **My boards** and tap its name to see its Home
-  controls, device ID, firmware and local address. Tap **Choose controls** to edit
+  controls, device ID, firmware and local address. A new scan refreshes the open
+  board’s name and address. **Last address** is the most recently seen endpoint. Tap **Choose controls** to edit
   the selection. **Clear Home selection** keeps the saved login. **Remove from
   panel** also deletes the board’s saved login. Both removal actions ask for confirmation.
 

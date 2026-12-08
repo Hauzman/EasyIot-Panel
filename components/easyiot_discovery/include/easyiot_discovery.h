@@ -30,11 +30,12 @@ typedef enum { EASYIOT_DISCOVERY_SCANNING, EASYIOT_DISCOVERY_RESULTS,
                EASYIOT_DISCOVERY_FAILED } easyiot_discovery_state_t;
 typedef struct {
     easyiot_discovery_state_t state;
+    uint64_t network_id;
     char detail[48];
     easyiot_discovery_list_t list;
 } easyiot_discovery_event_t;
 esp_err_t easyiot_discovery_init(void);
-esp_err_t easyiot_discovery_request(void);
+esp_err_t easyiot_discovery_request(uint64_t network_id);
 bool easyiot_discovery_receive(easyiot_discovery_event_t *, TickType_t);
 bool easyiot_discovery_add(easyiot_discovery_list_t *,
                            const easyiot_discovered_device_t *);

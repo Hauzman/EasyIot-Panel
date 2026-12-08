@@ -43,6 +43,13 @@ static lv_obj_t *label(const char *text)
 {
     lv_obj_update_layout(lv_scr_act());
     lv_obj_t *widget = find_widget(lv_scr_act(), &lv_label_class, text);
+    if (!widget) {
+        for (uint32_t i = 0; i < lv_obj_get_child_cnt(lv_scr_act()); ++i) {
+            lv_obj_t *child = lv_obj_get_child(lv_scr_act(), i);
+            if (lv_obj_check_type(child, &lv_label_class))
+                fprintf(stderr, "  Visible screen label: %s\n", lv_label_get_text(child));
+        }
+    }
     require(widget != NULL, text);
     return widget;
 }
@@ -102,6 +109,103 @@ static void check_timezone_edit(void)
     label("Desk light");
 }
 
+static bool board_summary(const char *id, panel_ui_device_summary_t *summary, void *context)
+{
+    (void)context;
+    summary->saved = !strcmp(id, "board-a");
+    return summary->saved;
+}
+
+static void check_board_details(const easyiot_feature_t *light)
+{
+    panel_ui_actions_t actions = {.device_summary_requested = board_summary};
+    panel_ui_set_actions(&actions);
+    easyiot_feature_t controls[PANEL_UI_DASHBOARD_CONTROL_MAX];
+    for (size_t i = 0; i < PANEL_UI_DASHBOARD_CONTROL_MAX; ++i) {
+        controls[i] = *light;
+        snprintf(controls[i].id, sizeof(controls[i].id), "actuator_%u", (unsigned)i + 1);
+    }
+    panel_ui_refresh_dashboard("board-a", controls, PANEL_UI_DASHBOARD_CONTROL_MAX);
+    easyiot_discovery_event_t scan = {.state = EASYIOT_DISCOVERY_RESULTS, .network_id = 1};
+    easyiot_discovered_device_t original = {.hardware_id = "board-a", .instance = "Desk board",
+        .ipv4 = "192.0.2.10", .port = 80, .firmware = "1.0"};
+    scan.list.devices[0] = original;
+    scan.list.count = 1;
+    panel_ui_apply_discovery_event(&scan);
+    open_setting("Boards");
+    lv_event_send(touch_target("Desk board"), LV_EVENT_CLICKED, NULL);
+    lv_area_t bounds;
+    lv_obj_get_coords(label("192.0.2.10"), &bounds);
+    require(bounds.y1 >= 52 && bounds.y2 < 240, "address visible with nine controls");
+    lv_obj_get_coords(label("1.0"), &bounds);
+    require(bounds.y1 >= 52 && bounds.y2 < 240, "firmware visible with nine controls");
+
+    // A name alone cannot identify a board. Preserve the open page and its controls.
+    lv_obj_t *choose = label("Choose controls");
+    lv_obj_scroll_to_view_recursive(label("Remove from panel"), LV_ANIM_OFF);
+    lv_event_send(touch_target("Remove from panel"), LV_EVENT_CLICKED, NULL);
+    label("Remove saved board?");
+    scan.list.devices[0] = (easyiot_discovered_device_t){
+        .hardware_id = "board-b", .instance = "Desk board", .ipv4 = "192.0.2.11", .port = 80};
+    scan.list.devices[1] = original;
+    scan.list.count = 2;
+    strcpy(scan.list.devices[1].instance, "Workshop board");
+    strcpy(scan.list.devices[1].ipv4, "192.0.2.12");
+    strcpy(scan.list.devices[1].firmware, "1.1");
+    scan.list.devices[1].port = 8080;
+    panel_ui_apply_discovery_event(&scan);
+    advance(6000);
+    label("Remove saved board?");
+    lv_event_send(touch_target("CANCEL"), LV_EVENT_CLICKED, NULL);
+    label("Workshop board");
+    label("192.0.2.12:8080");
+    label("1.1");
+    require(label("Choose controls") == choose, "board controls survive discovery refresh");
+
+    scan.list.count = 1;
+    panel_ui_apply_discovery_event(&scan);
+    label("Last address");
+    label("192.0.2.12:8080");
+    label("1.1 (last known)");
+    scan.list.count = 2;
+    panel_ui_apply_discovery_event(&scan);
+    label("IP address");
+
+    lv_event_send(touch_target(LV_SYMBOL_LEFT), LV_EVENT_CLICKED, NULL);
+    label("Workshop board");
+    lv_event_send(touch_target(LV_SYMBOL_PLUS "  Add board"), LV_EVENT_CLICKED, NULL);
+    label("Desk board");  // The other device has the same original display name.
+    panel_wifi_event_t wifi = {.state = PANEL_WIFI_SCANNING};
+    panel_ui_apply_wifi_event(&wifi, PANEL_WIFI_VIEW_KEEP);
+    label("ONLINE");
+    label("Desk board");
+    wifi.state = PANEL_WIFI_RECONNECTING;
+    panel_ui_apply_wifi_event(&wifi, PANEL_WIFI_VIEW_KEEP);
+    panel_ui_apply_discovery_event(&scan);
+    label("Wi-Fi offline");
+    lv_obj_t *rescan = lv_obj_get_parent(label(LV_SYMBOL_REFRESH "  Rescan"));
+    require(lv_obj_has_state(rescan, LV_STATE_DISABLED), "offline Rescan disabled");
+    require(!find_widget(lv_scr_act(), &lv_label_class, "Desk board"), "clear old network rows");
+
+    wifi.state = PANEL_WIFI_ONLINE;
+    wifi.network_id = 2;
+    panel_ui_apply_wifi_event(&wifi, PANEL_WIFI_VIEW_KEEP);
+    label("0 new boards found");
+    require(!lv_obj_has_state(rescan, LV_STATE_DISABLED), "online Rescan available");
+    panel_ui_apply_discovery_event(&scan);
+    label("0 new boards found");  // Delayed result from the previous network.
+    scan.network_id = wifi.network_id;
+    panel_ui_apply_discovery_event(&scan);
+    label("1 new board found");
+    wifi.network_id = 3;
+    panel_ui_apply_wifi_event(&wifi, PANEL_WIFI_VIEW_KEEP);
+    label("0 new boards found");
+    lv_event_send(touch_target(LV_SYMBOL_LEFT), LV_EVENT_CLICKED, NULL);
+    label("Display & menus");
+    advance(5250);
+    label("Desk light");
+}
+
 static unsigned deletions;
 
 static void count_deletion(lv_event_t *event)
@@ -124,7 +228,7 @@ int main(void)
     require(lv_disp_drv_register(&driver) != NULL, "register display");
 
     panel_ui_set_display_settings((panel_display_settings_t){.menu = PANEL_MENU_TIMEOUT_5_SECONDS});
-    panel_wifi_event_t wifi = {.state = PANEL_WIFI_ONLINE};
+    panel_wifi_event_t wifi = {.state = PANEL_WIFI_ONLINE, .network_id = 1};
     panel_ui_apply_wifi_event(&wifi, PANEL_WIFI_VIEW_HOME);
     easyiot_feature_t light = {.id = "actuator_1", .name = "Desk light",
         .kind = EASYIOT_FEATURE_ACTUATOR, .state_kind = EASYIOT_STATE_NUMBER,
@@ -135,6 +239,8 @@ int main(void)
     check_idle_page("Time", "Panel time");
     check_idle_page("Display & menus", "RETURN TO HOME AFTER");
     check_timezone_edit();
+    check_board_details(&light);
+    panel_ui_refresh_dashboard("board-a", &light, 1);
 
     lv_obj_t *tile = touch_target("Desk light");
     lv_obj_add_event_cb(tile, count_deletion, LV_EVENT_DELETE, NULL);

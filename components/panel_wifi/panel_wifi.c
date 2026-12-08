@@ -81,6 +81,7 @@ static volatile bool s_ignore_portal_scan_done;
 static char s_portal_ssid[PANEL_WIFI_PORTAL_SSID_MAX + 1];
 static char s_portal_code[PANEL_WIFI_PORTAL_CODE_MAX + 1];
 static portMUX_TYPE s_diagnostics_mux = portMUX_INITIALIZER_UNLOCKED;
+static uint64_t s_active_network_id;
 static panel_wifi_diagnostics_t s_diagnostics = {
     .state = PANEL_WIFI_UNCONFIGURED,
     .last_issue = PANEL_WIFI_ISSUE_NONE,
@@ -114,6 +115,11 @@ static void secure_zero(void *memory, size_t length)
 
 static void publish_event(const panel_wifi_event_t *event)
 {
+    portENTER_CRITICAL(&s_diagnostics_mux);
+    s_diagnostics.state = event->state;
+    if (event->state != PANEL_WIFI_SCANNING)
+        s_active_network_id = event->state == PANEL_WIFI_ONLINE ? event->network_id : 0;
+    portEXIT_CRITICAL(&s_diagnostics_mux);
     if (xQueueSend(s_event_queue, event, 0) != pdTRUE) {
         panel_wifi_event_t discarded;
         (void)xQueueReceive(s_event_queue, &discarded, 0);
@@ -142,9 +148,6 @@ static void add_network_identity(panel_wifi_event_t *event)
 static void publish_state(panel_wifi_state_t state, const char *detail)
 {
     s_state = state;
-    portENTER_CRITICAL(&s_diagnostics_mux);
-    s_diagnostics.state = state;
-    portEXIT_CRITICAL(&s_diagnostics_mux);
     panel_wifi_event_t event = {
         .state = state,
     };
@@ -943,6 +946,14 @@ bool panel_wifi_receive(panel_wifi_event_t *event, TickType_t timeout)
 {
     return event != NULL &&
            xQueueReceive(s_event_queue, event, timeout) == pdTRUE;
+}
+
+uint64_t panel_wifi_active_network_id(void)
+{
+    portENTER_CRITICAL(&s_diagnostics_mux);
+    const uint64_t id = s_active_network_id;
+    portEXIT_CRITICAL(&s_diagnostics_mux);
+    return id;
 }
 
 void panel_wifi_get_diagnostics(panel_wifi_diagnostics_t *diagnostics)

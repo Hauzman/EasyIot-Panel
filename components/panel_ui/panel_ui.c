@@ -99,6 +99,7 @@ static lv_obj_t *s_connect_button;
 static lv_obj_t *s_forget_button;
 static lv_obj_t *s_keyboard;
 static lv_obj_t *s_device_list;
+static lv_obj_t *s_device_rescan;
 static panel_board_row_firmware_t s_board_row_firmware[DEVICE_LIST_MAX];
 static panel_board_detail_handles_t s_board_detail;
 static panel_board_offer_t s_board_update_confirmation;
@@ -126,6 +127,7 @@ static dashboard_control_t
 static size_t s_dashboard_control_count;
 static bool s_dashboard_redraw_due;
 static bool s_dashboard_wifi_online;
+static uint64_t s_discovery_network_id;
 static bool s_dashboard_available;
 static bool s_dashboard_opened;
 static panel_color_scheme_t s_color_scheme = PANEL_COLOR_SCHEME_DARK;
@@ -176,6 +178,7 @@ static bool s_feature_initial[EASYIOT_FEATURE_MAX];
 static lv_obj_t *s_feature_status;
 static lv_obj_t *s_feature_apply_button;
 static size_t s_feature_selection_limit;
+static bool s_board_list_from_settings;
 static panel_devices_tab_t s_devices_tab = PANEL_DEVICES_TAB_DISCOVER;
 static bool s_show_offline_saved;
 static lv_coord_t s_board_list_scroll;
@@ -434,6 +437,7 @@ static void clear_view_handles(void)
     s_forget_button = NULL;
     s_keyboard = NULL;
     s_device_list = NULL;
+    s_device_rescan = NULL;
     memset(&s_board_detail, 0, sizeof(s_board_detail));
     memset(&s_board_update_confirmation, 0, sizeof(s_board_update_confirmation));
     memset(s_board_row_firmware, 0, sizeof(s_board_row_firmware));
@@ -733,7 +737,7 @@ static void wifi_change_network_event(lv_event_t *event)
 
 static void device_scan_event(lv_event_t *event)
 {
-    if (lv_event_get_code(event) == LV_EVENT_CLICKED &&
+    if (lv_event_get_code(event) == LV_EVENT_CLICKED && s_dashboard_wifi_online &&
         s_actions.device_scan_requested != NULL) {
         s_actions.device_scan_requested(s_actions.context);
     }
@@ -834,7 +838,7 @@ static void board_choose_event(lv_event_t *event)
 
 static void close_confirmation_dialog(void)
 {
-    if (s_confirmation_overlay) lv_obj_del_async(s_confirmation_overlay);
+    if (s_confirmation_overlay) lv_obj_del(s_confirmation_overlay);
     memset(&s_board_update_confirmation, 0, sizeof(s_board_update_confirmation));
     s_confirmation_overlay = NULL;
     s_confirmation_board_id[0] = '\0';
@@ -1101,8 +1105,10 @@ static void login_back_event(lv_event_t *event)
 
 static void setup_back_event(lv_event_t *event)
 {
-    if (lv_event_get_code(event) == LV_EVENT_CLICKED &&
-        dashboard_return_available())
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
+    if (s_view == VIEW_DEVICE_DISCOVERY && s_board_list_from_settings)
+        panel_ui_create_settings(NULL);
+    else if (dashboard_return_available())
         create_dashboard_view();
 }
 
@@ -1447,7 +1453,7 @@ static void render_device_rows(void)
                 device->hardware_id, &summary, s_actions.context);
         if (summary.saved) ++saved_count;
         panel_session_status_t session_status = {0};
-        const bool session_known = dashboard_device_session_status(
+        const bool session_known = s_dashboard_wifi_online && dashboard_device_session_status(
             device->hardware_id, &session_status);
         const bool visible = panel_ui_device_row_visible(
             discover_view, s_device_discovered[index], summary.saved) &&
@@ -1797,13 +1803,14 @@ void panel_ui_create_device_discovery(const panel_ui_actions_t *actions)
     s_view = VIEW_DEVICE_DISCOVERY;
     panel_devices_view_handles_t handles = {0};
     panel_devices_view_create(
-        dashboard_return_available(), s_dashboard_wifi_online, s_devices_tab,
+        dashboard_return_available() || s_board_list_from_settings, s_dashboard_wifi_online, s_devices_tab,
         s_show_offline_saved, setup_back_event, navigation_my_boards_event,
         navigation_add_board_event, manual_open_event, device_scan_event,
         offline_saved_filter_event, check_boards_event, &handles);
     s_status_badge = handles.header_status;
     s_status_detail = handles.status;
     s_device_list = handles.list;
+    s_device_rescan = handles.rescan;
     merge_saved_devices();
     render_device_rows();
     s_board_release_timer = lv_timer_create(refresh_board_offers, 3000, NULL);
@@ -2146,13 +2153,16 @@ static void settings_back_event(lv_event_t *event)
         return;
     if (dashboard_return_available())
         create_dashboard_view();
-    else
+    else {
+        s_board_list_from_settings = false;
         panel_ui_create_device_discovery(NULL);
+    }
 }
 
 static void settings_devices_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) == LV_EVENT_CLICKED && !s_appearance_pending) {
+        s_board_list_from_settings = true;
         s_devices_tab = dashboard_has_saved_controls()
                             ? PANEL_DEVICES_TAB_DASHBOARD
                             : PANEL_DEVICES_TAB_DISCOVER;
@@ -2459,7 +2469,7 @@ static void navigation_close_event(lv_event_t *event)
         create_dashboard_view();
         return;
     }
-    lv_obj_del_async(s_navigation_overlay);
+    lv_obj_del(s_navigation_overlay);
     s_navigation_overlay = NULL;
 }
 
@@ -2481,7 +2491,7 @@ static void navigation_add_board_event(lv_event_t *event)
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
     s_devices_tab = PANEL_DEVICES_TAB_DISCOVER;
     panel_ui_create_device_discovery(NULL);
-    if (s_actions.device_scan_requested)
+    if (s_dashboard_wifi_online && s_actions.device_scan_requested)
         s_actions.device_scan_requested(s_actions.context);
 }
 
@@ -2613,6 +2623,7 @@ static void create_dashboard_view(void)
     lv_obj_clean(screen);
     clear_view_handles();
     s_view = VIEW_DASHBOARD;
+    s_board_list_from_settings = false;
     s_dashboard_opened = true;
     panel_dashboard_tile_t tiles[PANEL_UI_DASHBOARD_CONTROL_MAX] = {0};
     panel_dashboard_tile_handles_t
@@ -2846,7 +2857,7 @@ void panel_ui_refresh_dashboard(const char *hardware_id,
 
 void panel_ui_apply_discovery_event(const easyiot_discovery_event_t *event)
 {
-    if (!event) return;
+    if (!event || !s_dashboard_wifi_online || event->network_id != s_discovery_network_id) return;
     s_discovery_state = event->state;
     s_device_count = 0;
     memset(s_device_discovered, 0, sizeof(s_device_discovered));
@@ -2858,6 +2869,16 @@ void panel_ui_apply_discovery_event(const easyiot_discovery_event_t *event)
                s_device_count * sizeof(s_devices[0]));
         for (size_t index = 0; index < s_device_count; ++index)
             s_device_discovered[index] = true;
+    }
+
+    if (s_view == VIEW_BOARD_DETAIL && event->state != EASYIOT_DISCOVERY_SCANNING) {
+        size_t index = panel_ui_device_index_by_id(s_devices, s_device_count,
+                                                    s_selected_device.hardware_id);
+        s_selected_discovered = index < s_device_count;
+        if (s_selected_discovered) s_selected_device = s_devices[index];
+        panel_board_detail_update_identity(&s_board_detail, &s_selected_device,
+                                           s_selected_discovered);
+        refresh_board_offers(NULL);
     }
 
     // Keep the latest scan even if it finishes while another view is open.
@@ -3103,7 +3124,24 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
     else
         s_wifi_status_detail[0] = '\0';
     const bool dashboard_was_online = s_dashboard_wifi_online;
-    s_dashboard_wifi_online = event->state == PANEL_WIFI_ONLINE;
+    // A station scan also runs while associated. Preserve the last link state
+    // until the Wi-Fi manager reports a connection or disconnection.
+    if (event->state != PANEL_WIFI_SCANNING)
+        s_dashboard_wifi_online = event->state == PANEL_WIFI_ONLINE;
+    const bool network_changed = event->state == PANEL_WIFI_ONLINE && event->network_id &&
+        s_discovery_network_id && event->network_id != s_discovery_network_id;
+    if (event->state == PANEL_WIFI_ONLINE && event->network_id)
+        s_discovery_network_id = event->network_id;
+    if ((dashboard_was_online && !s_dashboard_wifi_online) || network_changed) {
+        s_device_count = 0;
+        memset(s_device_discovered, 0, sizeof(s_device_discovered));
+        s_discovery_state = EASYIOT_DISCOVERY_RESULTS;
+        if (s_view == VIEW_BOARD_DETAIL) {
+            s_selected_discovered = false;
+            panel_board_detail_update_identity(&s_board_detail, &s_selected_device, false);
+            refresh_board_offers(NULL);
+        }
+    }
     if (s_dashboard_wifi_online && !s_release_check_timer)
         s_release_check_timer = lv_timer_create(check_for_release,
                                                 RELEASE_INITIAL_DELAY_MS, NULL);
@@ -3162,8 +3200,17 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
     }
 
     if (s_view == VIEW_SETTINGS || s_view == VIEW_DEVICE_DISCOVERY) {
+        if (s_view == VIEW_DEVICE_DISCOVERY &&
+            (dashboard_was_online != s_dashboard_wifi_online || network_changed)) {
+            merge_saved_devices();
+            render_device_rows();
+            if (s_device_rescan) {
+                if (s_dashboard_wifi_online) lv_obj_clear_state(s_device_rescan, LV_STATE_DISABLED);
+                else lv_obj_add_state(s_device_rescan, LV_STATE_DISABLED);
+            }
+        }
         uint32_t color = COLOR_WARNING;
-        if (event->state == PANEL_WIFI_ONLINE)
+        if (s_dashboard_wifi_online)
             color = COLOR_OK;
         else if (event->state == PANEL_WIFI_AUTH_FAILED ||
                  event->state == PANEL_WIFI_FAILED)
@@ -3172,7 +3219,7 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
             color = COLOR_MUTED;
         lv_label_set_text(s_status_badge,
                           s_view == VIEW_DEVICE_DISCOVERY
-                              ? (event->state == PANEL_WIFI_ONLINE
+                              ? (s_dashboard_wifi_online
                                      ? "ONLINE"
                                      : "OFFLINE")
                               : LV_SYMBOL_WIFI);

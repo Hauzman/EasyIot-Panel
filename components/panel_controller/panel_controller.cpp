@@ -138,7 +138,7 @@ bool refresh_board_releases(bool scan_network)
         channel.next_check_us = 0;
         channel.latest[0] = 0;
     }
-    return scan_network && easyiot_discovery_request() == ESP_OK;
+    return scan_network && easyiot_discovery_request(panel_wifi_active_network_id()) == ESP_OK;
 }
 
 panel_board_check_t check_board_release(const char *id, panel_board_check_offer_t *offer)
@@ -306,7 +306,7 @@ void scan_requested(void *)
 
 void device_scan_requested(void *)
 {
-    const esp_err_t result = easyiot_discovery_request();
+    const esp_err_t result = easyiot_discovery_request(panel_wifi_active_network_id());
     if (result != ESP_OK) {
         ESP_LOGE(kTag, "Discovery request rejected: %s",
                  esp_err_to_name(result));
@@ -447,7 +447,8 @@ void reconcile_discovered_endpoints(const easyiot_discovery_event_t *event)
         // A failed automatic /config restore has no active session. Requeue it
         // even when mDNS reports the same endpoint; endpoint equality alone is
         // not evidence that authentication/configuration succeeded.
-        if (!active_found || !endpoint_matches) {
+        if ((!active_found || !endpoint_matches) &&
+            event->network_id == panel_wifi_active_network_id()) {
             const esp_err_t queued = queue_device_session(
                 device, credentials.username, credentials.password, true);
             if (queued != ESP_OK)
@@ -1287,6 +1288,7 @@ void discovery_event_task(void *)
         // Discovery is also a recovery signal. Re-authenticate a changed
         // saved endpoint outside LVGL and persist it only after /config proves
         // the same hardware identity.
+        if (event.network_id != panel_wifi_active_network_id()) continue;
         reconcile_discovered_endpoints(&event);
         panel_platform_lock();
         panel_ui_apply_discovery_event(&event);
@@ -1319,7 +1321,7 @@ void session_event_task(void *)
             if (last_endpoint_recovery_scan_us == 0 ||
                 now - last_endpoint_recovery_scan_us >=
                     kEndpointRecoveryScanIntervalUs) {
-                if (easyiot_discovery_request() == ESP_OK)
+                if (easyiot_discovery_request(panel_wifi_active_network_id()) == ESP_OK)
                     last_endpoint_recovery_scan_us = now;
             }
         }

@@ -42,6 +42,8 @@
 - [ ] Verify a D1S-originated command on the physical board and its WebUI or iOS.
 - [ ] Check a saved board with zero controls, long labels, and scroll position
   across refreshes. The D1S showed two live boards with two controls each.
+  The host touchscreen test now covers nine controls, late scans from another
+  network, changed device addresses, and Cancel during a discovery refresh.
   Open a removal confirmation, let discovery refresh, then verify
   the dialog still refers to the same board. Cancel if removal is unnecessary.
 - [ ] Retest display, touch, Wi-Fi reconnect, and one saved control on the D1L

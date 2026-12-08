@@ -8,6 +8,11 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Board details follow the same device through a name or address change while
+  the page is open. The IP, firmware and available update sit above the controls,
+  even with all nine slots in use. Add board clears results when the panel leaves a network.
+  Back from Settings → Boards returns to Settings, including after switching tabs.
+
 - Settings fits all seven rows on the 480×480 screen. Time shows the panel's
   current clock and saved zone. The network, time zone and idle timer pickers
   use larger options in both themes. Diagnostics separates current Wi-Fi state

@@ -94,8 +94,9 @@ void panel_devices_view_create(bool show_back, bool wifi_online,
     board_tab(tabs, 3, LV_SYMBOL_LIST "  My boards", !discover, saved_tab_callback);
     board_tab(tabs, PAGE_WIDTH / 2, LV_SYMBOL_PLUS "  Add board", discover, add_tab_callback);
     if (discover) {
-        button(screen, PAGE_MARGIN, 109, 220, LV_SYMBOL_REFRESH "  Rescan",
-               PANEL_COLOR_BRAND, rescan_callback);
+        handles->rescan = button(screen, PAGE_MARGIN, 109, 220, LV_SYMBOL_REFRESH "  Rescan",
+                                 PANEL_COLOR_BRAND, rescan_callback);
+        if (!wifi_online) lv_obj_add_state(handles->rescan, LV_STATE_DISABLED);
         button(screen, PAGE_MARGIN + 228, 109, 220, LV_SYMBOL_PLUS "  Add by address",
                PANEL_COLOR_MUTED, manual_callback);
     } else {
@@ -272,10 +273,11 @@ void panel_devices_view_render(
 }
 
 static lv_obj_t *board_info_row(lv_obj_t *parent, lv_coord_t y, const char *label,
-                           const char *value)
+                           const char *value, lv_obj_t **label_handle)
 {
     lv_obj_t *key = panel_widget_label(parent, label, panel_theme_font_caption(),
                                        PANEL_COLOR_MUTED);
+    if (label_handle) *label_handle = key;
     lv_obj_set_pos(key, 14, y);
     lv_obj_t *text = panel_widget_label(parent, value && value[0] ? value : "Unknown",
                                        panel_theme_font_caption(), PANEL_COLOR_TEXT);
@@ -284,6 +286,21 @@ static lv_obj_t *board_info_row(lv_obj_t *parent, lv_coord_t y, const char *labe
     lv_obj_set_style_text_align(text, LV_TEXT_ALIGN_RIGHT, 0);
     lv_label_set_long_mode(text, LV_LABEL_LONG_DOT);
     return text;
+}
+
+void panel_board_detail_update_identity(const panel_board_detail_handles_t *handles,
+    const easyiot_discovered_device_t *device, bool discovered)
+{
+    const char *host = device->ipv4[0] ? device->ipv4 : device->hostname;
+    const char *kind = "Last address";
+    if (discovered) kind = panel_device_host_is_ipv4(host) ? "IP address" : "Hostname";
+    char address[80];
+    if (host[0] && device->port && device->port != 80)
+        snprintf(address, sizeof(address), "%s:%u", host, (unsigned)device->port);
+    else snprintf(address, sizeof(address), "%s", host[0] ? host : "Unknown");
+    lv_label_set_text(handles->address_label, kind);
+    lv_label_set_text(handles->address, address);
+    lv_label_set_text(handles->title, device->instance[0] ? device->instance : device->hardware_id);
 }
 
 void panel_board_detail_update_action(const panel_board_detail_handles_t *handles,
@@ -326,6 +343,7 @@ lv_obj_t *panel_board_detail_view_create(
     button(screen, PAGE_MARGIN, 6, 48, LV_SYMBOL_LEFT, PANEL_COLOR_TEXT, back);
     lv_obj_t *title = panel_widget_label(screen, device->instance,
         panel_theme_font_title(), PANEL_COLOR_BRAND);
+    handles->title = title;
     lv_obj_set_pos(title, 72, 12);
     lv_obj_set_width(title, 336);
     lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
@@ -337,15 +355,36 @@ lv_obj_t *panel_board_detail_view_create(
     lv_obj_set_size(body, PAGE_WIDTH, 412);
     lv_obj_set_scroll_dir(body, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(body, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_t *heading = panel_widget_label(body, "Features on Home",
+    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(body, 8, 0);
+    panel_widget_label(body, "Board info",
         panel_theme_font_body(), PANEL_COLOR_TEXT);
-    lv_obj_set_pos(heading, 2, 0);
-    lv_coord_t y = 31;
+    lv_obj_t *info = lv_obj_create(body);
+    lv_obj_set_size(info, PAGE_WIDTH, 100);
+    panel_theme_style_surface(info, false);
+    lv_obj_set_style_pad_all(info, 0, 0);
+    lv_obj_clear_flag(info, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    board_info_row(info, 70, "Device ID", device->hardware_id, NULL);
+    handles->firmware = board_info_row(info, 40, "Firmware", device->firmware, NULL);
+    handles->address = board_info_row(info, 10, "", "", &handles->address_label);
+    panel_board_detail_update_identity(handles, device, discovered);
+    handles->status = panel_widget_label(body, "", panel_theme_font_caption(), PANEL_COLOR_MUTED);
+    lv_obj_add_flag(handles->status, LV_OBJ_FLAG_HIDDEN);
+    handles->update = button(body, 0, 0, PAGE_WIDTH, "Update board", PANEL_COLOR_BACKGROUND,
+                             update_board);
+    panel_widget_style_primary_button(handles->update);
+    lv_obj_add_flag(handles->update, LV_OBJ_FLAG_HIDDEN);
+    panel_widget_label(body, "Features on Home",
+        panel_theme_font_body(), PANEL_COLOR_TEXT);
+    lv_obj_t *grid = lv_obj_create(body);
+    lv_obj_remove_style_all(grid);
+    lv_obj_set_size(grid, PAGE_WIDTH, count ? ((count + 1) / 2) * 58 - 6 : 22);
+    lv_obj_clear_flag(grid, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     const lv_coord_t card_width = (PAGE_WIDTH - 8) / 2;
     for (size_t i = 0; i < count; ++i) {
-        lv_obj_t *card = lv_obj_create(body);
+        lv_obj_t *card = lv_obj_create(grid);
         lv_obj_set_size(card, card_width, 52);
-        lv_obj_set_pos(card, (i % 2) * (card_width + 8), y + (i / 2) * 58);
+        lv_obj_set_pos(card, (i % 2) * (card_width + 8), (i / 2) * 58);
         panel_theme_style_surface(card, true);
         lv_obj_set_style_pad_all(card, 0, 0);
         lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
@@ -358,53 +397,21 @@ lv_obj_t *panel_board_detail_view_create(
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
         lv_obj_align(name, LV_ALIGN_LEFT_MID, 40, 0);
     }
-    if (count) y += ((count + 1) / 2) * 58;
-    else {
-        lv_obj_t *empty = panel_widget_label(body, "No controls selected",
+    if (!count) {
+        lv_obj_t *empty = panel_widget_label(grid, "No controls selected",
             panel_theme_font_caption(), PANEL_COLOR_MUTED);
-        lv_obj_set_pos(empty, 2, y);
-        y += 28;
+        lv_obj_align(empty, LV_ALIGN_LEFT_MID, 2, 0);
     }
-    button(body, 0, y, remove_controls ? card_width : PAGE_WIDTH,
+    lv_obj_t *choices = lv_obj_create(body);
+    lv_obj_remove_style_all(choices);
+    lv_obj_set_size(choices, PAGE_WIDTH, 44);
+    lv_obj_clear_flag(choices, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    button(choices, 0, 0, remove_controls ? card_width : PAGE_WIDTH,
            "Choose controls", PANEL_COLOR_BRAND, choose);
     if (remove_controls)
-        button(body, card_width + 8, y, card_width, "Clear Home selection",
+        button(choices, card_width + 8, 0, card_width, "Clear Home selection",
                PANEL_COLOR_MUTED, remove_controls);
-    y += 60;
-    lv_obj_t *info_title = panel_widget_label(body, "Board info",
-        panel_theme_font_body(), PANEL_COLOR_TEXT);
-    lv_obj_set_pos(info_title, 2, y);
-    y += 30;
-    lv_obj_t *info = lv_obj_create(body);
-    lv_obj_set_pos(info, 0, y);
-    lv_obj_set_size(info, PAGE_WIDTH, 100);
-    panel_theme_style_surface(info, false);
-    lv_obj_set_style_pad_all(info, 0, 0);
-    lv_obj_clear_flag(info, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    board_info_row(info, 10, "Device ID", device->hardware_id);
-    handles->firmware = board_info_row(info, 40, "Firmware", device->firmware);
-    const char *host = device->ipv4[0] ? device->ipv4 : device->hostname;
-    char address[80];
-    if (host[0] && device->port && device->port != 80)
-        snprintf(address, sizeof(address), "%s:%u", host, (unsigned)device->port);
-    else snprintf(address, sizeof(address), "%s", host);
-    board_info_row(info, 70, discovered ? (panel_device_host_is_ipv4(host) ? "IP address" : "Hostname")
-                                        : "Last address", address);
-    y += 112;
-    lv_obj_t *actions = lv_obj_create(body);
-    lv_obj_remove_style_all(actions);
-    lv_obj_set_pos(actions, 0, y);
-    lv_obj_set_size(actions, PAGE_WIDTH, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(actions, 8, 0);
-    lv_obj_clear_flag(actions, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    handles->status = panel_widget_label(actions, "", panel_theme_font_caption(), PANEL_COLOR_MUTED);
-    lv_obj_add_flag(handles->status, LV_OBJ_FLAG_HIDDEN);
-    handles->update = button(actions, 0, 0, PAGE_WIDTH, "Update board", PANEL_COLOR_BACKGROUND,
-                             update_board);
-    panel_widget_style_primary_button(handles->update);
-    lv_obj_add_flag(handles->update, LV_OBJ_FLAG_HIDDEN);
-    handles->remove = button(actions, 0, 0, PAGE_WIDTH, "Remove from panel", PANEL_COLOR_ERROR,
+    handles->remove = button(body, 0, 0, PAGE_WIDTH, "Remove from panel", PANEL_COLOR_ERROR,
                              remove_board);
-    return panel_widget_label(actions, "", panel_theme_font_caption(), PANEL_COLOR_MUTED);
+    return panel_widget_label(body, "", panel_theme_font_caption(), PANEL_COLOR_MUTED);
 }

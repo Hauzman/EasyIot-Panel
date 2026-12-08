@@ -48,6 +48,8 @@ esp_err_t panel_wifi_request_scan(void);
 esp_err_t panel_wifi_request_connect(const char *ssid, const char *password);
 esp_err_t panel_wifi_forget(void);
 bool panel_wifi_receive(panel_wifi_event_t *event, TickType_t timeout);
+// Zero until the station has an address. An associated scan retains the network ID.
+uint64_t panel_wifi_active_network_id(void);
 void panel_wifi_get_diagnostics(panel_wifi_diagnostics_t *diagnostics);
 // Returns lifetime minimum free stack bytes, or UINT32_MAX before task creation.
 uint32_t panel_wifi_task_stack_headroom_bytes(void);

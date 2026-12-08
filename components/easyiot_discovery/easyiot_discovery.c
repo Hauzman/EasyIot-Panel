@@ -2,13 +2,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
+#include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_log.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "mdns.h"
 
-enum { COMMAND_QUEUE_LENGTH = 2, EVENT_QUEUE_LENGTH = 2,
+enum { EVENT_QUEUE_LENGTH = 2,
        DISCOVERY_TASK_STACK = 5120, QUERY_TIMEOUT_MS = 3000,
        QUERY_RETRY_DELAY_MS = 250 };
 static const char *TAG = "easyiot_discovery";
@@ -46,7 +47,8 @@ static void copy_txt(const mdns_result_t *result, const char *key,
 static void publish(easyiot_discovery_event_t *event)
 {
     if (xQueueSend(s_events, event, 0) == pdTRUE) return;
-    easyiot_discovery_event_t discarded;
+    // The single discovery worker owns both buffers, including during queue overflow.
+    static EXT_RAM_BSS_ATTR easyiot_discovery_event_t discarded;
     (void)xQueueReceive(s_events, &discarded, 0);
     if (xQueueSend(s_events, event, 0) != pdTRUE)
         ESP_LOGE(TAG, "Discovery event queue remains full");
@@ -78,18 +80,18 @@ static void collect_results(easyiot_discovery_list_t *list,
     }
 }
 
-static void discover(void)
+static void discover(uint64_t network_id)
 {
     // This event is several kilobytes at the configured device limit. The
     // discovery task is its only owner, so keep it in static storage instead of
     // consuming most of the task stack before the mDNS query even begins.
-    static easyiot_discovery_event_t event;
+    static EXT_RAM_BSS_ATTR easyiot_discovery_event_t event;
     memset(&event, 0, sizeof(event));
+    event.network_id = network_id;
     event.state = EASYIOT_DISCOVERY_SCANNING;
     static const char searching[] = "Searching for EasyIot devices";
     copy_text(event.detail, sizeof(event.detail), searching, sizeof(searching) - 1);
     publish(&event);
-    memset(&event, 0, sizeof(event));
     bool query_succeeded = false;
     esp_err_t last_error = ESP_FAIL;
     size_t completed_attempts = 0;
@@ -122,15 +124,18 @@ static void discover(void)
 
 static void discovery_task(void *context)
 {
-    (void)context; uint8_t command;
-    for (;;) if (xQueueReceive(s_commands, &command, portMAX_DELAY) == pdTRUE)
-        discover();
+    (void)context;
+    uint64_t network_id;
+    for (;;) {
+        if (xQueueReceive(s_commands, &network_id, portMAX_DELAY) == pdTRUE)
+            discover(network_id);
+    }
 }
 
 esp_err_t easyiot_discovery_init(void)
 {
     if (s_commands || s_events) return ESP_ERR_INVALID_STATE;
-    s_commands = xQueueCreate(COMMAND_QUEUE_LENGTH, sizeof(uint8_t));
+    s_commands = xQueueCreate(1, sizeof(uint64_t));
     s_events = xQueueCreate(EVENT_QUEUE_LENGTH, sizeof(easyiot_discovery_event_t));
     ESP_RETURN_ON_FALSE(s_commands && s_events, ESP_ERR_NO_MEM, TAG,
                         "Creating discovery queues failed");
@@ -149,11 +154,11 @@ uint32_t easyiot_discovery_task_stack_headroom_bytes(void)
                : UINT32_MAX;
 }
 
-esp_err_t easyiot_discovery_request(void)
+esp_err_t easyiot_discovery_request(uint64_t network_id)
 {
-    if (!s_commands) return ESP_ERR_INVALID_STATE;
-    const uint8_t command = 1;
-    return xQueueSend(s_commands, &command, 0) == pdTRUE ? ESP_OK : ESP_ERR_NO_MEM;
+    if (!s_commands || !network_id) return ESP_ERR_INVALID_STATE;
+    // Keep the latest requested network while a bounded mDNS query is running.
+    return xQueueOverwrite(s_commands, &network_id) == pdPASS ? ESP_OK : ESP_FAIL;
 }
 
 bool easyiot_discovery_receive(easyiot_discovery_event_t *event, TickType_t wait)

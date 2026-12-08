@@ -17,6 +17,7 @@ typedef enum {
 typedef struct {
     panel_devices_tab_t active_tab;
     lv_obj_t *header_status;
+    lv_obj_t *rescan;
     lv_obj_t *status;
     lv_obj_t *list;
 } panel_devices_view_handles_t;
@@ -57,12 +58,17 @@ void panel_board_row_show_update(const panel_board_row_firmware_t *widgets, bool
 void panel_board_row_update_firmware(const panel_board_row_firmware_t *widgets,
     const easyiot_discovered_device_t *device, bool discovered, const panel_board_offer_t *offer);
 typedef struct {
+    lv_obj_t *title;
+    lv_obj_t *address_label;
+    lv_obj_t *address;
     lv_obj_t *firmware;
     lv_obj_t *status;
     lv_obj_t *update;
     lv_obj_t *remove;
 } panel_board_detail_handles_t;
 
+void panel_board_detail_update_identity(const panel_board_detail_handles_t *handles,
+    const easyiot_discovered_device_t *device, bool discovered);
 void panel_board_detail_update_action(const panel_board_detail_handles_t *handles,
                                      panel_ui_board_update_state_t state, bool can_update);
 void panel_board_detail_update_firmware(lv_obj_t *label, const char *fallback, bool discovered,
