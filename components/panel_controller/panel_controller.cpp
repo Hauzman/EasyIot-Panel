@@ -1,3 +1,4 @@
+#include <atomic>
 #include <cstring>
 #include <ctime>
 
@@ -1110,9 +1111,15 @@ void persistence_task(void *)
     }
 }
 
-void diagnostics_requested(panel_ui_diagnostics_t *diagnostics, void *)
+static std::atomic<bool> s_diagnostics_pending{false};
+
+void diagnostics_requested(void *)
 {
-    if (!diagnostics) return;
+    s_diagnostics_pending.store(true, std::memory_order_relaxed);
+}
+
+void collect_diagnostics(panel_ui_diagnostics_t *diagnostics)
+{
     diagnostics->firmware_version = esp_app_get_description()->version;
     diagnostics->uptime_seconds =
         static_cast<uint32_t>(esp_timer_get_time() / 1000000ULL);
@@ -1153,8 +1160,10 @@ void diagnostics_requested(panel_ui_diagnostics_t *diagnostics, void *)
     }
     if (diagnostics->internal_task_count == 0)
         diagnostics->internal_task_min_headroom_bytes = 0;
-    if (diagnostics->internal_task_count &&
-        diagnostics->internal_task_min_headroom_bytes < 1024U) {
+    static bool warned_low_stack = false;
+    const bool low_stack = diagnostics->internal_task_count &&
+        diagnostics->internal_task_min_headroom_bytes < 1024U;
+    if (low_stack && !warned_low_stack) {
         ESP_LOGW(kTag,
                  "Measured task stack below 1024-byte safety floor");
         for (const auto &sample : samples) {
@@ -1163,6 +1172,7 @@ void diagnostics_requested(panel_ui_diagnostics_t *diagnostics, void *)
                          sample.name, (unsigned long)sample.headroom);
         }
     }
+    warned_low_stack = low_stack;
     diagnostics->active_sessions = easyiot_session_active_count();
     panel_wifi_diagnostics_t wifi{};
     panel_wifi_get_diagnostics(&wifi);
@@ -1211,6 +1221,13 @@ void ui_event_task(void *)
     bool have_wifi_state = false;
     for (;;) {
         const bool received = panel_wifi_receive(&event, pdMS_TO_TICKS(250));
+        if (s_diagnostics_pending.exchange(false, std::memory_order_relaxed)) {
+            panel_ui_diagnostics_t snapshot{};
+            collect_diagnostics(&snapshot);
+            panel_platform_lock();
+            panel_ui_apply_diagnostics(&snapshot);
+            panel_platform_unlock();
+        }
         const bool at_startup = !showing_devices && !showing_wifi_setup;
         bool open_setup = false;
         panel_startup_stage_t stage = PANEL_STARTUP_SESSION_READY;

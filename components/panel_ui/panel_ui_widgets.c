@@ -238,8 +238,8 @@ lv_obj_t *panel_widget_header(lv_obj_t *screen, bool show_back,
     return header;
 }
 
-lv_obj_t *panel_widget_page_heading(lv_obj_t *screen, const char *title,
-                                    const char *subtitle)
+lv_obj_t *panel_widget_page_heading_with_detail(lv_obj_t *screen, const char *title,
+                                    const char *subtitle, lv_obj_t **detail_out)
 {
     lv_obj_t *heading = panel_widget_label(
         screen, title, panel_theme_font_label(), PANEL_COLOR_MUTED);
@@ -253,14 +253,22 @@ lv_obj_t *panel_widget_page_heading(lv_obj_t *screen, const char *title,
     lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(rule, 0, 0);
     lv_obj_clear_flag(rule, LV_OBJ_FLAG_SCROLLABLE);
+    if (detail_out) *detail_out = NULL;
     if (subtitle && subtitle[0]) {
         lv_obj_t *detail = panel_widget_label(
             screen, subtitle, panel_theme_font_caption(), PANEL_COLOR_MUTED);
+        if (detail_out) *detail_out = detail;
         lv_obj_set_pos(detail, 64, 88);
         lv_obj_set_width(detail, PAGE_WIDTH - 48);
         lv_label_set_long_mode(detail, LV_LABEL_LONG_DOT);
     }
     return heading;
+}
+
+lv_obj_t *panel_widget_page_heading(lv_obj_t *screen, const char *title,
+                                    const char *subtitle)
+{
+    return panel_widget_page_heading_with_detail(screen, title, subtitle, NULL);
 }
 
 lv_obj_t *panel_widget_section_heading(lv_obj_t *screen, const char *title,

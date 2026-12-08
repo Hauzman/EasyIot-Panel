@@ -8,6 +8,9 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Diagnostics refreshes its readings every three seconds while open. Stack,
+  memory and connection checks run outside the touch interface.
+
 - Choose controls lists up to 64 supported features per board in groups of nine.
   The footer shows how many Home slots are free. Switching groups preserves
   your choices. A background save keeps you on the page you opened.

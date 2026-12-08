@@ -32,6 +32,8 @@ lv_obj_t *panel_widget_header(lv_obj_t *screen, bool show_back,
                               const char *action_symbol,
                               lv_event_cb_t action_callback,
                               lv_obj_t **status_badge);
+lv_obj_t *panel_widget_page_heading_with_detail(lv_obj_t *screen, const char *title,
+                                               const char *subtitle, lv_obj_t **detail_out);
 lv_obj_t *panel_widget_page_heading(lv_obj_t *screen, const char *title,
                                     const char *subtitle);
 lv_obj_t *panel_widget_section_heading(lv_obj_t *screen, const char *title,

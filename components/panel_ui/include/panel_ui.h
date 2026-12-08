@@ -78,8 +78,7 @@ typedef struct {
     panel_ui_dashboard_save_request_t (*dashboard_order_saved)(
         const panel_dashboard_order_item_t *order, size_t order_count,
         void *context);
-    void (*diagnostics_requested)(panel_ui_diagnostics_t *diagnostics,
-                                  void *context);
+    void (*diagnostics_requested)(void *context);
     void (*board_release_requested)(const char *hardware_id, const char *advertised,
                                     panel_board_offer_t *offer);
     bool (*refresh_board_releases)(bool scan_network);
@@ -105,6 +104,7 @@ typedef struct {
 #define PANEL_UI_DASHBOARD_CONTROL_MAX 9
 
 void panel_ui_set_actions(const panel_ui_actions_t *actions);
+void panel_ui_apply_diagnostics(const panel_ui_diagnostics_t *snapshot);
 // Call under the UI lock when delivering a profile-specific storage result.
 bool panel_ui_uses_network(uint64_t network_id);
 void panel_ui_set_dashboard_available(bool available);

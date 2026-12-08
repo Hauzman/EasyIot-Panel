@@ -300,6 +300,44 @@ static void check_large_board(const easyiot_feature_t *light)
     advance(5250);
 }
 
+static unsigned diagnostics_requests;
+
+static void request_sample(void *context)
+{
+    (void)context;
+    ++diagnostics_requests;
+}
+
+static void check_diagnostics_refresh(void)
+{
+    panel_ui_actions_t actions = {.diagnostics_requested = request_sample};
+    panel_ui_set_actions(&actions);
+    open_setting("Diagnostics");
+    require(diagnostics_requests == 1, "opening Diagnostics requests a sample");
+    label("Reading panel status...");
+    require(!find_widget(lv_scr_act(), &lv_label_class, "SAFE"), "wait for first sample");
+    panel_ui_diagnostics_t sample = {.firmware_version = "0.3.5",
+        .wifi_state = PANEL_WIFI_ONLINE, .active_sessions = 2, .saved_devices = 2,
+        .environment_link_state = PANEL_ENVIRONMENT_LINK_LIVE, .environment_fresh_kind_count = 4};
+    panel_ui_apply_diagnostics(&sample);
+    label("SAFE");
+    lv_obj_t *sensors = label("Local sensors: 4 of 4 readings fresh");
+    lv_obj_t *boards = label("2/8 active | 2 saved");
+    advance(3050);
+    require(diagnostics_requests == 2, "refresh an open diagnostics screen");
+    sample.active_sessions = 1;
+    sample.environment_link_state = PANEL_ENVIRONMENT_LINK_STALE;
+    panel_ui_apply_diagnostics(&sample);
+    require(label("1/8 active | 2 saved") == boards &&
+            label("Local sensor readings are stale") == sensors, "diagnostic labels update in place");
+    advance(2250);
+    label("Desk light");
+    panel_ui_apply_diagnostics(&sample);
+    require(!find_widget(lv_scr_act(), &lv_label_class, "SAFE"), "ignore late diagnostics on Home");
+    advance(4000);
+    require(diagnostics_requests == 2, "polling stops on leaving Diagnostics");
+}
+
 static unsigned deletions;
 
 static void count_deletion(lv_event_t *event)
@@ -333,6 +371,7 @@ int main(void)
     check_idle_page("Time", "Panel time");
     check_idle_page("Display & menus", "RETURN TO HOME AFTER");
     check_timezone_edit();
+    check_diagnostics_refresh();
     check_board_details(&light);
     check_large_board(&light);
     panel_ui_refresh_dashboard("board-a", &light, 1);

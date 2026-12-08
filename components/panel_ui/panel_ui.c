@@ -137,6 +137,8 @@ static bool s_appearance_pending;
 static lv_obj_t *s_theme_button;
 static panel_display_settings_t s_display_settings;
 static lv_timer_t *s_menu_timer;
+static lv_timer_t *s_diagnostics_timer;
+static panel_diagnostics_handles_t s_diagnostics;
 static uint32_t s_menu_entered_at;
 static bool s_display_settings_pending;
 static panel_display_settings_handles_t s_display_handles;
@@ -438,6 +440,8 @@ static void clear_view_handles(void)
     s_keyboard = NULL;
     s_device_list = NULL;
     s_device_rescan = NULL;
+    if (s_diagnostics_timer) lv_timer_del(s_diagnostics_timer);
+    s_diagnostics_timer = NULL;
     memset(&s_board_detail, 0, sizeof(s_board_detail));
     memset(&s_board_update_confirmation, 0, sizeof(s_board_update_confirmation));
     memset(s_board_row_firmware, 0, sizeof(s_board_row_firmware));
@@ -2347,18 +2351,29 @@ static void diagnostics_back_event(lv_event_t *event)
         panel_ui_create_settings(NULL);
 }
 
+static void request_diagnostics(lv_timer_t *timer)
+{
+    (void)timer;
+    if (s_actions.diagnostics_requested) s_actions.diagnostics_requested(s_actions.context);
+}
+
+void panel_ui_apply_diagnostics(const panel_ui_diagnostics_t *snapshot)
+{
+    if (snapshot && s_view == VIEW_DIAGNOSTICS)
+        panel_diagnostics_view_refresh(&s_diagnostics, snapshot);
+}
+
 static void settings_diagnostics_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED || s_appearance_pending)
         return;
-    panel_ui_diagnostics_t diagnostics = {0};
-    if (s_actions.diagnostics_requested)
-        s_actions.diagnostics_requested(&diagnostics, s_actions.context);
     lv_obj_t *screen = lv_scr_act();
     lv_obj_clean(screen);
     clear_view_handles();
     s_view = VIEW_DIAGNOSTICS;
-    panel_diagnostics_view_create(&diagnostics, diagnostics_back_event);
+    panel_diagnostics_view_create(&s_diagnostics, diagnostics_back_event);
+    request_diagnostics(NULL);
+    s_diagnostics_timer = lv_timer_create(request_diagnostics, 3000, NULL);
 }
 
 static void render_dashboard_firmware(void)
