@@ -67,6 +67,8 @@ bool panel_ui_config_opens_feature_selection(bool metadata_refresh,
 size_t panel_ui_select_all(bool *selection, size_t feature_count,
                            size_t selection_limit);
 bool panel_ui_wifi_connect_enabled(panel_wifi_state_t state);
+bool panel_ui_wifi_open_home(panel_wifi_setup_page_t page, bool home_requested,
+                             bool can_return_home, panel_wifi_state_t state);
 bool panel_ui_wifi_keyboard_hidden(panel_wifi_setup_page_t page,
                                    panel_wifi_state_t state);
 bool panel_ui_wifi_scan_select_enabled(uint8_t access_point_count);

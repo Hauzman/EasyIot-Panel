@@ -565,13 +565,10 @@ static void collect_scan_results(void)
 
     panel_wifi_event_t event = {
         .state = s_state_before_scan,
+        .scan_complete = true,
     };
     add_network_identity(&event);
     add_portal_info(&event);
-    strlcpy(event.detail,
-            requested_count == 0 ? "No networks found" : "Select a network",
-            sizeof(event.detail));
-
     for (uint16_t index = 0;
          index < requested_count &&
          event.access_point_count < PANEL_WIFI_SCAN_RESULT_MAX;
@@ -586,6 +583,8 @@ static void collect_scan_results(void)
         item->rssi = records[index].rssi;
         item->secured = records[index].authmode != WIFI_AUTH_OPEN;
     }
+    strlcpy(event.detail, event.access_point_count ? "Select a network" : "No networks found",
+            sizeof(event.detail));
     s_state = event.state;
     publish_event(&event);
 }

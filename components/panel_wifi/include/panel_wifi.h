@@ -29,6 +29,7 @@ typedef struct {
     bool portal_active;
     char portal_ssid[PANEL_WIFI_PORTAL_SSID_MAX + 1];
     char portal_code[PANEL_WIFI_PORTAL_CODE_MAX + 1];
+    bool scan_complete;
     uint8_t access_point_count;
     panel_wifi_access_point_t access_points[PANEL_WIFI_SCAN_RESULT_MAX];
 } panel_wifi_event_t;

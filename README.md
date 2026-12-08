@@ -81,8 +81,12 @@ To switch networks later, open **Menu → Settings → Wi-Fi → Scan networks**
 
 If a board is missing, tap **Rescan**. Saved boards are listed under **My boards**.
 For a board you can reach in a browser but can’t discover, use **Add board →
-Add by address**. Enter the board’s IPv4 address or hostname and HTTP port. The form
-defaults to port `80`. Tap **Continue**, then enter its web interface login.
+Add by address**. Type the IP on the number pad, or tap **Use letters** for a
+hostname. Leave the HTTP port at `80` unless the board uses another port.
+Tap **Continue** to enter the board’s web interface login. **Back** lets you
+correct the address or port without retyping both.
+
+<img src="docs/screenshots/add-by-address.png" width="300" alt="Board address and HTTP port above the touch number pad">
 
 #### Use and manage Home
 

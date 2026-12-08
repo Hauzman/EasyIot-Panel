@@ -8,6 +8,11 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Add by address opens a large IP keypad and keeps the address and port when
+  you go back from board login. Wi-Fi setup and board login keep Connect
+  within reach while typing. The Wi-Fi picker keeps its results and selection
+  when background connection status changes.
+
 - Startup uses the saved theme and shows Wi-Fi search and connection progress.
   The final frame names Home or Wi-Fi setup. Home draws with the connected
   state on its first frame, avoiding a second dashboard rebuild. A rejected

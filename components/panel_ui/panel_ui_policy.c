@@ -210,6 +210,16 @@ bool panel_ui_wifi_connect_enabled(panel_wifi_state_t state)
     return state != PANEL_WIFI_CONNECTING;
 }
 
+bool panel_ui_wifi_open_home(panel_wifi_setup_page_t page, bool home_requested,
+                             bool can_return_home, panel_wifi_state_t state)
+{
+    if (page == PANEL_WIFI_SETUP_PROGRESS && state == PANEL_WIFI_ONLINE)
+        return true;
+    if (page == PANEL_WIFI_SETUP_CREDENTIALS && can_return_home)
+        return false;
+    return home_requested;
+}
+
 bool panel_ui_wifi_keyboard_hidden(panel_wifi_setup_page_t page,
                                    panel_wifi_state_t state)
 {

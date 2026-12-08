@@ -22,6 +22,53 @@ lv_obj_t *panel_widget_label(lv_obj_t *parent, const char *text,
     return label;
 }
 
+lv_obj_t *panel_widget_entry_field(lv_obj_t *screen, const char *label, const char *placeholder,
+                       lv_coord_t x, lv_coord_t y, lv_coord_t width, size_t max_length,
+                       lv_event_cb_t input_callback)
+{
+    lv_obj_t *caption = panel_widget_label(screen, label, panel_theme_font_caption(), PANEL_COLOR_MUTED);
+    lv_obj_set_pos(caption, x, y);
+    lv_obj_t *value = lv_textarea_create(screen);
+    lv_obj_set_pos(value, x, y + 22);
+    lv_obj_set_width(value, width);
+    lv_textarea_set_one_line(value, true);
+    lv_obj_set_height(value, 48);
+    lv_textarea_set_max_length(value, max_length);
+    lv_textarea_set_placeholder_text(value, placeholder);
+    panel_theme_style_field(value);
+    lv_obj_add_flag(value, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_CLICK_FOCUSABLE);
+    lv_obj_add_event_cb(value, input_callback, LV_EVENT_PRESSED, NULL);
+    return value;
+}
+
+lv_obj_t *panel_widget_entry_action(lv_obj_t *screen, const char *text, lv_event_cb_t callback)
+{
+    lv_obj_t *button = lv_btn_create(screen);
+    lv_obj_set_pos(button, 324, 196);
+    lv_obj_set_size(button, 140, 50);
+    panel_widget_style_primary_button(button);
+    lv_obj_t *label = panel_widget_label(button, text, panel_theme_font_body(), PANEL_COLOR_BACKGROUND);
+    lv_obj_center(label);
+    lv_obj_add_event_cb(button, callback, LV_EVENT_CLICKED, NULL);
+    return button;
+}
+
+lv_obj_t *panel_widget_entry_keyboard(lv_obj_t *screen, lv_obj_t *textarea,
+                          lv_event_cb_t callback)
+{
+    lv_obj_t *value = lv_keyboard_create(screen);
+    lv_obj_set_size(value, SCREEN_WIDTH, 212);
+    lv_obj_align(value, LV_ALIGN_BOTTOM_MID, 0, 0);
+    panel_theme_style_keyboard(value);
+    lv_keyboard_set_mode(value, LV_KEYBOARD_MODE_TEXT_LOWER);
+    lv_keyboard_set_textarea(value, textarea);
+    lv_keyboard_set_popovers(value, true);
+    lv_obj_add_event_cb(value, callback, LV_EVENT_READY, NULL);
+    lv_obj_add_event_cb(value, callback, LV_EVENT_CANCEL, NULL);
+    lv_obj_add_flag(value, LV_OBJ_FLAG_HIDDEN);
+    return value;
+}
+
 lv_obj_t *panel_widget_icon_plate(lv_obj_t *parent, const char *symbol,
                                   uint32_t color, lv_coord_t x,
                                   lv_coord_t y, lv_coord_t size)

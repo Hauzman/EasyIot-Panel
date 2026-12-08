@@ -12,6 +12,7 @@
 #include "panel_arrange_view.h"
 #include "panel_dashboard_view.h"
 #include "panel_devices_view.h"
+#include "panel_device_metadata.h"
 #include "panel_board_batch.h"
 #include "panel_device_setup_view.h"
 #include "panel_feature_selector_view.h"
@@ -90,6 +91,8 @@ static lv_obj_t *s_password_input;
 static lv_obj_t *s_username_input;
 static lv_obj_t *s_host_input;
 static bool s_host_letter_keyboard;
+static bool s_login_from_manual;
+static lv_obj_t *s_address_mode_label;
 static lv_obj_t *s_port_input;
 static lv_obj_t *s_connect_button;
 static lv_obj_t *s_forget_button;
@@ -179,9 +182,11 @@ static lv_obj_t *s_confirmation_overlay;
 static char s_confirmation_board_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
 static char s_pending_saved_device_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
 static panel_wifi_setup_page_t s_wifi_setup_page = PANEL_WIFI_SETUP_METHODS;
+static bool s_use_scanned_ssid;
 static char s_wifi_selected_ssid[PANEL_WIFI_SSID_MAX_LEN + 1];
 static bool s_wifi_opened_from_settings;
 static panel_wifi_state_t s_wifi_state;
+static char s_wifi_status_detail[sizeof(((panel_wifi_event_t *)0)->detail)];
 static bool s_wifi_portal_active;
 static char s_wifi_portal_ssid[PANEL_WIFI_PORTAL_SSID_MAX + 1];
 static char s_wifi_portal_code[PANEL_WIFI_PORTAL_CODE_MAX + 1];
@@ -421,6 +426,7 @@ static void clear_view_handles(void)
     s_username_input = NULL;
     s_host_input = NULL;
     s_port_input = NULL;
+    s_address_mode_label = NULL;
     s_connect_button = NULL;
     s_forget_button = NULL;
     s_keyboard = NULL;
@@ -617,27 +623,14 @@ static void keyboard_event(lv_event_t *event)
 
 static void show_input_keyboard(lv_obj_t *input)
 {
-    const bool numeric = input == s_port_input ||
-                         (input == s_host_input && !s_host_letter_keyboard);
-    lv_keyboard_set_mode(s_keyboard, numeric ? LV_KEYBOARD_MODE_NUMBER
-                                             : LV_KEYBOARD_MODE_TEXT_LOWER);
+    lv_keyboard_mode_t mode = LV_KEYBOARD_MODE_TEXT_LOWER;
+    if (input == s_port_input) mode = LV_KEYBOARD_MODE_NUMBER;
+    else if (input == s_host_input && !s_host_letter_keyboard)
+        mode = LV_KEYBOARD_MODE_USER_1;
+    lv_keyboard_set_mode(s_keyboard, mode);
     lv_keyboard_set_textarea(s_keyboard, input);
     lv_obj_clear_flag(s_keyboard, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_keyboard);
-
-    // Keep confirmation visible above the keyboard. Never expose input text.
-    const char *field = input == s_password_input ? "PASSWORD"
-                        : input == s_username_input ? "USERNAME"
-                        : input == s_host_input ? "HOST"
-                        : input == s_port_input ? "PORT"
-                                                    : "SSID";
-    if (s_status_badge) {
-        lv_label_set_text(s_status_badge, field);
-        lv_obj_set_style_text_color(
-            s_status_badge, panel_theme_color(COLOR_INFO), 0);
-        lv_obj_set_style_border_color(
-            s_status_badge, panel_theme_color(COLOR_INFO), 0);
-    }
 }
 
 static void input_event(lv_event_t *event)
@@ -648,9 +641,9 @@ static void input_event(lv_event_t *event)
 
 static void manual_address_mode_event(lv_event_t *event)
 {
+    (void)event;
     s_host_letter_keyboard = !s_host_letter_keyboard;
-    lv_label_set_text(lv_event_get_user_data(event),
-                      s_host_letter_keyboard ? "123" : "ABC");
+    lv_label_set_text(s_address_mode_label, s_host_letter_keyboard ? "Use numbers" : "Use letters");
     show_input_keyboard(s_host_input);
 }
 
@@ -688,6 +681,7 @@ static void wifi_method_manual_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
     s_wifi_selected_ssid[0] = '\0';
+    s_use_scanned_ssid = false;
     s_wifi_setup_page = PANEL_WIFI_SETUP_CREDENTIALS;
     render_wifi_setup();
 }
@@ -706,6 +700,7 @@ static void wifi_select_network_event(lv_event_t *event)
         !s_network_dropdown || s_access_point_count == 0) return;
     const uint16_t selected = lv_dropdown_get_selected(s_network_dropdown);
     if (selected >= s_access_point_count) return;
+    s_use_scanned_ssid = true;
     strlcpy(s_wifi_selected_ssid, s_access_points[selected].ssid,
             sizeof(s_wifi_selected_ssid));
     s_wifi_setup_page = PANEL_WIFI_SETUP_CREDENTIALS;
@@ -728,13 +723,13 @@ static void device_scan_event(lv_event_t *event)
     }
 }
 
-static void create_device_login(const easyiot_discovered_device_t *device);
-static void create_manual_endpoint(void);
+static void create_device_login(const easyiot_discovered_device_t *device, bool from_manual);
+static void create_manual_endpoint(bool restore);
 
 static void manual_open_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) == LV_EVENT_CLICKED)
-        create_manual_endpoint();
+        create_manual_endpoint(false);
 }
 
 static void manual_back_event(lv_event_t *event)
@@ -749,6 +744,10 @@ static void manual_continue_event(lv_event_t *event)
     const char *host = lv_textarea_get_text(s_host_input);
     const char *port_text = lv_textarea_get_text(s_port_input);
     uint16_t port = 0;
+    if (!s_host_letter_keyboard && !panel_device_host_is_ipv4(host)) {
+        lv_label_set_text(s_status_detail, "Use four numbers from 0 to 255, separated by dots.");
+        return;
+    }
     if (!easyiot_session_host_valid(host)) {
         lv_label_set_text(s_status_detail,
                           "Enter a valid hostname or IPv4 address");
@@ -767,14 +766,14 @@ static void manual_continue_event(lv_event_t *event)
     snprintf(manual.instance, sizeof(manual.instance), "%s", host);
     snprintf(manual.hostname, sizeof(manual.hostname), "%s", host);
     manual.port = port;
-    create_device_login(&manual);
+    create_device_login(&manual, true);
 }
 
 static void create_board_detail(void);
 
 static void open_board_login(const easyiot_discovered_device_t *device)
 {
-    create_device_login(device);
+    create_device_login(device, false);
     if (s_actions.saved_device_login_requested &&
         s_actions.saved_device_login_requested(&s_selected_device,
                                                s_actions.context)) {
@@ -1060,7 +1059,8 @@ static void login_back_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
     if (s_password_input) lv_textarea_set_text(s_password_input, "");
-    if (s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD) create_board_detail();
+    if (s_login_from_manual) create_manual_endpoint(true);
+    else if (s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD) create_board_detail();
     else panel_ui_create_device_discovery(NULL);
 }
 
@@ -1522,7 +1522,7 @@ static void connect_event(lv_event_t *event)
         return;
     }
 
-    const char *ssid = lv_textarea_get_text(s_ssid_input);
+    const char *ssid = s_use_scanned_ssid ? s_wifi_selected_ssid : lv_textarea_get_text(s_ssid_input);
     const char *password = lv_textarea_get_text(s_password_input);
     if (ssid == NULL || ssid[0] == '\0') {
         lv_label_set_text(s_status_detail, "Enter or select a network name");
@@ -1531,7 +1531,7 @@ static void connect_event(lv_event_t *event)
         return;
     }
 
-    strlcpy(s_wifi_selected_ssid, ssid, sizeof(s_wifi_selected_ssid));
+    if (!s_use_scanned_ssid) strlcpy(s_wifi_selected_ssid, ssid, sizeof(s_wifi_selected_ssid));
     if (!s_actions.connect_requested(ssid, password == NULL ? "" : password,
                                      s_actions.context)) {
         lv_label_set_text(s_status_detail, "Connect request could not be queued");
@@ -1638,10 +1638,6 @@ static void update_status(panel_wifi_state_t state, const char *detail)
         lv_obj_add_flag(s_keyboard, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_state(s_ssid_input, LV_STATE_FOCUSED);
         lv_obj_clear_state(s_password_input, LV_STATE_FOCUSED);
-    } else if (s_keyboard != NULL && state == PANEL_WIFI_AUTH_FAILED) {
-        lv_keyboard_set_textarea(s_keyboard, s_password_input);
-        lv_obj_clear_flag(s_keyboard, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_move_foreground(s_keyboard);
     }
 }
 
@@ -1650,12 +1646,32 @@ static void open_wifi_setup(bool from_settings, panel_wifi_setup_page_t page)
     s_wifi_opened_from_settings = from_settings;
     s_wifi_setup_page = page;
     s_wifi_selected_ssid[0] = '\0';
+    s_use_scanned_ssid = false;
     render_wifi_setup();
+}
+
+static void ssid_edited(lv_event_t *event)
+{
+    (void)event;
+    s_use_scanned_ssid = false;
+}
+
+static void format_ssid(const char *ssid, char display[PANEL_WIFI_SSID_MAX_LEN + 1])
+{
+    // One-line fields and the dropdown cannot display control characters.
+    size_t i = 0;
+    for (; i < PANEL_WIFI_SSID_MAX_LEN && ssid[i]; ++i) {
+        const unsigned char c = (unsigned char)ssid[i];
+        display[i] = c < 32 || c == 127 ? ' ' : ssid[i];
+    }
+    display[i] = '\0';
 }
 
 static void render_wifi_setup(void)
 {
     panel_wifi_setup_handles_t handles = {0};
+    char display_ssid[PANEL_WIFI_SSID_MAX_LEN + 1];
+    format_ssid(s_wifi_selected_ssid, display_ssid);
 
     lv_obj_t *screen = lv_scr_act();
     lv_obj_clean(screen);
@@ -1667,11 +1683,11 @@ static void render_wifi_setup(void)
             dropdown_event, &handles);
     } else if (s_wifi_setup_page == PANEL_WIFI_SETUP_CREDENTIALS) {
         panel_wifi_setup_view_create_credentials(
-            s_wifi_selected_ssid, wifi_subpage_back_event, connect_event,
+            display_ssid, wifi_subpage_back_event, connect_event,
             input_event, keyboard_event, &handles);
     } else if (s_wifi_setup_page == PANEL_WIFI_SETUP_PROGRESS) {
         panel_wifi_setup_view_create_progress(
-            s_wifi_selected_ssid, wifi_change_network_event, &handles);
+            display_ssid, wifi_change_network_event, &handles);
     } else {
         panel_wifi_setup_view_create_methods(
             dashboard_return_available(), s_wifi_portal_active,
@@ -1683,10 +1699,17 @@ static void render_wifi_setup(void)
     s_status_detail = handles.status;
     s_network_dropdown = handles.network_dropdown;
     s_ssid_input = handles.ssid;
+    if (s_ssid_input) lv_obj_add_event_cb(s_ssid_input, ssid_edited, LV_EVENT_VALUE_CHANGED, NULL);
     s_password_input = handles.password;
     s_connect_button = handles.connect;
     s_forget_button = handles.forget;
     s_keyboard = handles.keyboard;
+    if (s_wifi_setup_page == PANEL_WIFI_SETUP_METHODS) {
+        const char *detail = s_wifi_status_detail;
+        if (!detail[0]) detail = s_wifi_state == PANEL_WIFI_ONLINE
+            ? "Connected to Wi-Fi" : "Choose a network to connect";
+        update_status(s_wifi_state, detail);
+    }
 }
 
 static panel_board_check_t lookup_saved_board(const char *id, panel_board_check_offer_t *offer,
@@ -1747,28 +1770,38 @@ void panel_ui_create_device_discovery(const panel_ui_actions_t *actions)
     s_board_release_timer = lv_timer_create(refresh_board_offers, 3000, NULL);
 }
 
-static void create_manual_endpoint(void)
+static void create_manual_endpoint(bool restore)
 {
     lv_obj_t *screen = lv_scr_act();
     lv_obj_clean(screen);
     clear_view_handles();
     s_view = VIEW_MANUAL_ENDPOINT;
-    s_host_letter_keyboard = false;
+    if (!restore) s_host_letter_keyboard = false;
     panel_device_setup_handles_t handles = {0};
     panel_device_setup_view_create_manual(
         manual_back_event, manual_continue_event, input_event, keyboard_event,
         manual_address_mode_event, &handles);
     s_status_badge = handles.status_badge;
     s_host_input = handles.host;
+    s_address_mode_label = handles.mode_label;
     s_port_input = handles.port;
     s_status_detail = handles.status;
     s_connect_button = handles.connect;
     s_keyboard = handles.keyboard;
+    if (restore) {
+        char port[6];
+        snprintf(port, sizeof(port), "%u", (unsigned)s_selected_device.port);
+        lv_textarea_set_text(s_host_input, s_selected_device.hostname);
+        lv_textarea_set_text(s_port_input, port);
+        if (s_host_letter_keyboard) lv_label_set_text(s_address_mode_label, "Use numbers");
+    }
+    show_input_keyboard(s_host_input);
 }
 
-static void create_device_login(const easyiot_discovered_device_t *device)
+static void create_device_login(const easyiot_discovered_device_t *device, bool from_manual)
 {
     if (!device) return;
+    s_login_from_manual = from_manual;
     s_selected_device = *device;
     lv_obj_t *screen = lv_scr_act();
     lv_obj_clean(screen);
@@ -2991,6 +3024,10 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
 {
     if (event == NULL) return;
     s_wifi_state = event->state;
+    if (!event->scan_complete)
+        strlcpy(s_wifi_status_detail, event->detail, sizeof(s_wifi_status_detail));
+    else
+        s_wifi_status_detail[0] = '\0';
     const bool dashboard_was_online = s_dashboard_wifi_online;
     s_dashboard_wifi_online = event->state == PANEL_WIFI_ONLINE;
     if (s_dashboard_wifi_online && !s_release_check_timer)
@@ -3014,11 +3051,16 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
      * The Methods page may already be visible at that point, so its initially
      * hidden identity labels must be rebuilt when portal availability changes.
      * Re-rendering does not restart the AP or generate a different setup code. */
-    if (destination == PANEL_WIFI_VIEW_HOME) {
+    const bool in_wifi = s_view == VIEW_WIFI_SETUP;
+    const bool home_requested = destination == PANEL_WIFI_VIEW_HOME;
+    const bool open_home = in_wifi
+        ? panel_ui_wifi_open_home(s_wifi_setup_page, home_requested, dashboard_return_available(), event->state)
+        : home_requested;
+    if (open_home) {
         create_dashboard_view();
         return;
     }
-    if (destination == PANEL_WIFI_VIEW_SETUP) {
+    if (destination == PANEL_WIFI_VIEW_SETUP && !in_wifi) {
         open_wifi_setup(false, panel_ui_wifi_page_after_state(PANEL_WIFI_SETUP_METHODS, event->state));
     } else if (s_view == VIEW_WIFI_SETUP &&
         panel_ui_wifi_methods_need_refresh(s_wifi_setup_page,
@@ -3070,6 +3112,8 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
     if (next_page != s_wifi_setup_page) {
         s_wifi_setup_page = next_page;
         render_wifi_setup();
+        if (next_page == PANEL_WIFI_SETUP_CREDENTIALS && event->state == PANEL_WIFI_AUTH_FAILED)
+            show_input_keyboard(s_password_input);
     }
 
     update_status(event->state, event->detail);
@@ -3078,6 +3122,11 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
         return;
     }
 
+    if (!event->scan_complete) {
+        if (event->state == PANEL_WIFI_FAILED && !s_access_point_count)
+            lv_dropdown_set_options(s_network_dropdown, "Scan unavailable");
+        return;
+    }
     s_access_point_count = event->access_point_count;
     if (s_access_point_count > PANEL_WIFI_SCAN_RESULT_MAX) {
         s_access_point_count = PANEL_WIFI_SCAN_RESULT_MAX;
@@ -3094,17 +3143,12 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
         return;
     }
 
-    char options[768] = {0};
+    char options[PANEL_WIFI_SCAN_RESULT_MAX * (PANEL_WIFI_SSID_MAX_LEN + 1)] = {0};
     size_t used = 0;
     for (uint8_t index = 0; index < s_access_point_count; ++index) {
-        const panel_wifi_access_point_t *item = &s_access_points[index];
-        const int written = snprintf(options + used, sizeof(options) - used,
-                                     "%s%s", index == 0 ? "" : "\n",
-                                     item->ssid);
-        if (written < 0 || (size_t)written >= sizeof(options) - used) {
-            break;
-        }
-        used += (size_t)written;
+        if (index) options[used++] = '\n';
+        format_ssid(s_access_points[index].ssid, options + used);
+        used += strlen(options + used);
     }
     lv_dropdown_set_options(s_network_dropdown, options);
     lv_dropdown_set_selected(s_network_dropdown, 0);

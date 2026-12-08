@@ -247,6 +247,14 @@ int main()
     require(panel_ui_select_all(nullptr, 1, 9) == 0,
             "missing bulk-selection storage must fail closed");
 
+    require(panel_ui_wifi_open_home(PANEL_WIFI_SETUP_PROGRESS, false, true, PANEL_WIFI_ONLINE),
+            "a successful connection must leave the progress page even on the same network");
+    require(!panel_ui_wifi_open_home(PANEL_WIFI_SETUP_CREDENTIALS, true, true, PANEL_WIFI_ONLINE),
+            "background reconnection must preserve an editable replacement network");
+    require(panel_ui_wifi_open_home(PANEL_WIFI_SETUP_METHODS, true, false, PANEL_WIFI_ONLINE),
+            "first successful provisioning should open Home");
+    require(!panel_ui_wifi_open_home(PANEL_WIFI_SETUP_PROGRESS, false, true, PANEL_WIFI_AUTH_FAILED),
+            "a failed connection must allow correcting its password");
     require(!panel_ui_wifi_connect_enabled(PANEL_WIFI_CONNECTING),
             "an explicit connection attempt must reject duplicate submits");
     require(panel_ui_wifi_connect_enabled(PANEL_WIFI_RECONNECTING),

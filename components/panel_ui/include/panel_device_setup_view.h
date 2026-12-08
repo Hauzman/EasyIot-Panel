@@ -5,6 +5,7 @@
 
 typedef struct {
     lv_obj_t *host;
+    lv_obj_t *mode_label;
     lv_obj_t *port;
     lv_obj_t *username;
     lv_obj_t *password;
