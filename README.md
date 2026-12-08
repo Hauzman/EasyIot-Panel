@@ -71,6 +71,8 @@ To switch networks later, open **Menu → Settings → Wi-Fi → Scan networks**
 
 3. Tick the controls and supported sensors you want on **Home**, then tap
    **Save controls**. Each Wi-Fi profile has space for up to nine controls.
+   On boards with more than nine choices, use the range above the list to reach
+   later controls. Your selections carry over when you switch ranges.
    When there are more choices than slots, **Fill available slots** keeps
    everything you already checked and fills the remaining slots in list order.
 

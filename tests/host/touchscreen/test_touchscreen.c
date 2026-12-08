@@ -206,6 +206,100 @@ static void check_board_details(const easyiot_feature_t *light)
     label("Desk light");
 }
 
+static easyiot_feature_t saved_choices[PANEL_UI_DASHBOARD_CONTROL_MAX];
+static size_t saved_count;
+static unsigned save_requests;
+
+static panel_ui_dashboard_save_request_t capture_save(const char *id,
+    const easyiot_feature_t *features, size_t count, void *context)
+{
+    (void)context;
+    require(!strcmp(id, "board-a") && count <= PANEL_UI_DASHBOARD_CONTROL_MAX, "save board identity and capacity");
+    memcpy(saved_choices, features, count * sizeof(*features));
+    saved_count = count;
+    ++save_requests;
+    return PANEL_UI_DASHBOARD_SAVE_QUEUED;
+}
+
+static void select_group(lv_obj_t *picker, uint16_t group)
+{
+    lv_dropdown_set_selected(picker, group);
+    lv_event_send(picker, LV_EVENT_VALUE_CHANGED, NULL);
+}
+
+static void check_large_board(const easyiot_feature_t *light)
+{
+    panel_ui_actions_t actions = {.device_summary_requested = board_summary,
+        .dashboard_selection_saved = capture_save};
+    panel_ui_set_actions(&actions);
+    require(panel_ui_uses_network(3) && !panel_ui_uses_network(2), "active network identity");
+    easyiot_discovery_event_t scan = {.state = EASYIOT_DISCOVERY_RESULTS, .network_id = 3};
+    scan.list.devices[0] = (easyiot_discovered_device_t){.hardware_id = "board-a",
+        .instance = "Catalogue", .ipv4 = "192.0.2.12", .port = 80};
+    scan.list.count = 1;
+    panel_ui_apply_discovery_event(&scan);
+    open_setting("Boards");
+    lv_event_send(touch_target("Catalogue"), LV_EVENT_CLICKED, NULL);
+    lv_obj_scroll_to_view_recursive(label("Choose controls"), LV_ANIM_OFF);
+    lv_event_send(touch_target("Choose controls"), LV_EVENT_CLICKED, NULL);
+    static easyiot_feature_t catalog[EASYIOT_FEATURE_MAX];
+    for (size_t i = 0; i < EASYIOT_FEATURE_MAX; ++i) {
+        catalog[i] = *light;
+        snprintf(catalog[i].id, sizeof(catalog[i].id), "item_%02u", (unsigned)i + 1);
+        snprintf(catalog[i].name, sizeof(catalog[i].name), "Control %02u", (unsigned)i + 1);
+    }
+    panel_ui_show_device_features("board-a", "Catalogue", catalog, EASYIOT_FEATURE_MAX, true, 9);
+    lv_obj_t *picker = find_widget(lv_scr_act(), &lv_dropdown_class, NULL);
+    require(picker && lv_dropdown_get_option_cnt(picker) == 8, "eight control groups");
+    lv_dropdown_open(picker);
+    advance(6000);
+    label("Choose controls for Home");
+    lv_dropdown_close(picker);
+    select_group(picker, 7);
+    lv_obj_t *last = find_widget(lv_scr_act(), &lv_checkbox_class, NULL);
+    require(last && strstr(lv_checkbox_get_text(last), "Control 64") &&
+            lv_obj_get_child_cnt(lv_obj_get_parent(last)) == 1, "last control independently reachable");
+    lv_obj_add_state(last, LV_STATE_CHECKED);
+    lv_event_send(last, LV_EVENT_VALUE_CHANGED, NULL);
+    label("1 selected  |  8 Home slots free");
+    select_group(picker, 0);
+    advance(6000);
+    label("1 selected  |  8 Home slots free");
+    lv_event_send(touch_target("Clear all"), LV_EVENT_CLICKED, NULL);
+    label("0 selected  |  9 Home slots free");
+    select_group(picker, 7);
+    last = find_widget(lv_scr_act(), &lv_checkbox_class, NULL);
+    require(last && !lv_obj_has_state(last, LV_STATE_CHECKED), "clear reaches hidden groups");
+    lv_obj_add_state(last, LV_STATE_CHECKED);
+    lv_event_send(last, LV_EVENT_VALUE_CHANGED, NULL);
+    select_group(picker, 0);
+    lv_event_send(touch_target("Fill available slots"), LV_EVENT_CLICKED, NULL);
+    lv_obj_t *first = find_widget(lv_scr_act(), &lv_checkbox_class, NULL);
+    require(first && lv_obj_get_child_cnt(lv_obj_get_parent(first)) == 9, "nine visible choices");
+    lv_obj_t *ninth = lv_obj_get_child(lv_obj_get_parent(first), 8);
+    lv_obj_add_state(ninth, LV_STATE_CHECKED);
+    lv_event_send(ninth, LV_EVENT_VALUE_CHANGED, NULL);
+    require(!lv_obj_has_state(ninth, LV_STATE_CHECKED), "full Home rejects extra selection");
+    select_group(picker, 7);
+    last = find_widget(lv_scr_act(), &lv_checkbox_class, NULL);
+    require(last && lv_obj_has_state(last, LV_STATE_CHECKED), "fill retains last group selection");
+    lv_obj_t *save = touch_target("Save controls");
+    lv_event_send(save, LV_EVENT_CLICKED, NULL);
+    lv_event_send(save, LV_EVENT_CLICKED, NULL);
+    require(save_requests == 1 && saved_count == 9 && !strcmp(saved_choices[8].id, "item_64"),
+            "save includes the last feature exactly once");
+    panel_ui_apply_dashboard_save_result("board-b", NULL, 0, true, NULL);
+    label("Saving dashboard...");
+    panel_ui_apply_dashboard_save_result("board-a", saved_choices, saved_count, true, NULL);
+    label("Catalogue");
+    open_setting("Time");
+    panel_ui_apply_dashboard_save_result("board-b", NULL, 0, true, NULL);
+    label("Panel time");
+    panel_ui_apply_dashboard_save_result("board-b", NULL, 0, false, "Save failed");
+    label("Panel time");
+    advance(5250);
+}
+
 static unsigned deletions;
 
 static void count_deletion(lv_event_t *event)
@@ -240,6 +334,7 @@ int main(void)
     check_idle_page("Display & menus", "RETURN TO HOME AFTER");
     check_timezone_edit();
     check_board_details(&light);
+    check_large_board(&light);
     panel_ui_refresh_dashboard("board-a", &light, 1);
 
     lv_obj_t *tile = touch_target("Desk light");

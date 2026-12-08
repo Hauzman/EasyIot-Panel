@@ -91,6 +91,20 @@ int main()
     require(!dashboard_feature_supported(&input[5]),
             "unknown climate driver must fail closed");
 
+    easyiot_feature_t catalog[EASYIOT_FEATURE_MAX]{};
+    for (size_t i = 0; i < EASYIOT_FEATURE_MAX; ++i) {
+        char id[16];
+        std::snprintf(id, sizeof(id), "item-%u", static_cast<unsigned>(i));
+        catalog[i] = feature(id, i != 0 && i != 8, 0);
+    }
+    const size_t available = dashboard_collect_supported_features(
+        catalog, EASYIOT_FEATURE_MAX, catalog, EASYIOT_FEATURE_MAX);
+    require(available == EASYIOT_FEATURE_MAX - 2 &&
+            std::strcmp(catalog[0].id, "item-1") == 0 &&
+            std::strcmp(catalog[7].id, "item-9") == 0 &&
+            std::strcmp(catalog[available - 1].id, "item-63") == 0,
+            "in-place filtering keeps eligible controls beyond the first nine");
+
     easyiot_feature_t limited[1]{};
     require(dashboard_collect_supported_features(
                 input, sizeof(input) / sizeof(input[0]), limited, 1) == 1,

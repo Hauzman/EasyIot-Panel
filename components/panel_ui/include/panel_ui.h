@@ -105,6 +105,8 @@ typedef struct {
 #define PANEL_UI_DASHBOARD_CONTROL_MAX 9
 
 void panel_ui_set_actions(const panel_ui_actions_t *actions);
+// Call under the UI lock when delivering a profile-specific storage result.
+bool panel_ui_uses_network(uint64_t network_id);
 void panel_ui_set_dashboard_available(bool available);
 void panel_ui_set_color_scheme(panel_color_scheme_t scheme);
 void panel_ui_set_display_settings(panel_display_settings_t settings);

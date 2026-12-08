@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "lvgl.h"
 #include "dashboard_layout.h"
 #include "dashboard_model.h"
@@ -127,7 +128,7 @@ static dashboard_control_t
 static size_t s_dashboard_control_count;
 static bool s_dashboard_redraw_due;
 static bool s_dashboard_wifi_online;
-static uint64_t s_discovery_network_id;
+static uint64_t s_current_network_id;
 static bool s_dashboard_available;
 static bool s_dashboard_opened;
 static panel_color_scheme_t s_color_scheme = PANEL_COLOR_SCHEME_DARK;
@@ -168,15 +169,12 @@ static panel_timezone_t s_timezone = PANEL_TIMEZONE_UTC;
 static bool s_timezone_pending;
 static panel_time_settings_handles_t s_time_handles;
 static char s_feature_device_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
-static easyiot_feature_t s_feature_options[EASYIOT_FEATURE_MAX];
-static lv_obj_t *s_feature_checks[EASYIOT_FEATURE_MAX];
-static lv_obj_t *s_feature_select_all_button;
-static lv_obj_t *s_feature_clear_all_button;
+static EXT_RAM_BSS_ATTR easyiot_feature_t s_feature_options[EASYIOT_FEATURE_MAX];
+static panel_feature_selector_handles_t s_feature_view;
+static bool s_feature_selected[EASYIOT_FEATURE_MAX];
 static size_t s_feature_option_count;
 static bool s_feature_configured;
 static bool s_feature_initial[EASYIOT_FEATURE_MAX];
-static lv_obj_t *s_feature_status;
-static lv_obj_t *s_feature_apply_button;
 static size_t s_feature_selection_limit;
 static bool s_board_list_from_settings;
 static panel_devices_tab_t s_devices_tab = PANEL_DEVICES_TAB_DISCOVER;
@@ -231,6 +229,11 @@ static bool dashboard_device_session_status(
 void panel_ui_set_actions(const panel_ui_actions_t *actions)
 {
     if (actions) s_actions = *actions;
+}
+
+bool panel_ui_uses_network(uint64_t network_id)
+{
+    return network_id && network_id == s_current_network_id;
 }
 
 void panel_ui_set_dashboard_available(bool available)
@@ -329,14 +332,11 @@ static bool menu_can_return_home(void)
                dropdown_matches_saved(s_display_handles.timeout, s_display_settings.screen) &&
                dropdown_matches_saved(s_display_handles.menu_timeout, s_display_settings.menu);
     case VIEW_DEVICE_FEATURES:
-        if (!s_feature_configured || !s_feature_apply_button ||
-            lv_obj_has_state(s_feature_apply_button, LV_STATE_DISABLED)) return false;
-        for (size_t i = 0; i < s_feature_option_count; ++i) {
-            if (!s_feature_checks[i] ||
-                lv_obj_has_state(s_feature_checks[i], LV_STATE_CHECKED) != s_feature_initial[i])
-                return false;
-        }
-        return true;
+        if (!s_feature_configured || !s_feature_view.apply ||
+            lv_obj_has_state(s_feature_view.apply, LV_STATE_DISABLED)) return false;
+        return (!s_feature_view.range || !lv_dropdown_is_open(s_feature_view.range)) &&
+               !memcmp(s_feature_selected, s_feature_initial,
+                       s_feature_option_count * sizeof(s_feature_selected[0]));
     case VIEW_UPDATES:
         return s_update_result.state != PANEL_UPDATE_CHECKING;
     case VIEW_BOARD_UPDATES:
@@ -446,10 +446,7 @@ static void clear_view_handles(void)
     panel_startup_view_reset();
     s_session_badge = NULL;
     memset(&s_environment_handles, 0, sizeof(s_environment_handles));
-    s_feature_status = NULL;
-    s_feature_apply_button = NULL;
-    s_feature_select_all_button = NULL;
-    s_feature_clear_all_button = NULL;
+    memset(&s_feature_view, 0, sizeof(s_feature_view));
     s_navigation_overlay = NULL;
     s_confirmation_overlay = NULL;
     s_appearance_detail = NULL;
@@ -1871,26 +1868,27 @@ static size_t feature_selected_count(void)
 {
     size_t count = 0;
     for (size_t index = 0; index < s_feature_option_count; ++index)
-        if (s_feature_checks[index] &&
-            lv_obj_has_state(s_feature_checks[index], LV_STATE_CHECKED))
-            ++count;
+        if (s_feature_selected[index]) ++count;
     return count;
 }
 
 static void update_feature_capacity_status(bool capacity_reached)
 {
-    if (!s_feature_status) return;
+    if (!s_feature_view.status) return;
     char status[80];
     if (s_feature_selection_limit == 0)
         snprintf(status, sizeof(status), "Home is full. Free a slot on another board.");
     else if (capacity_reached)
         snprintf(status, sizeof(status), "At the limit. Clear one choice to select another.");
-    else
-        snprintf(status, sizeof(status), "%u selected  /  limit %u",
-                 (unsigned)feature_selected_count(), (unsigned)s_feature_selection_limit);
-    lv_label_set_text(s_feature_status, status);
+    else {
+        const size_t selected = feature_selected_count();
+        const size_t free_slots = selected < s_feature_selection_limit ? s_feature_selection_limit - selected : 0;
+        snprintf(status, sizeof(status), "%u selected  |  %u Home slot%s free",
+                 (unsigned)selected, (unsigned)free_slots, free_slots == 1 ? "" : "s");
+    }
+    lv_label_set_text(s_feature_view.status, status);
     lv_obj_set_style_text_color(
-        s_feature_status,
+        s_feature_view.status,
         panel_theme_color(capacity_reached ? COLOR_WARNING : COLOR_MUTED), 0);
 }
 
@@ -1898,8 +1896,11 @@ static void feature_checkbox_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_VALUE_CHANGED) return;
     lv_obj_t *check = lv_event_get_target(event);
-    if (lv_obj_has_state(check, LV_STATE_CHECKED) &&
-        feature_selected_count() > s_feature_selection_limit) {
+    size_t index = (size_t)(uintptr_t)lv_event_get_user_data(event);
+    if (index >= s_feature_option_count || check != s_feature_view.checks[index]) return;
+    s_feature_selected[index] = lv_obj_has_state(check, LV_STATE_CHECKED);
+    if (s_feature_selected[index] && feature_selected_count() > s_feature_selection_limit) {
+        s_feature_selected[index] = false;
         lv_obj_clear_state(check, LV_STATE_CHECKED);
         update_feature_capacity_status(true);
         return;
@@ -1911,16 +1912,17 @@ static void set_feature_selection_enabled(bool enabled)
 {
     const lv_state_t state = LV_STATE_DISABLED;
     for (size_t index = 0; index < s_feature_option_count; ++index) {
-        if (!s_feature_checks[index]) continue;
+        if (!s_feature_view.checks[index]) continue;
         if (enabled)
-            lv_obj_clear_state(s_feature_checks[index], state);
+            lv_obj_clear_state(s_feature_view.checks[index], state);
         else
-            lv_obj_add_state(s_feature_checks[index], state);
+            lv_obj_add_state(s_feature_view.checks[index], state);
     }
     lv_obj_t *buttons[] = {
-        s_feature_select_all_button,
-        s_feature_clear_all_button,
-        s_feature_apply_button,
+        s_feature_view.select_all,
+        s_feature_view.clear_all,
+        s_feature_view.apply,
+        s_feature_view.range,
     };
     for (size_t index = 0; index < sizeof(buttons) / sizeof(buttons[0]);
          ++index) {
@@ -1930,25 +1932,23 @@ static void set_feature_selection_enabled(bool enabled)
         else
             lv_obj_add_state(buttons[index], state);
     }
-    if (enabled && s_feature_select_all_button &&
-        s_feature_selection_limit == 0)
-        lv_obj_add_state(s_feature_select_all_button, state);
+    if (enabled && s_feature_view.select_all &&
+        (!s_feature_option_count || !s_feature_selection_limit))
+        lv_obj_add_state(s_feature_view.select_all, state);
+    if (enabled && !s_feature_option_count && s_feature_view.clear_all)
+        lv_obj_add_state(s_feature_view.clear_all, state);
 }
 
 static void feature_select_all_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
-    bool selection[EASYIOT_FEATURE_MAX] = {false};
-    for (size_t index = 0; index < s_feature_option_count; ++index)
-        selection[index] = s_feature_checks[index] &&
-            lv_obj_has_state(s_feature_checks[index], LV_STATE_CHECKED);
-    panel_ui_select_all(selection, s_feature_option_count, s_feature_selection_limit);
+    panel_ui_select_all(s_feature_selected, s_feature_option_count, s_feature_selection_limit);
     for (size_t index = 0; index < s_feature_option_count; ++index) {
-        if (!s_feature_checks[index]) continue;
-        if (selection[index])
-            lv_obj_add_state(s_feature_checks[index], LV_STATE_CHECKED);
+        if (!s_feature_view.checks[index]) continue;
+        if (s_feature_selected[index])
+            lv_obj_add_state(s_feature_view.checks[index], LV_STATE_CHECKED);
         else
-            lv_obj_clear_state(s_feature_checks[index], LV_STATE_CHECKED);
+            lv_obj_clear_state(s_feature_view.checks[index], LV_STATE_CHECKED);
     }
     update_feature_capacity_status(false);
 }
@@ -1956,20 +1956,21 @@ static void feature_select_all_event(lv_event_t *event)
 static void feature_clear_all_event(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
+    memset(s_feature_selected, 0, sizeof(s_feature_selected));
     for (size_t index = 0; index < s_feature_option_count; ++index)
-        if (s_feature_checks[index])
-            lv_obj_clear_state(s_feature_checks[index], LV_STATE_CHECKED);
+        if (s_feature_view.checks[index])
+            lv_obj_clear_state(s_feature_view.checks[index], LV_STATE_CHECKED);
     update_feature_capacity_status(false);
 }
 
 static void feature_apply_event(lv_event_t *event)
 {
-    if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED ||
+        lv_obj_has_state(lv_event_get_target(event), LV_STATE_DISABLED)) return;
     easyiot_feature_t selected[PANEL_UI_DASHBOARD_CONTROL_MAX];
     size_t count = 0;
     for (size_t index = 0; index < s_feature_option_count; ++index) {
-        if (s_feature_checks[index] &&
-            lv_obj_has_state(s_feature_checks[index], LV_STATE_CHECKED) &&
+        if (s_feature_selected[index] &&
             count < PANEL_UI_DASHBOARD_CONTROL_MAX)
             selected[count++] = s_feature_options[index];
     }
@@ -1979,21 +1980,21 @@ static void feature_apply_event(lv_event_t *event)
                   s_feature_device_id, selected, count, s_actions.context)
             : PANEL_UI_DASHBOARD_SAVE_INVALID;
     if (result != PANEL_UI_DASHBOARD_SAVE_QUEUED) {
-        if (s_feature_status) {
+        if (s_feature_view.status) {
             const char *detail = "Invalid dashboard selection";
             if (result == PANEL_UI_DASHBOARD_SAVE_CAPACITY)
                 detail = "Dashboard full - remove another control";
             else if (result == PANEL_UI_DASHBOARD_SAVE_BUSY)
                 detail = "Save busy - try again";
-            lv_label_set_text(s_feature_status, detail);
-            lv_obj_set_style_text_color(s_feature_status,
+            lv_label_set_text(s_feature_view.status, detail);
+            lv_obj_set_style_text_color(s_feature_view.status,
                                         panel_theme_color(COLOR_ERROR), 0);
         }
         return;
     }
-    if (s_feature_status) {
-        lv_label_set_text(s_feature_status, "Saving dashboard...");
-        lv_obj_set_style_text_color(s_feature_status,
+    if (s_feature_view.status) {
+        lv_label_set_text(s_feature_view.status, "Saving dashboard...");
+        lv_obj_set_style_text_color(s_feature_view.status,
                                     panel_theme_color(COLOR_INFO), 0);
     }
     set_feature_selection_enabled(false);
@@ -2001,8 +2002,8 @@ static void feature_apply_event(lv_event_t *event)
 
 static void feature_back_event(lv_event_t *event)
 {
-    if (lv_event_get_code(event) != LV_EVENT_CLICKED || !s_feature_apply_button ||
-        lv_obj_has_state(s_feature_apply_button, LV_STATE_DISABLED)) return;
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED || !s_feature_view.apply ||
+        lv_obj_has_state(s_feature_view.apply, LV_STATE_DISABLED)) return;
     panel_ui_device_summary_t summary = {0};
     if (s_feature_device_id[0] && s_actions.device_summary_requested &&
         s_actions.device_session_release_requested &&
@@ -2013,6 +2014,13 @@ static void feature_back_event(lv_event_t *event)
                                                    s_actions.context);
     if (s_devices_tab == PANEL_DEVICES_TAB_DASHBOARD) create_board_detail();
     else return_to_board_list(s_feature_device_id);
+}
+
+static void feature_range_event(lv_event_t *event)
+{
+    if (s_view == VIEW_DEVICE_FEATURES && lv_event_get_code(event) == LV_EVENT_VALUE_CHANGED)
+        panel_feature_selector_render_range(&s_feature_view, s_feature_options, s_feature_option_count,
+                                           s_feature_selected, feature_checkbox_event);
 }
 
 void panel_ui_show_device_features(const char *hardware_id,
@@ -2032,7 +2040,6 @@ void panel_ui_show_device_features(const char *hardware_id,
     strlcpy(s_feature_device_id, hardware_id, sizeof(s_feature_device_id));
     s_feature_option_count = dashboard_collect_supported_features(
         features, feature_count, s_feature_options, EASYIOT_FEATURE_MAX);
-    memset(s_feature_checks, 0, sizeof(s_feature_checks));
     s_feature_selection_limit =
         selection_limit < PANEL_UI_DASHBOARD_CONTROL_MAX
             ? selection_limit
@@ -2058,17 +2065,12 @@ void panel_ui_show_device_features(const char *hardware_id,
         // select every feature and fill the dashboard.
         s_feature_initial[index] = already_selected;
     }
-    panel_feature_selector_handles_t handles = {0};
+    memcpy(s_feature_selected, s_feature_initial, s_feature_option_count * sizeof(s_feature_selected[0]));
     panel_feature_selector_view_create(
         device_name, s_feature_options, s_feature_option_count,
-        s_feature_selection_limit, s_feature_initial, feature_back_event,
+        s_feature_selection_limit, s_feature_selected, feature_back_event,
         feature_checkbox_event, feature_select_all_event,
-        feature_clear_all_event, feature_apply_event, &handles);
-    memcpy(s_feature_checks, handles.checks, sizeof(s_feature_checks));
-    s_feature_select_all_button = handles.select_all;
-    s_feature_clear_all_button = handles.clear_all;
-    s_feature_status = handles.status;
-    s_feature_apply_button = handles.apply;
+        feature_clear_all_event, feature_apply_event, feature_range_event, &s_feature_view);
     update_feature_capacity_status(false);
 }
 
@@ -2078,9 +2080,15 @@ void panel_ui_apply_dashboard_save_result(
 {
     if (!hardware_id || !hardware_id[0]) return;
     if (saved) {
-        const bool selected_from_feature_list =
-            s_view == VIEW_DEVICE_FEATURES;
+        const bool selected_from_feature_list = s_view == VIEW_DEVICE_FEATURES &&
+            strcmp(s_feature_device_id, hardware_id) == 0;
+        const bool cleared_from_detail = s_view == VIEW_BOARD_DETAIL &&
+            strcmp(s_selected_device.hardware_id, hardware_id) == 0;
         merge_dashboard(hardware_id, features, feature_count, false);
+        if (!selected_from_feature_list && !cleared_from_detail) {
+            if (s_view == VIEW_DEVICE_DISCOVERY) render_device_rows();
+            return;
+        }
         if (selected_from_feature_list && s_devices_tab != PANEL_DEVICES_TAB_DASHBOARD) {
             s_board_list_scroll = 0;
             s_devices_tab = PANEL_DEVICES_TAB_DASHBOARD;
@@ -2093,11 +2101,11 @@ void panel_ui_apply_dashboard_save_result(
     if (s_view == VIEW_BOARD_DETAIL && strcmp(hardware_id, s_selected_device.hardware_id) == 0)
         board_action_status(detail && detail[0] ? detail : "Remove failed", PANEL_COLOR_ERROR);
     if (s_view == VIEW_DEVICE_FEATURES &&
-        strcmp(s_feature_device_id, hardware_id) == 0 && s_feature_status) {
-        lv_label_set_text(s_feature_status,
+        strcmp(s_feature_device_id, hardware_id) == 0 && s_feature_view.status) {
+        lv_label_set_text(s_feature_view.status,
                           detail && detail[0] ? detail
                                               : "Dashboard save failed");
-        lv_obj_set_style_text_color(s_feature_status,
+        lv_obj_set_style_text_color(s_feature_view.status,
                                     panel_theme_color(COLOR_ERROR), 0);
         set_feature_selection_enabled(true);
     }
@@ -2113,8 +2121,12 @@ void panel_ui_apply_saved_device_remove_result(
            sizeof(s_pending_saved_device_id));
     if (removed) {
         merge_dashboard(hardware_id, NULL, 0, false);
-        s_devices_tab = PANEL_DEVICES_TAB_DASHBOARD;
-        return_to_board_list(NULL);
+        if (s_view == VIEW_BOARD_DETAIL && !strcmp(hardware_id, s_selected_device.hardware_id)) {
+            s_devices_tab = PANEL_DEVICES_TAB_DASHBOARD;
+            return_to_board_list(NULL);
+        } else if (s_view == VIEW_DEVICE_DISCOVERY) {
+            panel_ui_create_device_discovery(NULL);
+        }
         return;
     }
     if (s_view == VIEW_BOARD_DETAIL && strcmp(hardware_id, s_selected_device.hardware_id) == 0) {
@@ -2857,7 +2869,7 @@ void panel_ui_refresh_dashboard(const char *hardware_id,
 
 void panel_ui_apply_discovery_event(const easyiot_discovery_event_t *event)
 {
-    if (!event || !s_dashboard_wifi_online || event->network_id != s_discovery_network_id) return;
+    if (!event || !s_dashboard_wifi_online || event->network_id != s_current_network_id) return;
     s_discovery_state = event->state;
     s_device_count = 0;
     memset(s_device_discovered, 0, sizeof(s_device_discovered));
@@ -3129,9 +3141,9 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
     if (event->state != PANEL_WIFI_SCANNING)
         s_dashboard_wifi_online = event->state == PANEL_WIFI_ONLINE;
     const bool network_changed = event->state == PANEL_WIFI_ONLINE && event->network_id &&
-        s_discovery_network_id && event->network_id != s_discovery_network_id;
+        s_current_network_id && event->network_id != s_current_network_id;
     if (event->state == PANEL_WIFI_ONLINE && event->network_id)
-        s_discovery_network_id = event->network_id;
+        s_current_network_id = event->network_id;
     if ((dashboard_was_online && !s_dashboard_wifi_online) || network_changed) {
         s_device_count = 0;
         memset(s_device_discovered, 0, sizeof(s_device_discovered));

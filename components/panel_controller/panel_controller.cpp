@@ -764,9 +764,9 @@ panel_ui_dashboard_save_request_t dashboard_selection_saved(
         }
     }
     xSemaphoreGive(s_device_registry_mutex);
-    if (!command.network_id) {
+    if (!panel_ui_uses_network(command.network_id)) {
         secure_zero(&command, sizeof(command));
-        return PANEL_UI_DASHBOARD_SAVE_INVALID;
+        return PANEL_UI_DASHBOARD_SAVE_BUSY;
     }
     const panel_dashboard_update_result_t update =
         panel_dashboard_replace_device(&command.previous, hardware_id,
@@ -811,9 +811,9 @@ panel_ui_dashboard_save_request_t dashboard_order_saved(
     command.network_id = s_dashboard_network_id;
     command.previous = s_dashboard_registry;
     xSemaphoreGive(s_device_registry_mutex);
-    if (!command.network_id) {
+    if (!panel_ui_uses_network(command.network_id)) {
         secure_zero(&command, sizeof(command));
-        return PANEL_UI_DASHBOARD_SAVE_INVALID;
+        return PANEL_UI_DASHBOARD_SAVE_BUSY;
     }
     const panel_dashboard_update_result_t update = panel_dashboard_reorder(
         &command.previous, order, order_count, &command.updated);
@@ -883,6 +883,8 @@ void apply_saved_device_removal(dashboard_persist_command_t &command)
     bool journal_started = false;
     bool journal_pending = false;
     bool profiles_saved = false;
+    uint64_t removal_network_id = 0;
+    size_t remaining_controls = 0;
     bool completed = false;
     esp_err_t result = ESP_ERR_INVALID_STATE;
 
@@ -912,6 +914,8 @@ void apply_saved_device_removal(dashboard_persist_command_t &command)
                     &s_dashboard_registry))
                 std::memset(&s_dashboard_registry, 0,
                             sizeof(s_dashboard_registry));
+            removal_network_id = s_dashboard_network_id;
+            remaining_controls = s_dashboard_registry.count;
             if (completed) s_device_registry = updated_devices;
         } else if (journal_started) {
             const esp_err_t cancelled = panel_storage_cancel_device_removal();
@@ -936,8 +940,8 @@ void apply_saved_device_removal(dashboard_persist_command_t &command)
                  esp_err_to_name(result));
 
     panel_platform_lock();
-    if (profiles_saved)
-        panel_ui_set_dashboard_available(s_dashboard_registry.count > 0);
+    if (profiles_saved && panel_ui_uses_network(removal_network_id))
+        panel_ui_set_dashboard_available(remaining_controls > 0);
     panel_ui_apply_saved_device_remove_result(
         command.hardware_id, completed,
         completed ? "Board removed"
@@ -1077,8 +1081,8 @@ void persistence_task(void *)
                 }
         }
         xSemaphoreGive(s_device_registry_mutex);
-        if (!command.order_only && result == ESP_OK &&
-            command.feature_count == 0) {
+        if (!command.order_only && result == ESP_OK && applies_to_active_profile &&
+            command.feature_count == 0 && command.network_id == panel_wifi_active_network_id()) {
             const esp_err_t released =
                 easyiot_session_release(command.hardware_id);
             if (released != ESP_OK && released != ESP_ERR_NOT_FOUND)
@@ -1086,18 +1090,17 @@ void persistence_task(void *)
                          esp_err_to_name(released));
         }
         panel_platform_lock();
-        if (result == ESP_OK && applies_to_active_profile)
-            panel_ui_set_dashboard_available(command.updated.count > 0);
-        if (command.order_only)
-            panel_ui_apply_dashboard_order_save_result(
-                result == ESP_OK,
-                result == ESP_OK ? "Order saved" : "Order save failed");
-        else
-            panel_ui_apply_dashboard_save_result(
-                command.hardware_id, command.features, command.feature_count,
-                result == ESP_OK,
-                result == ESP_OK ? "Dashboard saved"
-                                 : "Dashboard save failed");
+        if (panel_ui_uses_network(command.network_id)) {
+            if (result == ESP_OK)
+                panel_ui_set_dashboard_available(command.updated.count > 0);
+            if (command.order_only)
+                panel_ui_apply_dashboard_order_save_result(
+                    result == ESP_OK, result == ESP_OK ? "Order saved" : "Order save failed");
+            else
+                panel_ui_apply_dashboard_save_result(
+                    command.hardware_id, command.features, command.feature_count,
+                    result == ESP_OK, result == ESP_OK ? "Dashboard saved" : "Dashboard save failed");
+        }
         panel_platform_unlock();
         secure_zero(s_profile_previous, sizeof(*s_profile_previous));
         secure_zero(s_profile_updated, sizeof(*s_profile_updated));
@@ -1302,8 +1305,6 @@ void session_event_task(void *)
     // This task is the only consumer. Keep the large bounded config model out
     // of its stack and copy it before taking the LVGL lock.
     static EXT_RAM_BSS_ATTR easyiot_config_t config;
-    static EXT_RAM_BSS_ATTR easyiot_feature_t
-        dashboard_features[PANEL_UI_DASHBOARD_CONTROL_MAX];
     static EXT_RAM_BSS_ATTR easyiot_session_request_t active_request;
     static EXT_RAM_BSS_ATTR panel_device_credentials_t credentials;
     static EXT_RAM_BSS_ATTR panel_device_registry_t refreshed;
@@ -1325,7 +1326,6 @@ void session_event_task(void *)
                     last_endpoint_recovery_scan_us = now;
             }
         }
-        std::memset(dashboard_features, 0, sizeof(dashboard_features));
         size_t dashboard_feature_count = 0;
         easyiot_session_event_t rendered_event = event;
         const bool metadata_refresh =
@@ -1335,6 +1335,7 @@ void session_event_task(void *)
         const bool restored = event.state == EASYIOT_SESSION_CONFIG_READY &&
                               event.automatic_restore;
         bool config_loaded = false;
+        uint64_t snapshot_network_id = 0;
         bool configured = false;
         bool dashboard_profile_saved = false;
         if (config_snapshot) {
@@ -1387,15 +1388,10 @@ void session_event_task(void *)
                         secure_zero(&active_request, sizeof(active_request));
                     }
                 }
-                for (size_t index = 0; index < config.feature_count; ++index) {
-                    if (!dashboard_feature_supported(&config.features[index]))
-                        continue;
-                    if (dashboard_feature_count >=
-                        PANEL_UI_DASHBOARD_CONTROL_MAX)
-                        break;
-                    dashboard_features[dashboard_feature_count++] =
-                        config.features[index];
-                }
+                // Filter the worker-owned snapshot in place. The nine-slot limit
+                // applies after the user selects from the full feature catalog.
+                dashboard_feature_count = dashboard_collect_supported_features(
+                    config.features, config.feature_count, config.features, EASYIOT_FEATURE_MAX);
             }
             if (!metadata_refresh && dashboard_feature_count == 0) {
                 rendered_event.state = EASYIOT_SESSION_UNSUPPORTED_FEATURES;
@@ -1432,7 +1428,7 @@ void session_event_task(void *)
                         &dashboard_active_update) ||
                     !panel_dashboard_refresh_presentations(
                         &dashboard_active_update, event.hardware_id,
-                        dashboard_features,
+                        config.features,
                         dashboard_feature_count, &dashboard_cache_update,
                         &cache_changed)) {
                     ESP_LOGE(kTag,
@@ -1466,6 +1462,7 @@ void session_event_task(void *)
                              esp_err_to_name(saved));
                 }
             }
+            snapshot_network_id = s_dashboard_network_id;
             dashboard_snapshot = s_dashboard_registry;
             configured = dashboard_has_device(dashboard_snapshot,
                                               event.hardware_id);
@@ -1480,7 +1477,7 @@ void session_event_task(void *)
         panel_platform_lock();
         if (config_loaded) refresh_board_update();
         panel_ui_apply_session_event(&rendered_event);
-        if (config_loaded) {
+        if (config_loaded && panel_ui_uses_network(snapshot_network_id)) {
             const bool foreground_feature_selection =
                 panel_ui_config_opens_feature_selection(
                     metadata_refresh, restored, dashboard_feature_count);
@@ -1500,10 +1497,10 @@ void session_event_task(void *)
                          feature < dashboard_feature_count; ++feature)
                         if (std::strcmp(
                                 dashboard_snapshot.items[item].stable_id,
-                                dashboard_features[feature].id) == 0 &&
+                                config.features[feature].id) == 0 &&
                             chosen_count < PANEL_UI_DASHBOARD_CONTROL_MAX)
                             chosen[chosen_count++] =
-                                dashboard_features[feature];
+                                config.features[feature];
                 }
                 // Restored/background sessions may refresh the dashboard model,
                 // but must not pull the user out of an active setup or settings
@@ -1529,7 +1526,7 @@ void session_event_task(void *)
                         ? PANEL_UI_DASHBOARD_CONTROL_MAX - other_controls
                         : 0;
                 panel_ui_show_device_features(event.hardware_id, config.node_id,
-                                              dashboard_features,
+                                              config.features,
                                               dashboard_feature_count,
                                               configured, selection_limit);
             }
