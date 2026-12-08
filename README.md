@@ -197,8 +197,9 @@ using its synchronized clock. After you confirm, it asks that board to run its
 own updater. The panel checks the version through the board’s local API when it
 reconnects.
 On a panel with the two-slot updater, a green **FW.** label with a download
-arrow means a newer panel update is available. Tap it, choose **Update**, and
-confirm the version. Keep the panel powered while the bar fills. After the
+arrow means a newer panel update is available. Tap it to compare **Installed firmware**
+with **Available firmware** (or **Test firmware**). Tap **Update** and confirm the
+version. Keep the panel powered while the bar fills. After the
 restart, tap **FW.** again to check the installed build. A panel with the
 original factory partition layout needs a USB migration before it can install
 over Wi-Fi. The signed `.ota` file is for the panel updater only.

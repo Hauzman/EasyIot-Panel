@@ -186,6 +186,7 @@ static bool s_show_offline_saved;
 static lv_coord_t s_board_list_scroll;
 static lv_obj_t *s_navigation_overlay;
 static lv_obj_t *s_confirmation_overlay;
+static bool s_confirming_panel_install;
 static char s_confirmation_board_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
 static char s_pending_saved_device_id[EASYIOT_SESSION_HARDWARE_ID_MAX + 1];
 static panel_wifi_setup_page_t s_wifi_setup_page = PANEL_WIFI_SETUP_METHODS;
@@ -459,6 +460,7 @@ static void clear_view_handles(void)
     memset(&s_feature_view, 0, sizeof(s_feature_view));
     s_navigation_overlay = NULL;
     s_confirmation_overlay = NULL;
+    s_confirming_panel_install = false;
     s_appearance_detail = NULL;
     s_theme_button = NULL;
     memset(&s_arrange_handles, 0, sizeof(s_arrange_handles));
@@ -857,6 +859,7 @@ static void close_confirmation_dialog(void)
     if (s_confirmation_overlay) lv_obj_del(s_confirmation_overlay);
     memset(&s_board_update_confirmation, 0, sizeof(s_board_update_confirmation));
     s_confirmation_overlay = NULL;
+    s_confirming_panel_install = false;
     s_confirmation_board_id[0] = '\0';
     s_forget_network_id = 0;
 }
@@ -2436,6 +2439,13 @@ static void render_dashboard_firmware(void)
 
 void panel_ui_apply_update_result(const panel_update_result_t *result)
 {
+    if (!result) return;
+    if (s_confirming_panel_install &&
+        ((result->state != PANEL_UPDATE_NEWER && result->state != PANEL_UPDATE_INSTALL_FAILED) ||
+         result->preview != s_update_result.preview ||
+         strcmp(result->version, s_update_result.version) ||
+         strcmp(result->asset_url, s_update_result.asset_url)))
+        close_confirmation_dialog();
     s_update_result = *result;
     if (s_release_check_timer && result->state != PANEL_UPDATE_CHECKING) {
         s_last_update_result_tick = lv_tick_get();
@@ -2482,7 +2492,7 @@ static bool install_available(void)
 
 static void confirm_install_event(lv_event_t *event)
 {
-    if (lv_event_get_code(event) != LV_EVENT_CLICKED || !s_confirmation_overlay) return;
+    if (lv_event_get_code(event) != LV_EVENT_CLICKED || !s_confirming_panel_install) return;
     close_confirmation_dialog();
     if (!install_available() || !s_actions.install_release) return;
     s_update_result.percent = 0;
@@ -2501,6 +2511,7 @@ static void offer_install_event(lv_event_t *event)
     s_confirmation_overlay = panel_confirm_dialog_create(
         lv_scr_act(), "Update panel?", detail, "UPDATE", PANEL_COLOR_ERROR,
         confirmation_cancel_event, confirm_install_event);
+    s_confirming_panel_install = s_confirmation_overlay != NULL;
 }
 
 static void create_updates_view(lv_event_cb_t back)
@@ -3205,7 +3216,7 @@ void panel_ui_apply_wifi_event(const panel_wifi_event_t *event, panel_wifi_view_
     if (event->state == PANEL_WIFI_ONLINE && event->network_id)
         s_current_network_id = event->network_id;
     if ((dashboard_was_online && !s_dashboard_wifi_online) || network_changed) {
-        if (s_forget_network_id && s_confirmation_overlay) close_confirmation_dialog();
+        if (s_confirming_panel_install || s_forget_network_id) close_confirmation_dialog();
         s_device_count = 0;
         memset(s_device_discovered, 0, sizeof(s_device_discovered));
         s_discovery_state = EASYIOT_DISCOVERY_RESULTS;

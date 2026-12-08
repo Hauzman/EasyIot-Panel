@@ -8,6 +8,10 @@ validated until the relevant acceptance gate is recorded.
 
 ## Unreleased
 
+- Panel updates shows the installed and offered builds together. The target stays
+  visible during download and after a failed attempt. If the offer changes or
+  Wi-Fi drops before confirmation, the panel asks you to review the update again.
+
 - In Wi-Fi settings, Back from password entry restores the selected scan result.
   Back from manual entry returns to the setup choices. A pending Forget request
   expires if the panel disconnects or switches to another saved network.

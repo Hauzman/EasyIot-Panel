@@ -175,6 +175,74 @@ static void check_wifi_navigation(void)
     panel_ui_apply_wifi_event(&wifi, PANEL_WIFI_VIEW_HOME);
 }
 
+static unsigned panel_installs;
+static bool install_simulated_release(const panel_update_result_t *release)
+{
+    require(!strcmp(release->version, "1.2.4") && !strcmp(release->asset_url, "fixture-b"),
+            "installation uses the exact confirmed release");
+    ++panel_installs;
+    return true;
+}
+
+static void check_panel_updates(void)
+{
+    panel_ui_actions_t actions = {.install_release = install_simulated_release};
+    panel_ui_set_actions(&actions);
+    open_setting("Updates");
+    panel_update_result_t release = {.state = PANEL_UPDATE_NEWER, .version = "1.2.3",
+                                    .asset_url = "fixture-a"};
+    panel_ui_apply_update_result(&release);
+    label("Available firmware");
+    label("1.2.3");
+    tap(LV_SYMBOL_DOWNLOAD "  Update");
+    label("Update panel?");
+    panel_ui_apply_update_result(&release);
+    label("UPDATE");
+    strcpy(release.asset_url, "fixture-b");
+    panel_ui_apply_update_result(&release);
+    require(!find_widget(lv_scr_act(), &lv_label_class, "UPDATE"), "changed asset closes confirmation");
+    tap(LV_SYMBOL_DOWNLOAD "  Update");
+    strcpy(release.version, "1.2.4");
+    release.preview = true;
+    panel_ui_apply_update_result(&release);
+    require(!find_widget(lv_scr_act(), &lv_label_class, "UPDATE"), "changed version closes confirmation");
+    label("Test firmware");
+    tap(LV_SYMBOL_DOWNLOAD "  Update");
+    panel_wifi_event_t wifi = {.state = PANEL_WIFI_RECONNECTING};
+    panel_ui_apply_wifi_event(&wifi, PANEL_WIFI_VIEW_KEEP);
+    require(!find_widget(lv_scr_act(), &lv_label_class, "UPDATE") &&
+            !find_widget(lv_scr_act(), &lv_label_class, LV_SYMBOL_DOWNLOAD "  Update") &&
+            !panel_installs, "link loss cancels the offer without starting an install");
+    label("Connect Wi-Fi to check");
+    wifi = (panel_wifi_event_t){.state = PANEL_WIFI_ONLINE, .network_id = 1};
+    panel_ui_apply_wifi_event(&wifi, PANEL_WIFI_VIEW_KEEP);
+    tap(LV_SYMBOL_DOWNLOAD "  Update");
+    tap("UPDATE");
+    require(panel_installs == 1, "one confirmation starts one install");
+    release.state = PANEL_UPDATE_DOWNLOADING;
+    release.percent = 67;
+    panel_ui_apply_update_result(&release);
+    advance(6250);
+    label("Downloading firmware  67%");
+    label("1.2.4");
+    lv_obj_t *bar = find_widget(lv_scr_act(), &lv_bar_class, NULL);
+    require(bar && lv_bar_get_value(bar) == 67, "progress bar matches the download");
+    release.state = PANEL_UPDATE_VERIFYING;
+    panel_ui_apply_update_result(&release);
+    label("Verifying firmware...");
+    release.state = PANEL_UPDATE_INSTALL_FAILED;
+    panel_ui_apply_update_result(&release);
+    label("Update failed. You can try again.");
+    label("1.2.4");
+    release.state = PANEL_UPDATE_CURRENT;
+    panel_ui_apply_update_result(&release);
+    require(!find_widget(lv_scr_act(), &lv_label_class, "1.2.4") &&
+            !find_widget(lv_scr_act(), &lv_label_class, LV_SYMBOL_DOWNLOAD "  Update"),
+            "up-to-date firmware shows only the installed version");
+    tap(LV_SYMBOL_LEFT);
+    label("Display & menus");
+}
+
 static bool board_summary(const char *id, panel_ui_device_summary_t *summary, void *context)
 {
     (void)context;
@@ -561,6 +629,7 @@ int main(void)
     check_timezone_edit();
     check_diagnostics_refresh();
     check_wifi_navigation();
+    check_panel_updates();
     check_board_details(&light);
     check_large_board(&light);
     panel_ui_refresh_dashboard("board-a", &light, 1);

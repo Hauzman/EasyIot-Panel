@@ -4,6 +4,9 @@
 #include "panel_updates.h"
 
 typedef struct {
+    lv_obj_t *target_row;
+    lv_obj_t *target_label;
+    lv_obj_t *target_version;
     lv_obj_t *status;
     lv_obj_t *activity;
     lv_obj_t *install;
