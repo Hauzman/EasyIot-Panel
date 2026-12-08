@@ -351,3 +351,5 @@ target_compile_options(panel_environment_protocol_test PRIVATE
 set_target_properties(panel_environment_protocol_test PROPERTIES
     C_STANDARD 11 CXX_STANDARD 17)
 add_test(NAME panel_environment_protocol COMMAND panel_environment_protocol_test)
+
+add_subdirectory(touchscreen)
